@@ -413,8 +413,8 @@ test("private and group chat composers use the unified Barq pill layout and repl
   assert.ok(flutterApp.includes("Icons.send_rounded"));
   assert.ok(flutterApp.includes("textCapitalization: TextCapitalization.sentences"));
   assert.ok(flutterApp.includes("if (replyToMessage != null)\n              BarqReplyPreview"));
-  assert.ok(flutterApp.includes("_replySwipeDistance.abs() > 48"));
-  assert.ok(flutterApp.includes("(details.primaryVelocity ?? 0).abs() > 260"));
+  assert.ok(flutterApp.includes("_replySwipeDistance.abs() > 24"));
+  assert.ok(flutterApp.includes("(details.primaryVelocity ?? 0).abs() > 120"));
 });
 
 test("visible private and group reaction chips toggle the current user's reaction", () => {
@@ -423,6 +423,8 @@ test("visible private and group reaction chips toggle the current user's reactio
   const reactionBar = flutterApp.slice(start, end);
   assert.ok(start >= 0 && end > start);
   assert.ok(reactionBar.includes("onReact(entry.key, alreadyReacted)"));
+  assert.ok(reactionBar.includes("label: const Text('تفاعل'"));
+  assert.ok(reactionBar.includes("showMessageReactionPicker(context)"));
   assert.ok(reactionBar.includes("onPressed: () async"));
   assert.ok(flutterApp.includes("Api.reactPrivateMessage("));
   assert.ok(flutterApp.includes("Api.reactGroupMessage("));
