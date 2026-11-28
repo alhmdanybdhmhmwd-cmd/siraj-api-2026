@@ -3145,9 +3145,12 @@ Future<void> showMessageActions(
       return SafeArea(
         child: Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(sheetContext).size.height * .78),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
               const SizedBox(height: 10),
               Container(
                 width: 36,
@@ -3239,7 +3242,9 @@ Future<void> showMessageActions(
                   label: 'حذف لدى الجميع',
                   destructive: true,
                 ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       );
@@ -3298,8 +3303,11 @@ Future<void> showMessageActions(
       if (context.mounted) showMsg(context, cleanError(error));
     }
   } else if (action == 'copy') {
-    final text = field(message, ['body', 'content', 'message']);
-    if (text.isNotEmpty) {
+    final attachment = _attachmentData(message);
+    final text = field(message, ['body', 'content', 'message']).trim().isNotEmpty
+        ? field(message, ['body', 'content', 'message'])
+        : field(attachment ?? const <String, dynamic>{}, ['caption']);
+    if (text.trim().isNotEmpty) {
       await Clipboard.setData(ClipboardData(text: text));
       if (context.mounted) showMsg(context, 'تم نسخ الرسالة');
     }
@@ -11013,7 +11021,19 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                                   await Api.pinPrivateMessage(field(m, ['id', 'message_id']), pinned: m['is_pinned'] != true);
                                                   if (mounted) await loadMessages(silent: true);
                                                 } : null,
-                                          onTranslate: field(m, ['body', 'content', 'message']).trim().isNotEmpty && _attachmentData(m) == null ? () => _translateSingleMessage(m) : null,
+                                          onSaveMemory: m['is_ephemeral'] != true && m['is_offline_pending'] != true
+                                               ? () async {
+                                                   final caption = field(_attachmentData(m) ?? const <String, dynamic>{}, ['caption']);
+                                                   final content = field(m, ['body', 'content', 'message']).trim().isNotEmpty
+                                                       ? field(m, ['body', 'content', 'message']) : caption;
+                                                   if (content.trim().isEmpty) {
+                                                     if (context.mounted) showMsg(context, 'لا يوجد نص أو وصف لحفظه في الذكريات.');
+                                                     return;
+                                                   }
+                                                   await Api.savePrivateMemory(title: 'رسالة محفوظة', content: content, sourceType: 'message');
+                                                   if (context.mounted) showMsg(context, 'تم حفظ الرسالة في ذكرياتك الخاصة.');
+                                                 } : null,
+                                           onTranslate: field(m, ['body', 'content', 'message']).trim().isNotEmpty && _attachmentData(m) == null ? () => _translateSingleMessage(m) : null,
                                           isPinned: m['is_pinned'] == true,
                                         ),
                                         child: _barqAttachmentTile(attachment, (onProgress) => Api.downloadAttachment(
@@ -12675,7 +12695,19 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                         if (mounted) await loadMessages(silent: true);
                                       }
                                     : null,
-                                onTranslate: field(m, ['body', 'content', 'message']).trim().isNotEmpty && _attachmentData(m) == null ? () => _translateSingleMessage(m) : null,
+                                onSaveMemory: m['is_ephemeral'] != true && m['is_offline_pending'] != true
+                                     ? () async {
+                                         final caption = field(_attachmentData(m) ?? const <String, dynamic>{}, ['caption']);
+                                         final content = field(m, ['body', 'content', 'message']).trim().isNotEmpty
+                                             ? field(m, ['body', 'content', 'message']) : caption;
+                                         if (content.trim().isEmpty) {
+                                           if (context.mounted) showMsg(context, 'لا يوجد نص أو وصف لحفظه في الذكريات.');
+                                           return;
+                                         }
+                                         await Api.savePrivateMemory(title: 'رسالة محفوظة', content: content, sourceType: 'message');
+                                         if (context.mounted) showMsg(context, 'تم حفظ الرسالة في ذكرياتك الخاصة.');
+                                       } : null,
+                                 onTranslate: field(m, ['body', 'content', 'message']).trim().isNotEmpty && _attachmentData(m) == null ? () => _translateSingleMessage(m) : null,
                                 isPinned: m['is_pinned'] == true,
                               ),
                               child: _barqAttachmentTile(attachment, (onProgress) => Api.downloadAttachment(
