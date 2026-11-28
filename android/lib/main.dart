@@ -2548,9 +2548,10 @@ class BarqOfflineQueue {
 
   static Future<void> reconcileGroup(String groupId, List<Map<String, dynamic>> serverMessages) async {
     if (serverMessages.isEmpty) return;
-    final serverIds = serverMessages.map((item) => field(item, ['id', 'message_id'])).toSet();
-    await _mutate(_groupOutboxKey, (items) => items.where((item) =>
-      field(item, ['group_id']) != groupId || !serverIds.contains(field(item, ['id', 'message_id']))).toList());
+    await _mutate(_groupOutboxKey, (items) => barqGroupOfflineItemsNotOnServerPage(
+      items.where((item) => field(item, ['group_id']) == groupId).toList(),
+      serverMessages,
+    ).toList()..addAll(items.where((item) => field(item, ['group_id']) != groupId)));
   }
 
   static Future<List<Map<String, dynamic>>> conversation(String friendId, String currentUserId) async {
