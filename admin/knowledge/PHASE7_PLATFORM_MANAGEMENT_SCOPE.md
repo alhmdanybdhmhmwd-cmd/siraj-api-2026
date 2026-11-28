@@ -22,14 +22,14 @@ Phase 7 must manage the existing BARQ platform rather than create a parallel con
 
 This is source-level implementation. Live Preview, physical-device, and production integration are not verified.
 
-## Implemented health indicators (source-level; CI pending)
+## Implemented health indicators (source-level; exact-head CI verified)
 
 The read-only overview now also probes the Admin D1 binding with `SELECT 1` and reports:
 - Admin database probe success/failure.
 - Whether the BARQ Brain AI binding is configured (configuration presence only, not proof of model-service reachability).
 - Runtime mode label (`shared` or `preview`).
 
-The UI labels these precisely and avoids presenting health data while signed out. No secrets, binding values, or private records are returned. This change still requires exact-HEAD CI and isolated Preview verification.
+The UI labels these precisely and avoids presenting health data while signed out. No secrets, binding values, or private records are returned. Backend tests, Admin Quality, and Admin Mobile Quality passed on code head `84e721b6a941c077f4c9dbaa19319c5af44cb049`; this verifies source/CI only, not live Preview or device behavior.
 
 ## Phase 7 work packages
 
