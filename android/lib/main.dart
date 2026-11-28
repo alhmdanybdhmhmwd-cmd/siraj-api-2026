@@ -5540,48 +5540,75 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           ]),
           const SizedBox(height: 12),
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            leading: Stack(clipBehavior: Clip.none, children: [
-              if (ownStatuses.isEmpty)
-                CircleAvatar(
-                  radius: 31,
-                  backgroundColor: palette.surfaceContainerHighest,
-                  child: Icon(Icons.person_rounded, color: palette.onSurfaceVariant, size: 30),
-                )
-              else
-                avatar(ownStatuses.first, own: true),
-              Positioned(
-                bottom: -1, right: -2,
-                child: Container(
-                  width: 23, height: 23,
-                  decoration: BoxDecoration(
-                    color: palette.primary, shape: BoxShape.circle,
-                    border: Border.all(color: palette.surface, width: 2),
+          SizedBox(
+            height: 112,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                SizedBox(
+                  width: 76,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: ownStatuses.isEmpty
+                        ? publishSparkMediaDialog
+                        : () => _openSparkStatus(ownStatuses.first),
+                    child: Column(children: [
+                      Stack(clipBehavior: Clip.none, children: [
+                        if (ownStatuses.isEmpty)
+                          CircleAvatar(
+                            radius: 32,
+                            backgroundColor: palette.surfaceContainerHighest,
+                            child: Icon(Icons.person_rounded, color: palette.onSurfaceVariant, size: 30),
+                          )
+                        else
+                          avatar(ownStatuses.first, own: true),
+                        Positioned(
+                          bottom: -1,
+                          right: -2,
+                          child: Container(
+                            width: 23,
+                            height: 23,
+                            decoration: BoxDecoration(
+                              color: palette.primary,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: palette.surface, width: 2),
+                            ),
+                            child: const Icon(Icons.add_rounded, size: 16, color: Colors.white),
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: 7),
+                      Text('قصتي', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: palette.onSurface, fontSize: 11, fontWeight: FontWeight.w700)),
+                    ]),
                   ),
-                  child: const Icon(Icons.add_rounded, size: 16, color: Colors.white),
                 ),
-              ),
-            ]),
-            title: const Text('SPARK الخاص بي', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-            subtitle: Text(
-              ownStatuses.isEmpty ? 'اضغط لإضافة تحديث' : 'اضغط لعرض تحديثاتك',
-              style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11),
-            ),
-            trailing: ownStatuses.isEmpty
-                ? Icon(Icons.add_circle_outline_rounded, color: palette.primary)
-                : Row(mainAxisSize: MainAxisSize.min, children: [
-                    IconButton(
-                      tooltip: 'مشاهدو SPARK',
-                      onPressed: () => _showSparkViewers(field(ownStatuses.first, ['id'])),
-                      icon: Icon(Icons.visibility_outlined, color: palette.primary),
+                for (final status in recentStatuses)
+                  SizedBox(
+                    width: 76,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => _openSparkStatus(status),
+                      child: Column(children: [
+                        avatar(status),
+                        const SizedBox(height: 7),
+                        Text(field(status, ['displayName', 'display_name', 'username'], 'مستخدم'),
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: palette.onSurface, fontSize: 11, fontWeight: FontWeight.w700)),
+                      ]),
                     ),
-                    Text(field(ownStatuses.first, ['viewCount'], '0'),
-                      style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11)),
-                  ]),
-            onTap: ownStatuses.isEmpty
-                ? publishSparkMediaDialog
-                : () => _openSparkStatus(ownStatuses.first),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 7, bottom: 5),
+            child: Row(children: [
+              Expanded(child: Text('أحدث منشورات SPARK', style: TextStyle(
+                color: palette.onSurface, fontSize: 14, fontWeight: FontWeight.w900))),
+              Text('${recentStatuses.length}', style: TextStyle(
+                color: palette.onSurfaceVariant, fontSize: 11)),
+            ]),
           ),
           Divider(height: 1, color: palette.outlineVariant.withValues(alpha: .45)),
           Padding(
