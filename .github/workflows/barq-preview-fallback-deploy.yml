@@ -1,13 +1,14 @@
 name: BARQ isolated Preview fallback Worker deploy
 
 on:
-  # Auto-run only on the dedicated Phase 8 branch so Preview verification
-  # can follow approved fixes without requiring repeated manual dispatch.
+  # Auto-run on the dedicated BARQ branch after explicit user approval;
+  # deployment remains isolated to Preview Worker/D1/media.
   push:
     branches:
       - barq/phase8-cleanup-preview-readiness-2026-11-23
       - barq/repair-batch-2026-11-23
       - barq/ux-media-chat-spark-2026-11-23
+      - barq/approved-reference-ui-2026-11-28
     paths:
       - "src/**"
       - "api/**"
@@ -24,11 +25,11 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   deploy-preview-fallback:
-    if: (github.event_name == 'push' && (github.ref == 'refs/heads/barq/phase8-cleanup-preview-readiness-2026-11-23' || github.ref == 'refs/heads/barq/repair-batch-2026-11-23' || github.ref == 'refs/heads/barq/ux-media-chat-spark-2026-11-23')) || (github.event_name == 'workflow_dispatch' && inputs.deploy_preview_fallback == true)
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/barq/phase8-cleanup-preview-readiness-2026-11-23' || github.ref == 'refs/heads/barq/repair-batch-2026-11-23' || github.ref == 'refs/heads/barq/ux-media-chat-spark-2026-11-23' || github.ref == 'refs/heads/barq/approved-reference-ui-2026-11-28')) || (github.event_name == 'workflow_dispatch' && inputs.deploy_preview_fallback == true)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -201,15 +202,6 @@ jobs:
           path: android/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Publish direct Preview APK download
-        if: success()
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: barq-preview-${{ github.run_number }}-${{ github.run_attempt }}
-          name: BARQ Preview APK ${{ github.run_number }}
-          prerelease: true
-          files: android/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          fail_on_unmatched_files: true
       - name: Publish isolated Preview integration summary
         if: always()
         run: |
