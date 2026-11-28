@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart' as material;
 import 'package:app_links/app_links.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -259,24 +258,8 @@ Future<FilePickerResult?> showBarqMediaPicker(
   }
 
   final barqColor = Theme.of(context).colorScheme.primary;
-  final pickerTheme = material.ThemeData(
-    useMaterial3: true,
-    brightness: material.Brightness.dark,
-    colorScheme: material.ColorScheme.fromSeed(
-      seedColor: barqColor,
-      brightness: material.Brightness.dark,
-    ).copyWith(
-      primary: barqColor,
-      secondary: barqColor,
-      surface: const material.Color(0xFF101720),
-    ),
-    scaffoldBackgroundColor: const material.Color(0xFF080D13),
-    appBarTheme: const material.AppBarTheme(
-      backgroundColor: material.Color(0xFF080D13),
-      foregroundColor: material.Colors.white,
-      elevation: 0,
-    ),
-  );
+  // Use the picker's own ThemeData type to avoid mixing it with material_ui.
+  final pickerTheme = AssetPicker.themeData(barqColor, light: false);
   final assets = await AssetPicker.pickAssets(
     context,
     pickerConfig: AssetPickerConfig(
