@@ -38,6 +38,15 @@ void main() {
     expect(rows.map((row) => row['id']).toList(), ['newer', 'older', 'contact']);
   });
 
+  test('cached conversation ordering tolerates malformed timestamps', () {
+    final rows = barqSortConversationRows([
+      {'id': 'invalid', 'lastMessageAt': 'not-a-date'},
+      {'id': 'valid', 'lastMessageAt': '2026-11-28T10:00:00Z'},
+    ]);
+    expect(rows.map((row) => row['id']).toList(), ['valid', 'invalid']);
+    expect(barqConversationActivityTime({'lastMessageAt': 'not-a-date'}), 0);
+  });
+
   test('conversation preview handles attachment-only messages and clamps invalid unread values', () {
     final presentation = barqConversationPresentation({
       'lastMessage': {'attachment_id': 'media-1'},
