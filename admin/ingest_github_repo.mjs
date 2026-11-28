@@ -277,7 +277,48 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
   // Keep the old/new paths visible and leave coverage incomplete until the
   // owner or an immutable Git rename record confirms the relationship.
   const basename = value => String(value || "").split("/").pop().toLowerCase();
+  const renameEvidence = snapshot?.renames ?? [];
+  if (!Array.isArray(renameEvidence)) throw new TypeError("invalid_knowledge_rename_evidence");
+  const confirmedRenameMap = new Map();
+  for (const evidence of renameEvidence) {
+    if (!evidence || typeof evidence !== "object" ||
+        typeof evidence.previousPath !== "string" ||
+        typeof evidence.currentPath !== "string" ||
+        !/^[a-f0-9]{40}$/i.test(evidence.previousRevision || "") ||
+        evidence.currentRevision !== currentRevision ||
+        evidence.comparisonStatus !== "ahead" ||
+        evidence.mergeBaseSha !== evidence.previousRevision ||
+        evidence.comparisonComplete !== true ||
+        !shouldIndexPath(evidence.previousPath) ||
+        !shouldIndexPath(evidence.currentPath) ||
+        !current.has(evidence.currentPath) ||
+        !missingFromRepository.some(item =>
+          item.relativePath === evidence.previousPath &&
+          item.sourceRevision === evidence.previousRevision
+        ) ||
+        !notYetIndexed.includes(evidence.currentPath)) {
+      throw new TypeError("invalid_knowledge_rename_evidence");
+    }
+    const key = evidence.previousRevision + ":" + evidence.previousPath;
+    const existing = confirmedRenameMap.get(key);
+    if (existing && existing.currentPath !== evidence.currentPath) {
+      throw new TypeError("ambiguous_knowledge_rename_evidence");
+    }
+    confirmedRenameMap.set(key, {
+      previousPath: evidence.previousPath,
+      currentPath: evidence.currentPath,
+      previousRevision: evidence.previousRevision,
+      currentRevision,
+      evidence: "github_compare_renamed",
+      confirmed: true
+    });
+  }
+  const confirmedRenames = [...confirmedRenameMap.values()];
+  const confirmedPreviousPaths = new Set(confirmedRenames.map(item =>
+    item.previousRevision + ":" + item.previousPath
+  ));
   const possibleRenames = missingFromRepository.flatMap(missing => {
+    if (confirmedPreviousPaths.has(missing.sourceRevision + ":" + missing.relativePath)) return [];
     const oldName = basename(missing.relativePath);
     if (!oldName) return [];
     const candidates = notYetIndexed.filter(path =>
@@ -302,6 +343,7 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
     staleRevisions,
     missingFromRepository,
     notYetIndexed,
+    confirmedRenames,
     possibleRenames,
     incompleteChunks,
     unknownChunkMetadata,
@@ -429,11 +471,58 @@ export async function reconcileRepository({ repository, ref = "HEAD", githubToke
     cursor = page.nextCursor;
     if (pageNumber === 999) throw new Error("admin_knowledge_pagination_limit_exceeded");
   }
-  const report = planKnowledgeReconciliation(repository, revision, currentPaths, indexedSources, {
+  const baseSnapshot = {
     commitSha: revision,
     treeSha: tree.sha,
     truncated: false
-  });
+  };
+  const preliminaryReport = planKnowledgeReconciliation(
+    repository, revision, currentPaths, indexedSources, baseSnapshot
+  );
+  const missingRevisionGroups = new Map();
+  for (const item of preliminaryReport.missingFromRepository) {
+    if (!/^[a-f0-9]{40}$/i.test(item.sourceRevision || "") ||
+        item.sourceRevision === revision) continue;
+    const paths = missingRevisionGroups.get(item.sourceRevision) || new Set();
+    paths.add(item.relativePath);
+    missingRevisionGroups.set(item.sourceRevision, paths);
+  }
+  const verifiedRenames = [];
+  // Bound compare calls and reject incomplete/ambiguous GitHub comparisons.
+  for (const [previousRevision, previousPaths] of [...missingRevisionGroups].slice(0, 20)) {
+    const comparison = await githubJson(
+      "https://api.github.com/repos/" + repository + "/compare/" +
+        previousRevision + "..." + revision,
+      githubToken
+    );
+    if (comparison.status !== "ahead" ||
+        comparison.merge_base_commit?.sha !== previousRevision ||
+        comparison.head_commit?.sha !== revision ||
+        comparison.too_large === true ||
+        !Array.isArray(comparison.files) ||
+        comparison.files.length >= 300) continue;
+    for (const file of comparison.files) {
+      if (file.status !== "renamed" ||
+          typeof file.previous_filename !== "string" ||
+          typeof file.filename !== "string" ||
+          !previousPaths.has(file.previous_filename) ||
+          !preliminaryReport.notYetIndexed.includes(file.filename)) continue;
+      verifiedRenames.push({
+        previousPath: file.previous_filename,
+        currentPath: file.filename,
+        previousRevision,
+        currentRevision: revision,
+        comparisonStatus: comparison.status,
+        mergeBaseSha: comparison.merge_base_commit.sha,
+        comparisonComplete: true
+      });
+    }
+  }
+  const report = planKnowledgeReconciliation(
+    repository, revision, currentPaths, indexedSources,
+    { ...baseSnapshot, renames: verifiedRenames }
+  );
+  report.renameComparisonsLimited = missingRevisionGroups.size > 20;
   report.skippedCurrentFiles = currentEntries
     .filter(entry => entry.size > 120000)
     .map(entry => ({
