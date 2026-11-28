@@ -382,6 +382,9 @@ function cleanUser(user) {
     displayName: user.display_name,
     phone: user.phone || null,
     ...(user.chat_hidden !== undefined ? { chatHidden: Number(user.chat_hidden) === 1 } : {}),
+    ...(user.last_message !== undefined ? { lastMessage: user.last_message } : {}),
+    ...(user.last_message_at !== undefined ? { lastMessageAt: user.last_message_at } : {}),
+    ...(user.unread_count !== undefined ? { unreadCount: Number(user.unread_count) || 0 } : {}),
     ...(user.photo_updated_at ? {
       photoUrl: "/api/profile/photo/" + encodeURIComponent(user.id),
       photoUpdatedAt: user.photo_updated_at
@@ -3085,6 +3088,29 @@ export default {
         const friends = await env.DB.prepare(
           `SELECT u.id, u.username, u.display_name, u.phone,
                   p.updated_at AS photo_updated_at,
+                  (SELECT m.body FROM messages m
+                   WHERE ((m.sender_id = f.user_id AND m.receiver_id = f.friend_id)
+                       OR (m.sender_id = f.friend_id AND m.receiver_id = f.user_id))
+                     AND NOT EXISTS (
+                       SELECT 1 FROM hidden_private_messages hm
+                       WHERE hm.user_id = f.user_id AND hm.message_id = m.id
+                     )
+                   ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_message,
+                  (SELECT m.created_at FROM messages m
+                   WHERE ((m.sender_id = f.user_id AND m.receiver_id = f.friend_id)
+                       OR (m.sender_id = f.friend_id AND m.receiver_id = f.user_id))
+                     AND NOT EXISTS (
+                       SELECT 1 FROM hidden_private_messages hm
+                       WHERE hm.user_id = f.user_id AND hm.message_id = m.id
+                     )
+                   ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_message_at,
+                  (SELECT COUNT(*) FROM messages m
+                   WHERE m.sender_id = f.friend_id AND m.receiver_id = f.user_id
+                     AND m.read_at IS NULL
+                     AND NOT EXISTS (
+                       SELECT 1 FROM hidden_private_messages hm
+                       WHERE hm.user_id = f.user_id AND hm.message_id = m.id
+                     )) AS unread_count,
                   CASE WHEN EXISTS (
                     SELECT 1 FROM private_conversation_state cs
                     WHERE cs.user_id = f.user_id AND cs.peer_id = f.friend_id
