@@ -11690,7 +11690,14 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
         try {
           await BarqOfflineQueue.enqueueGroupOutgoing({...localMessage, 'group_id': groupId,
             'is_sending': false, 'is_offline_pending': true});
-          if (mounted) showMsg(context, 'حُفظت الرسالة في صندوق المجموعة وستُرسل تلقائياً عند عودة الإنترنت.');
+          if (mounted) {
+            setState(() {
+              final index = messages.indexWhere((item) => field(item, ['id']) == localId);
+              if (index >= 0) messages[index] = {...messages[index],
+                'is_sending': false, 'is_offline_pending': true};
+            });
+            showMsg(context, 'حُفظت الرسالة في صندوق المجموعة وستُرسل تلقائياً عند عودة الإنترنت.');
+          }
         } catch (queueError) {
           if (mounted) { setState(() => messages.removeWhere((item) => item['id'] == localId)); showMsg(context, cleanError(queueError)); }
         }
@@ -12344,7 +12351,11 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                 style: const TextStyle(color: Colors.white54, fontSize: 10)),
                               if (mine) ...[
                                 const SizedBox(width: 5),
-                                if (m['is_sending'] == true) ...[
+                                if (m['is_offline_pending'] == true) ...[
+                                  const Icon(Icons.cloud_off_rounded, size: 12, color: Colors.white70),
+                                  const SizedBox(width: 3),
+                                  const Text('بانتظار الاتصال', style: TextStyle(color: Colors.white60, fontSize: 9)),
+                                ] else if (m['is_sending'] == true) ...[
                                   const SizedBox(width: 9, height: 9,
                                     child: CircularProgressIndicator(strokeWidth: 1.4, color: Colors.white70)),
                                   const SizedBox(width: 3),
