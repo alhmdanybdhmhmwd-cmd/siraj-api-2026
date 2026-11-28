@@ -4442,6 +4442,8 @@ bool barqCanHandlePendingNotification({
   required bool hasSession,
 }) => initialRefreshComplete && !alreadyHandling && hasSession;
 
+const List<String> barqConversationFilterLabels = ['الكل', 'المجموعات', 'المكالمات', 'الأشخاص'];
+
 bool barqHomeCanPop({required int selectedTab, required String conversationQuery}) =>
     selectedTab == 0 && conversationQuery.trim().isEmpty;
 
@@ -5620,131 +5622,134 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       field(group, ['name']).toLowerCase().contains(query) ||
       field(group, ['description']).toLowerCase().contains(query)).toList();
 
-    Widget sectionChip({required int index, required IconData icon, required String label, required String count}) {
+    Widget sectionChip({required int index, required String label, required String count}) {
       final selected = selectedConversationSection == index;
-      return Expanded(child: Padding(
-        padding: const EdgeInsetsDirectional.only(end: 6),
-        child: Material(
-          color: selected ? palette.primary.withValues(alpha: .15) : palette.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(13),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(13),
-            onTap: () => setState(() => selectedConversationSection = index),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: selected ? palette.primary.withValues(alpha: .65) : palette.outline.withValues(alpha: .14)),
-              ),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 19, color: selected ? palette.primary : palette.onSurfaceVariant),
-                const SizedBox(height: 4),
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800,
-                    color: selected ? palette.primary : palette.onSurface)),
-                Text(count, style: TextStyle(fontSize: 9, color: palette.onSurfaceVariant)),
-              ]),
-            ),
-          ),
+      return ChoiceChip(
+        label: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(label),
+          const SizedBox(width: 5),
+          Text(count, style: TextStyle(
+            fontSize: 10,
+            color: selected ? palette.primary : palette.onSurfaceVariant,
+          )),
+        ]),
+        selected: selected,
+        onSelected: (_) => setState(() => selectedConversationSection = index),
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        labelStyle: TextStyle(
+          color: selected ? palette.primary : palette.onSurface,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
         ),
-      ));
+        backgroundColor: palette.surfaceContainerLow,
+        selectedColor: palette.primary.withValues(alpha: .13),
+        side: BorderSide(
+          color: selected ? palette.primary.withValues(alpha: .72) : palette.outline.withValues(alpha: .16),
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      );
     }
 
     Widget personRow(Map<String, dynamic> person) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Material(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(17),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(17),
-            onTap: () => Navigator.push(context, MaterialPageRoute(
-              builder: (_) => ChatPage(friend: person, currentUserId: myId),
-            )).then((_) { if (mounted) refreshAll(); }),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-              child: Row(children: [
-                Container(
-                  padding: const EdgeInsets.all(2.2),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: palette.primary.withValues(alpha: .55), width: 1.4),
-                  ),
-                  child: personAvatar(person),
+      return Column(children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => ChatPage(friend: person, currentUserId: myId),
+          )).then((_) { if (mounted) refreshAll(); }),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: palette.primary.withValues(alpha: .58), width: 1.5),
                 ),
-                const SizedBox(width: 11),
-                Expanded(child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_personName(person), maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: palette.onSurface, fontSize: 13, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    Text('@${_personUsername(person)}',
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11)),
-                  ],
-                )),
-                Icon(Icons.chat_bubble_rounded, color: palette.primary, size: 19),
-                const SizedBox(width: 5),
-              ]),
-            ),
+                child: personAvatar(person),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_personName(person), maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: palette.onSurface, fontSize: 14, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  Text('@${_personUsername(person)}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11)),
+                ],
+              )),
+              Icon(Icons.chevron_left_rounded, color: palette.onSurfaceVariant, size: 20),
+            ]),
           ),
         ),
-      );
+        Divider(height: 1, indent: 68, color: palette.outline.withValues(alpha: .12)),
+      ]);
     }
 
     return RefreshIndicator(
       color: palette.primary,
       onRefresh: refreshAll,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 26),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
         children: [
           Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('المحادثات', style: TextStyle(
-                color: palette.onSurface, fontSize: 22, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 3),
-              Text('تواصل بنبض الضوء', style: TextStyle(
-                color: palette.onSurfaceVariant, fontSize: 11)),
-            ])),
-            Container(
-              width: 40, height: 40,
-              decoration: BoxDecoration(
-                color: palette.primary.withValues(alpha: .12),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Icon(Icons.bolt_rounded, color: palette.primary, size: 23),
+            Expanded(child: Text('المحادثات', style: TextStyle(
+              color: palette.onSurface, fontSize: 23, fontWeight: FontWeight.w900))),
+            IconButton(
+              tooltip: 'بحث في برق',
+              onPressed: () => FocusScope.of(context).requestFocus(FocusNode()),
+              icon: Icon(Icons.search_rounded, color: palette.primary, size: 25),
             ),
           ]),
-          const SizedBox(height: 15),
+          const SizedBox(height: 5),
           TextField(
             onChanged: (value) => setState(() => conversationQuery = value),
             textInputAction: TextInputAction.search,
+            style: TextStyle(color: palette.onSurface, fontSize: 13),
             decoration: InputDecoration(
               hintText: 'ابحث في المحادثات وجهات الاتصال والمجموعات...',
-              prefixIcon: Icon(Icons.search_rounded, color: palette.primary),
+              hintStyle: TextStyle(color: palette.onSurfaceVariant, fontSize: 12),
+              prefixIcon: Icon(Icons.search_rounded, color: palette.primary, size: 21),
               suffixIcon: conversationQuery.isEmpty ? null : IconButton(
                 tooltip: 'مسح البحث', icon: const Icon(Icons.close_rounded),
                 onPressed: () => setState(() => conversationQuery = ''),
               ),
               filled: true,
-              fillColor: palette.surfaceContainerHighest.withValues(alpha: .72),
-              contentPadding: const EdgeInsets.symmetric(vertical: 13),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+              fillColor: palette.surfaceContainerHighest.withValues(alpha: .62),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide(color: palette.primary.withValues(alpha: .22)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide(color: palette.outline.withValues(alpha: .20)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide(color: palette.primary.withValues(alpha: .75), width: 1.3),
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          Row(children: [
-            sectionChip(index: 0, icon: Icons.chat_bubble_outline_rounded,
-              label: 'الدردشات', count: '${visibleChats.length}'),
-            sectionChip(index: 1, icon: Icons.groups_rounded,
-              label: 'المجموعات', count: '${groups.length}'),
-            sectionChip(index: 2, icon: Icons.call_outlined,
-              label: 'المكالمات', count: 'السجل'),
-            sectionChip(index: 3, icon: Icons.contacts_outlined,
-              label: 'الأشخاص', count: '${friends.length}'),
-          ]),
-          const SizedBox(height: 16),
+          const SizedBox(height: 11),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              sectionChip(index: 0, label: 'الكل', count: '${visibleChats.length}'),
+              const SizedBox(width: 7),
+              sectionChip(index: 1, label: 'المجموعات', count: '${groups.length}'),
+              const SizedBox(width: 7),
+              sectionChip(index: 2, label: 'المكالمات', count: 'السجل'),
+              const SizedBox(width: 7),
+              sectionChip(index: 3, label: 'الأشخاص', count: '${friends.length}'),
+            ]),
+          ),
+          const SizedBox(height: 14),
           if (selectedConversationSection == 0 || selectedConversationSection == 3) ...[
             Row(children: [
               Text(selectedConversationSection == 0 ? 'كل المحادثات' : 'جهات الاتصال',
@@ -5759,16 +5764,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ]),
             if ((selectedConversationSection == 0 ? visibleChats : visibleFriends).isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 38, horizontal: 16),
+                padding: const EdgeInsets.symmetric(vertical: 46, horizontal: 16),
                 child: Column(children: [
-                  Icon(Icons.forum_outlined, size: 42, color: palette.primary.withValues(alpha: .7)),
-                  const SizedBox(height: 10),
+                  Icon(Icons.forum_outlined, size: 48, color: palette.primary.withValues(alpha: .78)),
+                  const SizedBox(height: 12),
                   Text(query.isEmpty ? 'لا توجد محادثات بعد' : 'لا توجد نتائج مطابقة',
-                    style: TextStyle(color: palette.onSurface, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 5),
+                    style: TextStyle(color: palette.onSurface, fontWeight: FontWeight.w800, fontSize: 15)),
+                  const SizedBox(height: 6),
                   Text(query.isEmpty ? 'ابدأ محادثة جديدة مع أحد أصدقائك.' : 'جرّب البحث باسم أو اسم مستخدم آخر.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11)),
+                    style: TextStyle(color: palette.onSurfaceVariant, fontSize: 12)),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: searchUsers,
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                    label: const Text('بدء محادثة جديدة'),
+                  ),
                 ]),
               )
             else
@@ -5786,10 +5797,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ]),
             if (visibleGroups.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
+                padding: const EdgeInsets.symmetric(vertical: 34),
                 child: Column(children: [
-                  Icon(Icons.groups_rounded, size: 42, color: palette.primary),
-                  const SizedBox(height: 9),
+                  Icon(Icons.groups_rounded, size: 44, color: palette.primary),
+                  const SizedBox(height: 10),
                   Text(query.isEmpty ? 'أنشئ مجموعتك الأولى' : 'لا توجد مجموعات مطابقة',
                     style: TextStyle(color: palette.onSurface, fontWeight: FontWeight.w800)),
                   Text('اجمع أصدقاءك في محادثة واحدة',
@@ -5800,35 +5811,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               )
             else
               for (final group in visibleGroups)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Material(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(17),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                      leading: CircleAvatar(
-                        backgroundColor: palette.primary.withValues(alpha: .14),
-                        child: Icon(Icons.groups_rounded, color: palette.primary),
-                      ),
-                      title: Text(field(group, ['name'], 'مجموعة'),
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                      subtitle: Text('${field(group, ['description'], 'مجموعة برق')} • ${field(group, ['member_count'], '1')} أعضاء',
-                        maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 10, color: palette.onSurfaceVariant)),
-                      trailing: Icon(Icons.chevron_left_rounded, color: palette.primary),
-                      onTap: () => Navigator.push(context, MaterialPageRoute(
-                        builder: (_) => GroupChatPage(
-                          group: group,
-                          currentUserId: myId,
-                          onAddMember: () => addMemberDialog(group),
-                          onShareInvite: () => shareGroupInvite(group),
-                          onGroupChanged: refreshAll,
-                        ),
-                      )),
+                Column(children: [
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                    leading: CircleAvatar(
+                      backgroundColor: palette.primary.withValues(alpha: .14),
+                      child: Icon(Icons.groups_rounded, color: palette.primary),
                     ),
+                    title: Text(field(group, ['name'], 'مجموعة'),
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                    subtitle: Text('${field(group, ['description'], 'مجموعة برق')} • ${field(group, ['member_count'], '1')} أعضاء',
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, color: palette.onSurfaceVariant)),
+                    trailing: Icon(Icons.chevron_left_rounded, color: palette.primary),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(
+                      builder: (_) => GroupChatPage(
+                        group: group,
+                        currentUserId: myId,
+                        onAddMember: () => addMemberDialog(group),
+                        onShareInvite: () => shareGroupInvite(group),
+                        onGroupChanged: refreshAll,
+                      ),
+                    )),
                   ),
-                ),
+                  Divider(height: 1, color: palette.outline.withValues(alpha: .12)),
+                ]),
           ] else ...[
             Container(
               padding: const EdgeInsets.all(22),
