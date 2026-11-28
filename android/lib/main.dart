@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart' as material;
 import 'package:app_links/app_links.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -258,21 +259,21 @@ Future<FilePickerResult?> showBarqMediaPicker(
   }
 
   final barqColor = Theme.of(context).colorScheme.primary;
-  final pickerTheme = ThemeData(
+  final pickerTheme = material.ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
-    colorScheme: ColorScheme.fromSeed(
+    brightness: material.Brightness.dark,
+    colorScheme: material.ColorScheme.fromSeed(
       seedColor: barqColor,
-      brightness: Brightness.dark,
+      brightness: material.Brightness.dark,
     ).copyWith(
       primary: barqColor,
       secondary: barqColor,
-      surface: const Color(0xFF101720),
+      surface: const material.Color(0xFF101720),
     ),
-    scaffoldBackgroundColor: const Color(0xFF080D13),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFF080D13),
-      foregroundColor: Colors.white,
+    scaffoldBackgroundColor: const material.Color(0xFF080D13),
+    appBarTheme: const material.AppBarTheme(
+      backgroundColor: material.Color(0xFF080D13),
+      foregroundColor: material.Colors.white,
       elevation: 0,
     ),
   );
