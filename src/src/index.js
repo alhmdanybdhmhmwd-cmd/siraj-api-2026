@@ -3841,7 +3841,15 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
             if (!target) return json({ error: "Reply target not found in this group" }, 404);
             reply = { id: target.id, body: String(target.body || "").slice(0, 500), sender_id: target.sender_id };
           }
-          const id = crypto.randomUUID();
+          const clientMessageId = body.clientMessageId == null ? "" : String(body.clientMessageId).trim();
+          if (clientMessageId && (clientMessageId.length > 128 || !/^[0-9a-f-]{36}$/i.test(clientMessageId))) {
+            return json({ error: "Invalid client message id" }, 400);
+          }
+          const id = clientMessageId || crypto.randomUUID();
+          const existing = clientMessageId ? await env.DB.prepare(
+            "SELECT id FROM group_messages WHERE id = ? AND group_id = ? AND sender_id = ?"
+          ).bind(id, groupId, currentUser.sub).first() : null;
+          if (existing) return json({ message: "Message already sent", id: existing.id, duplicate: true });
           await env.DB.prepare(
             `INSERT INTO group_messages
              (id, group_id, sender_id, body, reply_to_id, reply_to_body, reply_to_sender_id)
