@@ -29,6 +29,15 @@ void main() {
     expect(contactOnly['unreadCount'], 0);
   });
 
+  test('cached conversation rows sort by latest activity and keep stable order without timestamps', () {
+    final rows = barqSortConversationRows([
+      {'id': 'older', 'lastMessageAt': '2026-11-20T10:00:00Z'},
+      {'id': 'newer', 'lastMessageAt': '2026-11-28T10:00:00Z'},
+      {'id': 'contact'},
+    ]);
+    expect(rows.map((row) => row['id']).toList(), ['newer', 'older', 'contact']);
+  });
+
   test('conversation preview handles attachment-only messages and clamps invalid unread values', () {
     final presentation = barqConversationPresentation({
       'lastMessage': {'attachment_id': 'media-1'},
