@@ -108,7 +108,7 @@ enum BarqIdentity {
       },
     ).timeout(const Duration(seconds: 25));
     if (response.statusCode != 200) {
-      throw StateError('تعذر تنزيل حزمة الهوية (${response.statusCode}).');
+      throw Exception('تعذر تنزيل حزمة الهوية (${response.statusCode}).');
     }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map || decoded['palette'] is! Map) {
