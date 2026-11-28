@@ -4515,6 +4515,32 @@ bool barqCanHandlePendingNotification({
 
 const List<String> barqConversationFilterLabels = ['الكل', 'المجموعات', 'المكالمات', 'الأشخاص'];
 
+/// Build a safe WhatsApp-like preview from conversation metadata when the API
+/// provides it. Contact-only records stay honest and never invent a message/time.
+Map<String, dynamic> barqConversationPresentation(Map<String, dynamic> person) {
+  final rawMessage = person['lastMessage'] ??
+      person['last_message'] ??
+      person['lastMessagePreview'] ??
+      person['last_message_preview'];
+  final message = rawMessage is Map
+      ? field(Map<String, dynamic>.from(rawMessage), ['body', 'content', 'message', 'text']).trim()
+      : (rawMessage?.toString() ?? '').trim();
+  final hasAttachment = rawMessage is Map &&
+      (rawMessage['attachment'] != null || rawMessage['attachmentId'] != null ||
+       rawMessage['attachment_id'] != null);
+  final timestamp = field(person, [
+    'lastMessageAt', 'last_message_at', 'lastActivityAt', 'last_activity_at',
+  ]).trim();
+  final unreadRaw = person['unreadCount'] ?? person['unread_count'] ??
+      person['unreadMessages'] ?? person['unread_messages'] ?? 0;
+  final unread = int.tryParse(unreadRaw.toString()) ?? 0;
+  return <String, dynamic>{
+    'preview': message.isNotEmpty ? message : (hasAttachment ? '📎 مرفق' : 'ابدأ المحادثة'),
+    'timestamp': timestamp,
+    'unreadCount': unread < 0 ? 0 : unread,
+  };
+}
+
 bool barqHomeCanPop({required int selectedTab, required String conversationQuery}) =>
     selectedTab == 0 && conversationQuery.trim().isEmpty;
 
@@ -5751,6 +5777,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
 
     Widget personRow(Map<String, dynamic> person) {
+      final presentation = barqConversationPresentation(person);
+      final preview = presentation['preview'] as String;
+      final timestamp = presentation['timestamp'] as String;
+      final unreadCount = presentation['unreadCount'] as int;
       return Column(children: [
         InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -5758,29 +5788,47 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             builder: (_) => ChatPage(friend: person, currentUserId: myId),
           )).then((_) { if (mounted) refreshAll(); }),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Row(children: [
               Container(
                 padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: palette.primary.withValues(alpha: .58), width: 1.5),
+                  border: Border.all(color: palette.primary.withValues(alpha: .62), width: 1.6),
                 ),
                 child: personAvatar(person),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 11),
               Expanded(child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(_personName(person), maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: palette.onSurface, fontSize: 14, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 3),
-                  Text('@${_personUsername(person)}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11)),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    Expanded(child: Text(preview,
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11.5))),
+                    if (timestamp.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Text(_messageTime(timestamp),
+                        style: TextStyle(color: palette.onSurfaceVariant.withValues(alpha: .82), fontSize: 10)),
+                    ],
+                  ]),
                 ],
               )),
-              Icon(Icons.chevron_left_rounded, color: palette.onSurfaceVariant, size: 20),
+              const SizedBox(width: 8),
+              if (unreadCount > 0)
+                Container(
+                  constraints: const BoxConstraints(minWidth: 21, minHeight: 21),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: palette.primary, borderRadius: BorderRadius.circular(20)),
+                  child: Text(unreadCount > 99 ? '99+' : '$unreadCount',
+                    style: TextStyle(color: palette.onPrimary, fontSize: 10, fontWeight: FontWeight.w900)),
+                )
+              else
+                Icon(Icons.chevron_left_rounded, color: palette.onSurfaceVariant.withValues(alpha: .55), size: 19),
             ]),
           ),
         ),
