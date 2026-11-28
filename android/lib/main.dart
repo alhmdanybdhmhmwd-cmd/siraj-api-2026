@@ -4602,6 +4602,12 @@ Map<String, dynamic> barqConversationPresentation(Map<String, dynamic> person) {
 bool barqHomeCanPop({required int selectedTab, required String conversationQuery}) =>
     selectedTab == 0 && conversationQuery.trim().isEmpty;
 
+Duration barqRefreshRetryDelay(int consecutiveFailures) {
+  const seconds = [2, 4, 8, 16, 30];
+  final index = consecutiveFailures.clamp(0, seconds.length - 1);
+  return Duration(seconds: seconds[index]);
+}
+
 bool barqShouldPauseBackgroundWork(AppLifecycleState state) =>
     state == AppLifecycleState.hidden ||
     state == AppLifecycleState.paused ||
@@ -9654,6 +9660,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   bool sending = false;
   double? mediaUploadProgress;
   bool refreshing = false;
+  int _refreshFailureCount = 0;
+  DateTime? _nextRefreshAt;
   bool ephemeralMode = false;
   bool blockedByMe = false;
   bool hasOlderMessages = false;
@@ -9817,7 +9825,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void _startRefreshTimer() {
     refreshTimer?.cancel();
     refreshTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (mounted && !sending && !refreshing) loadMessages(silent: true);
+      final retryAt = _nextRefreshAt;
+      if (mounted && !sending && !refreshing &&
+          (retryAt == null || !DateTime.now().isBefore(retryAt))) {
+        loadMessages(silent: true);
+      }
     });
   }
 
@@ -9945,6 +9957,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       final temporaryFuture = Api.ephemeralMessages(friendId)
           .catchError((_) => <Map<String, dynamic>>[]);
       final page = await pageFuture;
+      _refreshFailureCount = 0;
+      _nextRefreshAt = null;
       final data = Api._list(page['messages']);
       await BarqOfflineQueue.reconcile(data);
       final localPending = await BarqOfflineQueue.conversation(friendId, widget.currentUserId);
@@ -9970,6 +9984,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         if (BarqFeatures.autoTranslate) _translateMessages(data);
       }
     } catch (e) {
+      _refreshFailureCount++;
+      _nextRefreshAt = DateTime.now().add(
+        barqRefreshRetryDelay(_refreshFailureCount),
+      );
       if (mounted) {
         final stillVisible = filterExpiredEphemeralMessages(messages);
         final localPending = await BarqOfflineQueue.conversation(friendId, widget.currentUserId);
@@ -11346,6 +11364,8 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
   bool sending = false;
   double? mediaUploadProgress;
   bool refreshing = false;
+  int _refreshFailureCount = 0;
+  DateTime? _nextRefreshAt;
   Color? chatWallpaperColor;
   bool chatToolsExpanded = false;
   bool hasOlderMessages = false;
@@ -11398,7 +11418,11 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
   void _startRefreshTimer() {
     refreshTimer?.cancel();
     refreshTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (mounted && !sending && !refreshing) loadMessages(silent: true);
+      final retryAt = _nextRefreshAt;
+      if (mounted && !sending && !refreshing &&
+          (retryAt == null || !DateTime.now().isBefore(retryAt))) {
+        loadMessages(silent: true);
+      }
     });
   }
 
@@ -11494,6 +11518,8 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
         }
       }
       final page = await Api.groupMessagesPage(groupId);
+      _refreshFailureCount = 0;
+      _nextRefreshAt = null;
       final data = Api._list(page['messages']);
       if (mounted) {
         setState(() {
@@ -11509,6 +11535,10 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
         if (BarqFeatures.autoTranslate) _translateMessages(data);
       }
     } catch (e) {
+      _refreshFailureCount++;
+      _nextRefreshAt = DateTime.now().add(
+        barqRefreshRetryDelay(_refreshFailureCount),
+      );
       final message = cleanError(e).toLowerCase();
       final accessRevoked = message.contains('403') ||
           message.contains('not a member') ||
