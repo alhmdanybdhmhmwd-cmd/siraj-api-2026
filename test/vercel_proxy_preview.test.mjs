@@ -94,6 +94,40 @@ test("preview proxy forwards only supported request headers and body", async () 
   }
 });
 
+test("preview proxy forwards authenticated phone contact matching to the isolated API", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  try {
+    globalThis.fetch = async (url, options) => {
+      captured = { url: String(url), options };
+      return new Response(JSON.stringify({ users: [{ id: "matched-user" }] }), {
+        status: 200, headers: { "content-type": "application/json" }
+      });
+    };
+    const res = makeResponse();
+    await handler(makeRequest({
+      method: "POST",
+      url: "/api/contacts/match",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer test-session-token"
+      },
+      chunks: [JSON.stringify({ phones: ["0771234567"] })]
+    }), res);
+    assert.equal(
+      captured.url,
+      "https://barq-api-phase2-fallback-test.alhmdanybdhmhmwd.workers.dev/api/contacts/match"
+    );
+    assert.equal(captured.options.method, "POST");
+    assert.equal(captured.options.headers.Authorization, "Bearer test-session-token");
+    assert.deepEqual(JSON.parse(captured.options.body.toString()), { phones: ["0771234567"] });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(JSON.parse(res.body.toString()), { users: [{ id: "matched-user" }] });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("preview proxy handles CORS preflight without contacting the upstream", async () => {
   const originalFetch = globalThis.fetch;
   let called = false;
