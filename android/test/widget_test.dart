@@ -1188,6 +1188,16 @@ void main() {
   });
 
 
+  test('offline refresh retries back off and recover to the fast interval', () {
+    expect(barqRefreshRetryDelay(0), const Duration(seconds: 2));
+    expect(barqRefreshRetryDelay(1), const Duration(seconds: 4));
+    expect(barqRefreshRetryDelay(2), const Duration(seconds: 8));
+    expect(barqRefreshRetryDelay(3), const Duration(seconds: 16));
+    expect(barqRefreshRetryDelay(4), const Duration(seconds: 30));
+    expect(barqRefreshRetryDelay(99), const Duration(seconds: 30));
+    expect(barqRefreshRetryDelay(-1), const Duration(seconds: 2));
+  });
+
   test('BARQ has exactly the four approved visual identities', () {
     expect(BarqIdentity.values, [
       BarqIdentity.blueLightning,
