@@ -10454,8 +10454,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   Text(name, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
-                  Text('محادثة BARQ', style: TextStyle(
-                    color: Colors.white.withValues(alpha: .68), fontSize: 10)),
+                  Text(
+                    (person['is_online'] == true || person['isOnline'] == true || person['online'] == true)
+                        ? 'متصل الآن'
+                        : 'محادثة BARQ',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .72),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ],
               )),
             ]),
@@ -10578,21 +10586,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                             return Align(
                               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                               child: Container(
-                                constraints: const BoxConstraints(maxWidth: 280),
-                                margin: const EdgeInsets.symmetric(vertical: 4),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                constraints: const BoxConstraints(maxWidth: 300),
+                                margin: const EdgeInsets.symmetric(vertical: 5),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     begin: Alignment.topRight,
                                     end: Alignment.bottomLeft,
                                     colors: mine
                                         ? [
-                                            const Color(0xFF0757B8).withValues(alpha: .96),
-                                            const Color(0xFF063B82).withValues(alpha: .96),
+                                            const Color(0xFF168BFF).withValues(alpha: .98),
+                                            const Color(0xFF0868D5).withValues(alpha: .98),
                                           ]
                                         : [
-                                            const Color(0xFF18253D).withValues(alpha: .97),
-                                            const Color(0xFF111D32).withValues(alpha: .97),
+                                            const Color(0xFF203653).withValues(alpha: .98),
+                                            const Color(0xFF14263F).withValues(alpha: .98),
                                           ],
                                   ),
                                   borderRadius: BorderRadius.only(
@@ -10603,14 +10611,14 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                   ),
                                   border: Border.all(
                                     color: mine
-                                        ? Theme.of(context).colorScheme.primary.withValues(alpha: .24)
-                                        : Theme.of(context).colorScheme.outline.withValues(alpha: .12),
+                                        ? const Color(0xFF69C5FF).withValues(alpha: .34)
+                                        : const Color(0xFF8CA9CB).withValues(alpha: .14),
                                   ),
                                   boxShadow: [
                                     BoxShadow(
                                       color: mine
-                                          ? Theme.of(context).colorScheme.primary.withValues(alpha: .08)
-                                          : Colors.black.withValues(alpha: .08),
+                                          ? const Color(0xFF168BFF).withValues(alpha: .16)
+                                          : Colors.black.withValues(alpha: .14),
                                       blurRadius: 12,
                                       offset: const Offset(0, 4),
                                     ),
@@ -10936,15 +10944,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(9, 5, 9, 9),
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF071326).withValues(alpha: .96),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: .38)),
+                    color: const Color(0xFF081A33).withValues(alpha: .98),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: const Color(0xFF299BFF).withValues(alpha: .46)),
                     boxShadow: [
-                      BoxShadow(color: Theme.of(context).colorScheme.primary.withValues(alpha: .10), blurRadius: 18),
+                      BoxShadow(color: const Color(0xFF168BFF).withValues(alpha: .16), blurRadius: 20, offset: const Offset(0, 3)),
                     ],
                   ),
                   child: Row(
@@ -10963,13 +10971,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                           maxLines: 4,
                           textCapitalization: TextCapitalization.sentences,
                           decoration: InputDecoration(
-                            hintText: ephemeralMode ? 'رسالة مؤقتة...' : 'اكتب رسالة أو تعليق الوسائط...',
+                            hintText: ephemeralMode ? 'رسالة مؤقتة...' : 'اكتب رسالة...',
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
                             focusedBorder: InputBorder.none,
                             filled: false,
                             isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 13),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
                           ),
                           onSubmitted: (_) => send(),
                         ),
