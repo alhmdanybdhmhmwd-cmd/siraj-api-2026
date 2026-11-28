@@ -21,7 +21,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
-import 'package:photo_manager/photo_manager.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
 import 'package:nearby_connections/nearby_connections.dart';
