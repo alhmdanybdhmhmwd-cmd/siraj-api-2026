@@ -910,6 +910,12 @@ test("SPARK view tracking is unique per viewer and only the owner can inspect vi
   assert.ok(flutterApp.includes("قائمة خاصة لا يراها إلا صاحب SPARK"));
   assert.ok(flutterApp.includes("سبارك الخاص بي"));
   assert.doesNotMatch(flutterApp, /Text\('قصتي'/);
+  assert.ok(flutterApp.includes("Widget sparkFeedCard("));
+  assert.ok(flutterApp.includes("Api.sparkMediaUri(attachmentId).toString()"));
+  assert.ok(flutterApp.includes("sparkFeedCard(status, isOwner: false)"));
+  assert.ok(flutterApp.includes("sparkFeedCard(latestOwn, isOwner: true)"));
+  assert.ok(flutterApp.includes("المشاهدات لك فقط"));
+  assert.ok(flutterApp.includes("افتح للمشاهدة والرد"));
   assert.ok(flutterApp.includes("await Api.markSparkViewed(statusId)"));
   assert.ok(flutterApp.includes("latestViewCount = (await Api.sparkViewers(statusId)).length"));
   assert.ok(flutterApp.includes("Future<int?> Function()? onShowViewers"));
