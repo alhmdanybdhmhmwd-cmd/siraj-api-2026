@@ -218,3 +218,13 @@ For commit `6fec4f629c0ff2857d4c9d997c72895b11b97579`:
 - A second Admin Quality run `46157383298` also completed successfully, including the mobile job.
 - This verifies source/CI only. It does not establish Cloudflare live Preview acceptance, physical-device acceptance, or end-to-end incident repair. Knowledge reconciliation/freshness and semantic rename matching remain open.
 - PR #11 remains Draft/open and unmerged. No APK packaging, Preview deployment, production deployment, migration, production data mutation, or destructive action was performed.
+
+
+## Follow-up verification checkpoint — 2026-11-28, reconciliation coverage fix
+
+- Commit: `84e721b6a941c077f4c9dbaa19319c5af44cb049`.
+- Fixed a reconciliation blind spot: existing repository blobs larger than the ingestion size limit are now retained in the current repository path set and reported separately as `skippedCurrentFiles` with reason `oversized_file`. They are no longer misclassified as missing/deleted sources.
+- Such files remain in `notYetIndexed`, so `chunkCompletenessVerified` remains false until they are handled; no indexed knowledge is deleted or overwritten.
+- Added a regression test proving oversized existing files are not reported in `missingFromRepository`, are explicitly reported as skipped, and do not result in destructive changes.
+- Exact-head CI on this commit: Backend tests passed; BARQ Admin Quality passed; Admin Mobile Quality passed. Mobile CI completed Flutter dependency resolution, formatter, analysis, Flutter tests, Android SDK/NDK setup, AppAuth wiring validation, and debug Kotlin compilation without packaging an APK.
+- These are CI/source-level results only. Cloudflare/Vercel Preview acceptance and physical-device acceptance remain pending. PR #11 remains Draft/open/unmerged; no APK or production deployment was performed.
