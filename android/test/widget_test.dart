@@ -9,6 +9,10 @@ import 'package:barq/main.dart';
 import 'package:barq/barq_identity.dart';
 
 void main() {
+  test('approved BARQ conversation filters keep the compact navigation labels', () {
+    expect(barqConversationFilterLabels, ['الكل', 'المجموعات', 'المكالمات', 'الأشخاص']);
+  });
+
   test('BARQ friend invitation shares the public app download link', () {
     expect(barqInviteMessage, contains('برق — BARQ'));
     expect(barqInviteMessage, contains(barqPlayStoreUrl));
