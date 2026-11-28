@@ -11328,7 +11328,8 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
   final Map<String, DateTime> translationRetryAfter = {};
   final Map<String, String> voiceTranscripts = {};
   final Set<String> transcribingMessageIds = {};
-  bool loading = true;
+  // Cached group history should paint immediately while online sync runs in the background.
+  bool loading = false;
   bool sending = false;
   double? mediaUploadProgress;
   bool refreshing = false;
