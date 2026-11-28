@@ -2383,6 +2383,18 @@ bool barqOfflineSyncShouldPause(Object error) =>
 
 bool barqOfflineQueueIsFull(int length, {int limit = 200}) => length >= limit;
 
+bool barqGroupOfflineMessageMatches(Map<String, dynamic> queued, Map<String, dynamic> server) =>
+    field(queued, ['id', 'message_id']) == field(server, ['id', 'message_id']) &&
+    field(queued, ['group_id']) == field(server, ['group_id']) &&
+    field(queued, ['sender_id']) == field(server, ['sender_id']) &&
+    field(queued, ['body']) == field(server, ['body']) &&
+    field(queued, ['reply_to_id']) == field(server, ['reply_to_id']);
+
+List<Map<String, dynamic>> barqGroupOfflineItemsNotOnServerPage(
+  List<Map<String, dynamic>> queued, List<Map<String, dynamic>> server,
+) => queued.where((item) => !server.any((message) =>
+  barqGroupOfflineMessageMatches(item, message))).toList();
+
 List<Map<String, dynamic>> decodeBarqOfflineQueue(String? raw) {
   if (raw == null || raw.isEmpty) return [];
   final decoded = jsonDecode(raw);
@@ -11555,11 +11567,12 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
       if (!silent && messages.isEmpty) {
         final cached = await loadBarqCachedMessages(_messageCacheKey);
         if (cached.isNotEmpty && mounted) {
-          setState(() {
-            messages = cached;
-            loading = false;
-          });
+          setState(() { messages = cached; loading = false; });
         }
+      }
+      final pendingBeforeSync = await BarqOfflineQueue.groupConversation(groupId, widget.currentUserId);
+      if (pendingBeforeSync.isNotEmpty && mounted) {
+        setState(() => messages = mergeMessages(messages, pendingBeforeSync));
       }
       final page = await Api.groupMessagesPage(groupId);
       _refreshFailureCount = 0;
