@@ -406,6 +406,29 @@ test("knowledge reconciliation detects stale, deleted and not-yet-indexed source
 });
 
 
+test("knowledge reconciliation flags a possible rename without silently resolving or deleting either path", () => {
+  const revision = "c".repeat(40);
+  const oldRevision = "b".repeat(40);
+  const report = planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    ["docs/archive/guide.md"],
+    [{ sourcePath: "owner/repo/docs/guide.md", sourceRevision: oldRevision, title: "Guide" }]
+  );
+  assert.deepEqual(report.missingFromRepository.map(item => item.relativePath), ["docs/guide.md"]);
+  assert.deepEqual(report.notYetIndexed, ["docs/archive/guide.md"]);
+  assert.deepEqual(report.possibleRenames, [{
+    previousPath: "docs/guide.md",
+    possibleCurrentPath: "docs/archive/guide.md",
+    reason: "unique_basename_match_requires_owner_review",
+    confirmed: false
+  }]);
+  assert.equal(report.requiresOwnerReview, true);
+  assert.equal(report.chunkCompletenessVerified, false);
+  assert.equal(report.destructiveChangesApplied, false);
+});
+
+
 test("knowledge reconciliation refuses to mark a partially indexed chunked file complete", () => {
   const revision = "d".repeat(40);
   const report = planKnowledgeReconciliation(
