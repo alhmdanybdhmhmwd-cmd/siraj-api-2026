@@ -5699,11 +5699,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           Row(children: [
             Expanded(child: Text('المحادثات', style: TextStyle(
               color: palette.onSurface, fontSize: 23, fontWeight: FontWeight.w900))),
-            IconButton(
-              tooltip: 'بحث في برق',
-              onPressed: () => FocusScope.of(context).requestFocus(FocusNode()),
-              icon: Icon(Icons.search_rounded, color: palette.primary, size: 25),
-            ),
           ]),
           const SizedBox(height: 5),
           TextField(
@@ -5740,13 +5735,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(children: [
-              sectionChip(index: 0, label: 'الكل', count: '${visibleChats.length}'),
+              sectionChip(index: 0, label: barqConversationFilterLabels[0], count: '${visibleChats.length}'),
               const SizedBox(width: 7),
-              sectionChip(index: 1, label: 'المجموعات', count: '${groups.length}'),
+              sectionChip(index: 1, label: barqConversationFilterLabels[1], count: '${groups.length}'),
               const SizedBox(width: 7),
-              sectionChip(index: 2, label: 'المكالمات', count: 'السجل'),
+              sectionChip(index: 2, label: barqConversationFilterLabels[2], count: 'السجل'),
               const SizedBox(width: 7),
-              sectionChip(index: 3, label: 'الأشخاص', count: '${friends.length}'),
+              sectionChip(index: 3, label: barqConversationFilterLabels[3], count: '${friends.length}'),
             ]),
           ),
           const SizedBox(height: 14),
