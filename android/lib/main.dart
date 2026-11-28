@@ -21,6 +21,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
+import 'package:photo_manager/photo_manager.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
 import 'package:nearby_connections/nearby_connections.dart';
@@ -256,9 +257,45 @@ Future<FilePickerResult?> showBarqMediaPicker(
     return null;
   }
 
+  // Request gallery access explicitly before opening the picker. This is
+  // especially important on Android 8–12 where BARQ uses READ_EXTERNAL_STORAGE.
+  // AssetPicker can otherwise be presented with no readable assets and appear blank.
+  final permission = await PhotoManager.requestPermissionExtend();
+  if (!permission.hasAccess) {
+    if (!context.mounted) return null;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('السماح بالوصول إلى الصور'),
+        content: const Text(
+          'يحتاج برق إلى إذن الوصول للصور والفيديو حتى يعرض معرض جهازك. '
+          'يمكنك تفعيل الإذن من إعدادات التطبيق.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('ليس الآن'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              PhotoManager.openSetting();
+            },
+            child: const Text('فتح الإعدادات'),
+          ),
+        ],
+      ),
+    );
+    return null;
+  }
+  if (!context.mounted) return null;
+
   final barqColor = Theme.of(context).colorScheme.primary;
   // Use the picker's own ThemeData type to avoid mixing it with material_ui.
-  final pickerTheme = AssetPicker.themeData(barqColor, light: false);
+  final pickerTheme = AssetPicker.themeData(
+    barqColor,
+    light: Theme.of(context).brightness == Brightness.light,
+  );
   final assets = await AssetPicker.pickAssets(
     context,
     pickerConfig: AssetPickerConfig(
