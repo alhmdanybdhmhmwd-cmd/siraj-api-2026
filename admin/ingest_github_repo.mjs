@@ -195,10 +195,13 @@ export function createKnowledgeChunkRecords(repository, path, revision, source, 
   }));
 }
 
-export function planKnowledgeReconciliation(repository, currentRevision, currentPaths, indexedSources) {
+export function planKnowledgeReconciliation(repository, currentRevision, currentPaths, indexedSources, snapshot = null) {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository || "") ||
       !/^[a-f0-9]{40}$/i.test(currentRevision || "") ||
-      !Array.isArray(currentPaths) || !Array.isArray(indexedSources)) {
+      !Array.isArray(currentPaths) || !Array.isArray(indexedSources) ||
+      (snapshot !== null && (!snapshot || typeof snapshot !== "object" ||
+        snapshot.commitSha !== currentRevision || !/^[a-f0-9]{40}$/i.test(snapshot.treeSha || "") ||
+        snapshot.truncated !== false))) {
     throw new TypeError("invalid_knowledge_reconciliation_input");
   }
   const parseChunk = source => {
@@ -290,6 +293,11 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
   return {
     repository,
     currentRevision,
+    repositorySnapshot: snapshot ? {
+      commitSha: snapshot.commitSha,
+      treeSha: snapshot.treeSha,
+      truncated: false
+    } : null,
     currentPathCount: current.size,
     staleRevisions,
     missingFromRepository,
@@ -382,6 +390,11 @@ export async function reconcileRepository({ repository, ref = "HEAD", githubToke
     githubToken
   );
   if (tree.truncated) throw new Error("repository_tree_truncated_refusing_partial_reconciliation");
+  if (!/^[a-f0-9]{40}$/i.test(tree.sha || "")) throw new Error("invalid_resolved_repository_tree_sha");
+  const commitTreeSha = commit.commit?.tree?.sha || commit.tree?.sha;
+  if (commitTreeSha && commitTreeSha.toLowerCase() !== tree.sha.toLowerCase()) {
+    throw new Error("repository_tree_does_not_match_resolved_commit");
+  }
   const currentEntries = (tree.tree || []).filter(entry =>
     entry && entry.type === "blob" && shouldIndexPath(entry.path) &&
     Number.isSafeInteger(entry.size) && entry.size >= 0
@@ -416,7 +429,11 @@ export async function reconcileRepository({ repository, ref = "HEAD", githubToke
     cursor = page.nextCursor;
     if (pageNumber === 999) throw new Error("admin_knowledge_pagination_limit_exceeded");
   }
-  const report = planKnowledgeReconciliation(repository, revision, currentPaths, indexedSources);
+  const report = planKnowledgeReconciliation(repository, revision, currentPaths, indexedSources, {
+    commitSha: revision,
+    treeSha: tree.sha,
+    truncated: false
+  });
   report.skippedCurrentFiles = currentEntries
     .filter(entry => entry.size > 120000)
     .map(entry => ({
