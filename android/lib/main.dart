@@ -4601,7 +4601,17 @@ Future<bool> confirmVoiceTranscription(BuildContext context) async {
   return accepted == true;
 }
 
-String cleanError(Object error) => error.toString().replaceFirst('Exception: ', '');
+String cleanError(Object error) {
+  var message = error.toString().trim();
+  for (final prefix in const ['Exception: ', 'Bad state: ']) {
+    if (message.startsWith(prefix)) {
+      message = message.substring(prefix.length).trim();
+      break;
+    }
+  }
+  if (message.isEmpty) return 'حدث خطأ غير متوقع. حاول مرة أخرى.';
+  return message;
+}
 
 bool barqCanHandlePendingNotification({
   required bool initialRefreshComplete,
