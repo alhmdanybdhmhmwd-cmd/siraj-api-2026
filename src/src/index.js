@@ -3842,7 +3842,7 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
             reply = { id: target.id, body: String(target.body || "").slice(0, 500), sender_id: target.sender_id };
           }
           const clientMessageId = body.clientMessageId == null ? "" : String(body.clientMessageId).trim();
-          if (clientMessageId && (clientMessageId.length > 128 || !/^[0-9a-f-]{36}$/i.test(clientMessageId))) {
+          if (clientMessageId && !/^(?:[0-9a-f]{32}|[0-9a-f-]{36})$/i.test(clientMessageId)) {
             return json({ error: "Invalid client message id" }, 400);
           }
           const id = clientMessageId || crypto.randomUUID();
