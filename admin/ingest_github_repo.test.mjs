@@ -448,6 +448,135 @@ test("knowledge reconciliation flags a possible rename without silently resolvin
 });
 
 
+test("knowledge reconciliation confirms only immutable Git rename evidence and keeps the new path unindexed", () => {
+  const revision = "c".repeat(40);
+  const oldRevision = "b".repeat(40);
+  const report = planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    ["docs/archive/guide.md"],
+    [{ sourcePath: "owner/repo/docs/guide.md", sourceRevision: oldRevision, title: "Guide" }],
+    {
+      commitSha: revision,
+      treeSha: "d".repeat(40),
+      truncated: false,
+      renames: [{
+        previousPath: "docs/guide.md",
+        currentPath: "docs/archive/guide.md",
+        previousRevision: oldRevision,
+        currentRevision: revision,
+        comparisonStatus: "ahead",
+        mergeBaseSha: oldRevision,
+        comparisonComplete: true
+      }]
+    }
+  );
+  assert.deepEqual(report.confirmedRenames, [{
+    previousPath: "docs/guide.md",
+    currentPath: "docs/archive/guide.md",
+    previousRevision: oldRevision,
+    currentRevision: revision,
+    evidence: "github_compare_renamed",
+    confirmed: true
+  }]);
+  assert.deepEqual(report.possibleRenames, []);
+  assert.deepEqual(report.missingFromRepository.map(item => item.relativePath), ["docs/guide.md"]);
+  assert.deepEqual(report.notYetIndexed, ["docs/archive/guide.md"]);
+  assert.equal(report.chunkCompletenessVerified, false);
+  assert.equal(report.destructiveChangesApplied, false);
+});
+
+test("knowledge reconciliation rejects rename evidence without an exact merge-base proof", () => {
+  const revision = "d".repeat(40);
+  const oldRevision = "c".repeat(40);
+  assert.throws(() => planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    ["docs/new.md"],
+    [{ sourcePath: "owner/repo/docs/old.md", sourceRevision: oldRevision }],
+    {
+      commitSha: revision,
+      treeSha: "e".repeat(40),
+      truncated: false,
+      renames: [{
+        previousPath: "docs/old.md",
+        currentPath: "docs/new.md",
+        previousRevision: oldRevision,
+        currentRevision: revision,
+        comparisonStatus: "ahead",
+        mergeBaseSha: "f".repeat(40),
+        comparisonComplete: true
+      }]
+    }
+  ), /invalid_knowledge_rename_evidence/);
+});
+
+test("repository reconciliation confirms GitHub-reported renames but does not mark renamed content indexed", async () => {
+  const originalFetch = globalThis.fetch;
+  const revision = "e".repeat(40);
+  const oldRevision = "d".repeat(40);
+  const treeSha = "f".repeat(40);
+  const repository = "owner/barq";
+  const calls = [];
+  try {
+    globalThis.fetch = async input => {
+      const url = new URL(String(input));
+      calls.push(url);
+      if (url.pathname.endsWith("/commits/main")) {
+        return new Response(JSON.stringify({ sha: revision }), { status: 200 });
+      }
+      if (url.pathname.endsWith("/git/trees/" + revision)) {
+        return new Response(JSON.stringify({
+          sha: treeSha,
+          truncated: false,
+          tree: [{ type: "blob", path: "docs/archive/guide.md", size: 100 }]
+        }), { status: 200 });
+      }
+      if (url.pathname.endsWith("/admin/v1/knowledge")) {
+        return new Response(JSON.stringify({
+          sources: [{
+            source_path: repository + "/docs/guide.md",
+            source_revision: oldRevision,
+            title: "Guide"
+          }],
+          hasMore: false,
+          nextCursor: null
+        }), { status: 200 });
+      }
+      if (url.pathname.endsWith("/compare/" + oldRevision + "..." + revision)) {
+        return new Response(JSON.stringify({
+          status: "ahead",
+          merge_base_commit: { sha: oldRevision },
+          head_commit: { sha: revision },
+          too_large: false,
+          files: [{
+            status: "renamed",
+            previous_filename: "docs/guide.md",
+            filename: "docs/archive/guide.md"
+          }]
+        }), { status: 200 });
+      }
+      throw new Error("unexpected_fetch_url " + url.href);
+    };
+    const report = await reconcileRepository({
+      repository,
+      ref: "main",
+      githubToken: "read-only-test-token",
+      adminApiUrl: "https://admin.example.com/admin",
+      ownerToken: "short-lived-owner-token",
+      allowedRepositories: [repository]
+    });
+    assert.equal(report.confirmedRenames.length, 1);
+    assert.equal(report.confirmedRenames[0].evidence, "github_compare_renamed");
+    assert.deepEqual(report.notYetIndexed, ["docs/archive/guide.md"]);
+    assert.equal(report.chunkCompletenessVerified, false);
+    assert.equal(report.destructiveChangesApplied, false);
+    assert.equal(calls.some(url => url.pathname.includes("/compare/")), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("knowledge reconciliation refuses to mark a partially indexed chunked file complete", () => {
   const revision = "d".repeat(40);
   const report = planKnowledgeReconciliation(
