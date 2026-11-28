@@ -4717,7 +4717,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _startOfflineSyncTimer() {
     offlineSyncTimer?.cancel();
-    offlineSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    // Retry pending offline sends frequently while the app is foregrounded.
+    // The queue exits cheaply when there is nothing pending or no auth token.
+    offlineSyncTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       BarqOfflineQueue.syncOutbox();
     });
   }
@@ -9634,7 +9636,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final Map<String, DateTime> translationRetryAfter = {};
   final Map<String, String> voiceTranscripts = {};
   final Set<String> transcribingMessageIds = {};
-  bool loading = true;
+  // Render the chat shell immediately; cached messages hydrate without a blocking spinner.
+  bool loading = false;
   bool sending = false;
   double? mediaUploadProgress;
   bool refreshing = false;
