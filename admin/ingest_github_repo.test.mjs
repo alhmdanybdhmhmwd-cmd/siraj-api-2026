@@ -122,6 +122,7 @@ test("repository reconciliation fetches every indexed page and reports stale and
       }
       if (url.pathname.endsWith("/git/trees/" + revision)) {
         return new Response(JSON.stringify({
+          sha: "ffffffffffffffffffffffffffffffffffffffff",
           truncated: false,
           tree: [
             { type: "blob", path: "docs/a.md", size: 100 },
@@ -156,6 +157,11 @@ test("repository reconciliation fetches every indexed page and reports stale and
       allowedRepositories: [repository]
     });
     assert.equal(report.currentPathCount, 2);
+    assert.deepEqual(report.repositorySnapshot, {
+      commitSha: revision,
+      treeSha: "ffffffffffffffffffffffffffffffffffffffff",
+      truncated: false
+    });
     assert.equal(report.staleRevisions.length, 1);
     assert.equal(report.notYetIndexed.includes("docs/b.md"), true);
     assert.equal(report.chunkCompletenessVerified, false);
@@ -374,6 +380,19 @@ test("knowledge chunk identities are stable across retries and pinned to one sou
 });
 
 
+test("knowledge reconciliation rejects an unverified or mismatched repository snapshot", () => {
+  const revision = "a".repeat(40);
+  assert.throws(() => planKnowledgeReconciliation(
+    "owner/repo", revision, [], [], { commitSha: revision, treeSha: "invalid", truncated: false }
+  ), /invalid_knowledge_reconciliation_input/);
+  assert.throws(() => planKnowledgeReconciliation(
+    "owner/repo", revision, [], [], { commitSha: "b".repeat(40), treeSha: "c".repeat(40), truncated: false }
+  ), /invalid_knowledge_reconciliation_input/);
+  assert.throws(() => planKnowledgeReconciliation(
+    "owner/repo", revision, [], [], { commitSha: revision, treeSha: "c".repeat(40), truncated: true }
+  ), /invalid_knowledge_reconciliation_input/);
+});
+
 test("knowledge reconciliation detects stale, deleted and not-yet-indexed sources without cross-repo changes", () => {
   const revision = "b".repeat(40);
   const oldRevision = "a".repeat(40);
@@ -494,6 +513,7 @@ test("repository reconciliation reports oversized existing files as skipped, not
       }
       if (url.pathname.endsWith("/git/trees/" + revision)) {
         return new Response(JSON.stringify({
+          sha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
           truncated: false,
           tree: [{ type: "blob", path: "docs/large.md", size: 130000 }]
         }), { status: 200 });
