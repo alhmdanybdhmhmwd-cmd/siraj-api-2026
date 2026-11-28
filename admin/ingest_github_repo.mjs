@@ -270,6 +270,23 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
     }
   }
   const notYetIndexed = [...current].filter(path => !currentRevisionPaths.has(path));
+  // A matching basename is only a review hint, never proof of a Git rename.
+  // Keep the old/new paths visible and leave coverage incomplete until the
+  // owner or an immutable Git rename record confirms the relationship.
+  const basename = value => String(value || "").split("/").pop().toLowerCase();
+  const possibleRenames = missingFromRepository.flatMap(missing => {
+    const oldName = basename(missing.relativePath);
+    if (!oldName) return [];
+    const candidates = notYetIndexed.filter(path =>
+      basename(path) === oldName && path !== missing.relativePath
+    );
+    return candidates.length === 1 ? [{
+      previousPath: missing.relativePath,
+      possibleCurrentPath: candidates[0],
+      reason: "unique_basename_match_requires_owner_review",
+      confirmed: false
+    }] : [];
+  });
   return {
     repository,
     currentRevision,
@@ -277,6 +294,7 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
     staleRevisions,
     missingFromRepository,
     notYetIndexed,
+    possibleRenames,
     incompleteChunks,
     unknownChunkMetadata,
     coverageGranularity: unknownChunkMetadata.length
@@ -286,6 +304,7 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
         : "chunk_verified",
     chunkCompletenessVerified: unknownChunkMetadata.length === 0 &&
       incompleteChunks.length === 0 && notYetIndexed.length === 0,
+    requiresOwnerReview: possibleRenames.length > 0,
     destructiveChangesApplied: false
   };
 }
