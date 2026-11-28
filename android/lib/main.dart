@@ -11128,7 +11128,7 @@ class SparkMediaViewer extends StatefulWidget {
   final String fontKey;
   final int viewCount;
   final bool showViewCount;
-  final Future<void> Function()? onShowViewers;
+  final Future<int?> Function()? onShowViewers;
   const SparkMediaViewer({
     super.key, required this.statusId, required this.authorId, required this.currentUserId, required this.media, required this.author, required this.caption,
     this.backgroundKey = 'midnight', this.textColorKey = 'white', this.fontKey = 'modern',
