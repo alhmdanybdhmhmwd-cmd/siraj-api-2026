@@ -1208,6 +1208,13 @@ void main() {
     expect(barqGroupOfflineItemsNotOnServerPage(queued, []), queued);
   });
 
+  test('realtime home refresh updates only the resource affected by the event', () {
+    expect(barqRealtimeHomeResources('message'), {'friends'});
+    expect(barqRealtimeHomeResources('group_message'), {'groups'});
+    expect(barqRealtimeHomeResources('status_update'), {'statuses'});
+    expect(barqRealtimeHomeResources('unknown'), isEmpty);
+  });
+
   test('offline refresh retries back off and recover to the fast interval', () {
     expect(barqRefreshRetryDelay(0), const Duration(seconds: 2));
     expect(barqRefreshRetryDelay(1), const Duration(seconds: 4));
