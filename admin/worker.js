@@ -227,7 +227,7 @@ export function classifyKnowledgeEvidence(sourceType, sourcePath = "") {
   if (type === "test_report") return "verification_candidate";
   if (type === "runbook") return "operational_reference";
   if (type === "launch_material") return "planning_reference";
-  if (type === "repository_file" && /\\.(mjs|cjs|js|ts|tsx|jsx|dart|kt|java|py|go|rs|sql|ya?ml|toml)$/i.test(path)) {
+  if (type === "repository_file" && /\.(mjs|cjs|js|ts|tsx|jsx|dart|kt|java|py|go|rs|sql|ya?ml|toml)$/i.test(path)) {
     return "implementation_candidate";
   }
   return "reference";
