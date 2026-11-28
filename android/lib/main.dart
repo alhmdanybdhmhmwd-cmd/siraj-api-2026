@@ -3504,6 +3504,33 @@ Future<void> saveBarqCachedMessages(
         ? messages.sublist(messages.length - 150)
         : messages;
     await storage.write(key: key, value: jsonEncode(snapshot));
+    // Keep one compact per-account index so the inbox can paint the last
+    // message preview offline without opening every conversation cache.
+    const prefix = 'barq_private_messages_';
+    if (key.startsWith(prefix) && snapshot.isNotEmpty) {
+      final parts = key.substring(prefix.length).split('_');
+      if (parts.length >= 2) {
+        final userId = parts.first;
+        final friendId = parts.sublist(1).join('_');
+        if (userId.isNotEmpty && friendId.isNotEmpty) {
+          final indexKey = 'barq_cached_conversation_index_$userId';
+          final rawIndex = await storage.read(key: indexKey);
+          final decoded = rawIndex == null ? null : jsonDecode(rawIndex);
+          final index = decoded is Map
+              ? Map<String, dynamic>.from(decoded)
+              : <String, dynamic>{};
+          final regular = snapshot.where((item) => item['is_ephemeral'] != true).toList();
+          if (regular.isNotEmpty) {
+            final last = regular.last;
+            index[friendId] = <String, dynamic>{
+              'lastMessage': field(last, ['body', 'content', 'message']),
+              'lastMessageAt': field(last, ['created_at', 'createdAt']),
+            };
+            await storage.write(key: indexKey, value: jsonEncode(index));
+          }
+        }
+      }
+    }
   } catch (_) {
     // A cache write must never block message delivery or rendering.
   }
@@ -4517,6 +4544,25 @@ const List<String> barqConversationFilterLabels = ['الكل', 'المجموعا
 
 /// Build a safe WhatsApp-like preview from conversation metadata when the API
 /// provides it. Contact-only records stay honest and never invent a message/time.
+int barqConversationActivityTime(Map<String, dynamic> person) {
+  final raw = field(person, ['lastMessageAt', 'last_message_at', 'lastActivityAt', 'last_activity_at']);
+  if (raw.isEmpty) return 0;
+  final parsed = DateTime.tryParse(raw);
+  return parsed?.millisecondsSinceEpoch ?? 0;
+}
+
+List<Map<String, dynamic>> barqSortConversationRows(
+  List<Map<String, dynamic>> items,
+) {
+  final indexed = items.asMap().entries.toList();
+  indexed.sort((a, b) {
+    final byActivity = barqConversationActivityTime(b.value)
+        .compareTo(barqConversationActivityTime(a.value));
+    return byActivity != 0 ? byActivity : a.key.compareTo(b.key);
+  });
+  return indexed.map((entry) => entry.value).toList();
+}
+
 Map<String, dynamic> barqConversationPresentation(Map<String, dynamic> person) {
   final rawMessage = person['lastMessage'] ??
       person['last_message'] ??
@@ -4804,12 +4850,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final raw = await storage.read(key: 'barq_cached_friends');
       final cachedGroups = await storage.read(key: 'barq_cached_groups');
       final cachedStatuses = await storage.read(key: 'barq_cached_statuses');
+      final cachedConversationIndex = await storage.read(key: 'barq_cached_conversation_index_$myId');
       if (mounted) {
         setState(() {
           if (raw != null) {
             final decoded = jsonDecode(raw);
             if (decoded is List) {
-              friends = decoded.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+              final rows = decoded.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+              final index = cachedConversationIndex == null
+                  ? <String, dynamic>{}
+                  : (jsonDecode(cachedConversationIndex) is Map
+                      ? Map<String, dynamic>.from(jsonDecode(cachedConversationIndex) as Map)
+                      : <String, dynamic>{});
+              friends = rows.map((person) {
+                final summary = index[field(person, ['id', 'user_id', 'friend_id'])];
+                return summary is Map
+                    ? <String, dynamic>{...person, ...Map<String, dynamic>.from(summary)}
+                    : person;
+              }).toList();
+              friends = barqSortConversationRows(friends);
             }
           }
           if (cachedGroups != null) {
@@ -5737,10 +5796,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _chatsPage() {
     final palette = Theme.of(context).colorScheme;
     final query = conversationQuery.trim().toLowerCase();
-    final visibleFriends = friends.where((person) => query.isEmpty ||
+    final visibleFriends = barqSortConversationRows(friends.where((person) => query.isEmpty ||
       _personName(person).toLowerCase().contains(query) ||
       _personUsername(person).toLowerCase().contains(query) ||
-      field(person, ['phone']).toLowerCase().contains(query)).toList();
+      field(person, ['phone']).toLowerCase().contains(query)).toList());
     final visibleChats = visibleFriends.where((person) => person['chatHidden'] != true).toList();
     final visibleGroups = groups.where((group) => query.isEmpty ||
       field(group, ['name']).toLowerCase().contains(query) ||
