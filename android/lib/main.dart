@@ -4603,7 +4603,10 @@ Future<bool> confirmVoiceTranscription(BuildContext context) async {
 
 String cleanError(Object error) {
   var message = error.toString().trim();
-  for (final prefix in const ['Exception: ', 'Bad state: ']) {
+  // Dart emits "Exception:" and "Bad state:" without a trailing space
+  // when the wrapped message is empty. Strip the prefix itself, then
+  // use the safe fallback rather than showing a framework implementation detail.
+  for (final prefix in const ['Exception:', 'Bad state:']) {
     if (message.startsWith(prefix)) {
       message = message.substring(prefix.length).trim();
       break;
