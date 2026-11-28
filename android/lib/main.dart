@@ -4678,6 +4678,13 @@ Map<String, dynamic> barqConversationPresentation(Map<String, dynamic> person) {
 bool barqHomeCanPop({required int selectedTab, required String conversationQuery}) =>
     selectedTab == 0 && conversationQuery.trim().isEmpty;
 
+Set<String> barqRealtimeHomeResources(String eventType) => switch (eventType) {
+  'message' => const {'friends'},
+  'group_message' => const {'groups'},
+  'status_update' => const {'statuses'},
+  _ => const <String>{},
+};
+
 Duration barqRefreshRetryDelay(int consecutiveFailures) {
   const seconds = [2, 4, 8, 16, 30];
   final index = consecutiveFailures.clamp(0, seconds.length - 1);
@@ -4725,6 +4732,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final Set<String> _handledGroupInviteCodes = <String>{};
   StreamSubscription<Map<String, dynamic>>? _pushRefreshSubscription;
   bool _refreshAgain = false;
+  bool _refreshingRealtimeResources = false;
+  final Set<String> _pendingRealtimeResources = <String>{};
 
   String get myId => field(me, ['id', 'user_id']);
 
@@ -4734,9 +4743,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     barqPendingNotificationTap.addListener(_handlePendingNotificationTap);
     _pushRefreshSubscription = SirajRealtime.instance.events.listen((event) {
-      if (event['type'] == 'message' || event['type'] == 'group_message' || event['type'] == 'status_update') {
-        unawaited(refreshAll());
-      }
+      _refreshRealtimeHome(event['type']?.toString() ?? '');
     });
     _initializeGroupInviteLinks();
     _syncRealtimeConnection();
@@ -4807,6 +4814,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ));
     } catch (error) {
       if (mounted) showMsg(context, cleanError(error));
+    }
+  }
+
+  void _refreshRealtimeHome(String eventType) {
+    _pendingRealtimeResources.addAll(barqRealtimeHomeResources(eventType));
+    if (_pendingRealtimeResources.isEmpty || _refreshingRealtimeResources) return;
+    unawaited(_drainRealtimeHomeRefreshes());
+  }
+
+  Future<void> _drainRealtimeHomeRefreshes() async {
+    if (_refreshingRealtimeResources) return;
+    _refreshingRealtimeResources = true;
+    try {
+      while (_pendingRealtimeResources.isNotEmpty && mounted) {
+        final resources = Set<String>.from(_pendingRealtimeResources);
+        _pendingRealtimeResources.clear();
+        await Future.wait<void>([
+          if (resources.contains('friends'))
+            () async {
+              try {
+                final value = await Api.friends();
+                friends = value;
+                unawaited(storage.write(key: 'barq_cached_friends', value: jsonEncode(value)));
+              } catch (_) {}
+            }(),
+          if (resources.contains('groups'))
+            () async {
+              try {
+                final value = await Api.groups();
+                groups = value;
+                unawaited(storage.write(key: 'barq_cached_groups', value: jsonEncode(value)));
+              } catch (_) {}
+            }(),
+          if (resources.contains('statuses'))
+            () async {
+              try {
+                final value = await Api.statuses();
+                statuses = value;
+                unawaited(storage.write(key: 'barq_cached_statuses', value: jsonEncode(value)));
+              } catch (_) {}
+            }(),
+        ]);
+        if (mounted) setState(() {});
+      }
+    } finally {
+      _refreshingRealtimeResources = false;
+      if (_pendingRealtimeResources.isNotEmpty && mounted) {
+        unawaited(_drainRealtimeHomeRefreshes());
+      }
     }
   }
 
@@ -9900,7 +9956,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   void _startRefreshTimer() {
     refreshTimer?.cancel();
-    refreshTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+    refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) {
       final retryAt = _nextRefreshAt;
       if (mounted && !sending && !refreshing &&
           (retryAt == null || !DateTime.now().isBefore(retryAt))) {
@@ -11493,7 +11549,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
 
   void _startRefreshTimer() {
     refreshTimer?.cancel();
-    refreshTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+    refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) {
       final retryAt = _nextRefreshAt;
       if (mounted && !sending && !refreshing &&
           (retryAt == null || !DateTime.now().isBefore(retryAt))) {
