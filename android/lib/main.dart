@@ -277,9 +277,9 @@ Future<FilePickerResult?> showBarqMediaPicker(
             child: const Text('ليس الآن'),
           ),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(dialogContext);
-              PhotoManager.openSetting();
+              await PhotoManager.openSetting();
             },
             child: const Text('فتح الإعدادات'),
           ),
