@@ -1,0 +1,76 @@
+name: BARQ production deployment preflight (read-only)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - barq/approved-reference-ui-2026-11-28
+    paths:
+      - ".github/workflows/barq-production-preflight.yml"
+      - "wrangler.toml"
+      - "migrations/production/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: barq-production-preflight
+  cancel-in-progress: false
+
+jobs:
+  inspect-production-target:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.BARQ_CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.BARQ_CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify exact production target without changing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          cfg = tomllib.loads(Path("wrangler.toml").read_text())
+          db = cfg["d1_databases"][0]
+          assert cfg["name"] == "siraj-api"
+          assert cfg["main"] == "src/src/index.js"
+          assert db["database_name"] == "siraj-db"
+          assert db["database_id"] == "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
+          assert db["migrations_dir"] == "migrations/production"
+          assert cfg["vars"]["TIGRIS_BUCKET"] == "siraj-media"
+          print("Production Worker, D1, and media target verified. No settings changed.")
+          PY
+          npx --yes wrangler@4 whoami
+      - name: Read production D1 migration status only
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 d1 migrations list siraj-db --remote --config wrangler.toml
+          echo "Read-only migration inspection completed. This workflow never applies migrations."
+      - name: Validate production Worker bundle without deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npx --yes wrangler@4 deploy --dry-run --config wrangler.toml
+      - name: Publish safe preflight summary
+        if: always()
+        run: |
+          {
+            echo "### BARQ production preflight (read-only)"
+            echo "- No Worker deployment was performed."
+            echo "- No D1 migrations were applied."
+            echo "- No production data or settings were changed."
+            echo "- Review migration status and dry-run output before production deployment."
+          } >> "$GITHUB_STEP_SUMMARY"
