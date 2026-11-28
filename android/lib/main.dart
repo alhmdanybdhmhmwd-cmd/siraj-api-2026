@@ -10424,6 +10424,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       child: Scaffold(
         backgroundColor: chatWallpaperColor ?? Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
+          backgroundColor: const Color(0xFF071A35),
+          foregroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
           title: InkWell(
             borderRadius: BorderRadius.circular(18),
             onTap: () => Navigator.push(context, MaterialPageRoute(
@@ -10441,10 +10445,19 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               ),
             )),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              personAvatar(widget.friend, radius: 17),
-              const SizedBox(width: 9),
-              Flexible(child: Text(name, overflow: TextOverflow.ellipsis)),
-
+              personAvatar(widget.friend, radius: 19),
+              const SizedBox(width: 10),
+              Flexible(child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text('محادثة BARQ', style: TextStyle(
+                    color: Colors.white.withValues(alpha: .68), fontSize: 10)),
+                ],
+              )),
             ]),
           ),
           actions: [
@@ -10507,6 +10520,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                           avatar: const Icon(Icons.wallpaper_outlined, size: 17),
                           label: const Text('الخلفية'),
                           onPressed: _chooseChatWallpaper,
+                        ),
+                        const SizedBox(width: 7),
+                        ActionChip(
+                          avatar: Icon(ephemeralMode ? Icons.timer_off_outlined : Icons.timer_outlined, size: 17),
+                          label: Text(ephemeralMode ? 'إيقاف الرسائل المؤقتة' : 'رسائل مؤقتة'),
+                          onPressed: () => setState(() {
+                            ephemeralMode = !ephemeralMode;
+                            if (ephemeralMode) replyToMessage = null;
+                          }),
+                        ),
+                        const SizedBox(width: 7),
+                        ActionChip(
+                          avatar: const Icon(Icons.attach_file_rounded, size: 17),
+                          label: const Text('إرسال ملف'),
+                          onPressed: sending ? null : pickAndSendFile,
                         ),
                         const SizedBox(width: 7),
                         ActionChip(
@@ -10924,16 +10952,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     children: [
                       IconButton(
                         visualDensity: VisualDensity.compact,
-                        onPressed: sending ? null : () => setState(() {
-                          ephemeralMode = !ephemeralMode;
-                          replyToMessage = null;
-                        }),
-                        icon: Icon(Icons.timer_outlined,
-                          color: ephemeralMode ? Theme.of(context).colorScheme.primary : Colors.white70),
-                        tooltip: ephemeralMode ? 'إيقاف الرسائل المؤقتة' : 'إرسال رسالة تختفي بعد قراءتها',
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
                         tooltip: 'إضافة رمز تعبيري',
                         onPressed: sending ? null : () => insertBarqChatEmoji(controller),
                         icon: const Icon(Icons.emoji_emotions_outlined, color: Colors.white70),
@@ -10958,15 +10976,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                       ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
-                        tooltip: 'إرفاق صورة أو ملف',
-                        onPressed: sending ? null : pickAndSendFile,
-                        icon: const Icon(Icons.attach_file_rounded, color: Colors.white70),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: 'اختيار صورة أو فيديو',
+                        tooltip: 'إرفاق صورة أو فيديو',
                         onPressed: sending ? null : pickAndSendMedia,
-                        icon: const Icon(Icons.photo_library_outlined, color: Colors.white70),
+                        icon: const Icon(Icons.add_rounded, color: Colors.white70, size: 27),
                       ),
                       ValueListenableBuilder<TextEditingValue>(
                         valueListenable: controller,
