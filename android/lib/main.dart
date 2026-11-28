@@ -11929,6 +11929,37 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
     }
   }
 
+  Future<void> _translateSingleMessage(Map<String, dynamic> message) async {
+    final id = field(message, ['id', 'message_id']);
+    final original = field(message, ['body', 'content', 'message']).trim();
+    if (id.isEmpty || original.isEmpty || _attachmentData(message) != null) {
+      if (mounted) showMsg(context, 'لا يوجد نص قابل للترجمة في هذه الرسالة.');
+      return;
+    }
+    if (translatingMessageIds.contains(id)) return;
+    if (translatedMessages.containsKey(id)) {
+      if (mounted) showMsg(context, 'الترجمة ظاهرة أسفل الرسالة بالفعل.');
+      return;
+    }
+    if (mounted) setState(() => translatingMessageIds.add(id));
+    try {
+      final translated = await BarqTranslator.translateArabicEnglish(original);
+      if (!mounted) return;
+      if (translated.trim().isEmpty) {
+        showMsg(context, 'تعذرت ترجمة هذا النص. تحقق من توفر نموذج الترجمة على الجهاز.');
+        return;
+      }
+      setState(() {
+        translatedMessages[id] = translated;
+        translationRetryAfter.remove(id);
+      });
+    } catch (error) {
+      if (mounted) showMsg(context, 'تعذرت الترجمة: ${cleanError(error)}');
+    } finally {
+      if (mounted) setState(() => translatingMessageIds.remove(id));
+    }
+  }
+
   Future<void> _translateMessages(List<Map<String, dynamic>> items) async {
     if (!BarqFeatures.autoTranslate) return;
     for (final message in items) {
@@ -12743,7 +12774,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                               ),
                               child: BarqMessageBody(text: field(m, ['body'])),
                             ),
-                            if (BarqFeatures.autoTranslate && translatedMessages[field(m, ['id', 'message_id'])] != null) ...[
+                            if (translatedMessages[field(m, ['id', 'message_id'])] != null) ...[
                               const SizedBox(height: 6),
                               const Divider(height: 1, color: Colors.white24),
                               const SizedBox(height: 6),
