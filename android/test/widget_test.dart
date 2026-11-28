@@ -1208,6 +1208,18 @@ void main() {
     expect(barqGroupOfflineItemsNotOnServerPage(queued, []), queued);
   });
 
+  test('server-accepted optimistic messages remain visible without a refetch', () {
+    final pending = [
+      {'id': 'm1', 'body': 'hello', 'is_sending': true},
+      {'id': 'm2', 'body': 'later', 'is_sending': true},
+    ];
+    final accepted = barqMarkMessageAccepted(pending, 'm1');
+    expect(accepted[0]['is_sending'], isFalse);
+    expect(accepted[1]['is_sending'], isTrue);
+    expect(accepted[0]['body'], 'hello');
+    expect(pending[0]['is_sending'], isTrue);
+  });
+
   test('realtime home refresh updates only the resource affected by the event', () {
     expect(barqRealtimeHomeResources('message'), {'friends'});
     expect(barqRealtimeHomeResources('group_message'), {'groups'});
