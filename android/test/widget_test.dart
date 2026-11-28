@@ -1188,6 +1188,19 @@ void main() {
   });
 
 
+  test('group offline queue reconciles only the exact accepted message', () {
+    final queued = [
+      {'id': 'g-1', 'group_id': 'room-1', 'sender_id': 'me', 'body': 'hello'},
+      {'id': 'g-2', 'group_id': 'room-1', 'sender_id': 'me', 'body': 'keep'},
+    ];
+    final accepted = [
+      {'id': 'g-1', 'group_id': 'room-1', 'sender_id': 'me', 'body': 'hello'},
+    ];
+    expect(barqGroupOfflineItemsNotOnServerPage(queued, accepted), [queued.last]);
+    expect(barqGroupOfflineMessageMatches(queued.first, {...accepted.first, 'body': 'changed'}), isFalse);
+    expect(barqGroupOfflineItemsNotOnServerPage(queued, []), queued);
+  });
+
   test('offline refresh retries back off and recover to the fast interval', () {
     expect(barqRefreshRetryDelay(0), const Duration(seconds: 2));
     expect(barqRefreshRetryDelay(1), const Duration(seconds: 4));
