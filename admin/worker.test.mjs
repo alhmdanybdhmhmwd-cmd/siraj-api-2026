@@ -1121,6 +1121,7 @@ test("BARQ Brain source references preserve exact provenance and never imply fre
       sourceRevision: "a".repeat(40),
       title: "Admin worker",
       sourceType: "repository_file",
+      evidenceClass: "implementation_candidate",
       indexedAt: "2026-11-28T12:00:00Z",
       freshness: "unknown"
     },
@@ -1130,6 +1131,7 @@ test("BARQ Brain source references preserve exact provenance and never imply fre
       sourceRevision: "unknown",
       title: "",
       sourceType: "unknown",
+      evidenceClass: "reference",
       indexedAt: "unknown",
       freshness: "unknown"
     }
