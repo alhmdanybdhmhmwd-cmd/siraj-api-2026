@@ -17,9 +17,9 @@ assert re.search(
 assert 'android:name="android.permission.READ_MEDIA_IMAGES"' in MANIFEST
 assert 'android:name="android.permission.READ_MEDIA_VIDEO"' in MANIFEST
 assert re.search(
-    r'<uses-permission[^>]*android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"[^>]*android:maxSdkVersion="34"',
+    r'<uses-permission[^>]*android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"(?![^>]*android:maxSdkVersion)',
     MANIFEST,
-), "Android 14 limited photo access permission is missing."
+), "Limited photo access permission must remain available on Android 14 and later."
 
 application_id = re.search(r'applicationId\s*=\s*"([^"]+)"', GRADLE)
 namespace = re.search(r'namespace\s*=\s*"([^"]+)"', GRADLE)
