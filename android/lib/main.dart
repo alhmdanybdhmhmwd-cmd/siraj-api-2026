@@ -10958,11 +10958,31 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: controller,
+                        builder: (context, value, _) {
+                          if (value.text.trim().isEmpty && !sending && !ephemeralMode) {
+                            return BarqVoiceRecordButton(disabled: sending, onSend: _sendVoiceRecording);
+                          }
+                          return SizedBox(
+                            width: 42,
+                            height: 42,
+                            child: IconButton.filled(
+                              style: IconButton.styleFrom(
+                                backgroundColor: Theme.of(context).colorScheme.primary,
+                                foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                              ),
+                              onPressed: send,
+                              icon: const Icon(Icons.send_rounded),
+                            ),
+                          );
+                        },
+                      ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
-                        tooltip: 'إضافة رمز تعبيري',
-                        onPressed: sending ? null : () => insertBarqChatEmoji(controller),
-                        icon: const Icon(Icons.emoji_emotions_outlined, color: Colors.white70),
+                        tooltip: 'اختيار صورة أو فيديو',
+                        onPressed: sending ? null : pickAndSendMedia,
+                        icon: const Icon(Icons.camera_alt_outlined, color: Colors.white70),
                       ),
                       Expanded(
                         child: TextField(
@@ -10984,29 +11004,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                       ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
-                        tooltip: 'إرفاق صورة أو فيديو',
-                        onPressed: sending ? null : pickAndSendMedia,
-                        icon: const Icon(Icons.add_rounded, color: Colors.white70, size: 27),
+                        tooltip: 'إرفاق ملف',
+                        onPressed: sending ? null : pickAndSendFile,
+                        icon: const Icon(Icons.attach_file_rounded, color: Colors.white70),
                       ),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: controller,
-                        builder: (context, value, _) {
-                          if (value.text.trim().isEmpty && !sending && !ephemeralMode) {
-                            return BarqVoiceRecordButton(disabled: sending, onSend: _sendVoiceRecording);
-                          }
-                          return SizedBox(
-                            width: 42,
-                            height: 42,
-                            child: IconButton.filled(
-                              style: IconButton.styleFrom(
-                                backgroundColor: Theme.of(context).colorScheme.primary,
-                                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                              ),
-                              onPressed: send,
-                              icon: const Icon(Icons.send_rounded),
-                            ),
-                          );
-                        },
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'إضافة رمز تعبيري',
+                        onPressed: sending ? null : () => insertBarqChatEmoji(controller),
+                        icon: const Icon(Icons.emoji_emotions_outlined, color: Colors.white70),
                       ),
                     ],
                   ),
@@ -12123,7 +12129,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
             IconButton(
               tooltip: chatToolsExpanded ? 'إخفاء أدوات المجموعة' : 'إظهار أدوات المجموعة',
               onPressed: () => setState(() => chatToolsExpanded = !chatToolsExpanded),
-              icon: Icon(chatToolsExpanded ? Icons.keyboard_arrow_up_rounded : Icons.tune_rounded),
+              icon: Icon(chatToolsExpanded ? Icons.close_rounded : Icons.add_rounded),
             ),
           ],
           bottom: chatToolsExpanded
