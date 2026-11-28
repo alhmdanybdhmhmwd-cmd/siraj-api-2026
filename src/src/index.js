@@ -3084,6 +3084,19 @@ export default {
             FOREIGN KEY (peer_id) REFERENCES users(id) ON DELETE CASCADE
           )
         `).run();
+        // The inbox preview query also runs before /api/messages is opened,
+        // so provision the per-message hide index here as well.
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS hidden_private_messages (
+            user_id TEXT NOT NULL,
+            message_id TEXT NOT NULL,
+            hidden_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            hide_reason TEXT NOT NULL DEFAULT 'message',
+            PRIMARY KEY (user_id, message_id),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE
+          )
+        `).run();
         await ensureProfilePhotos(env);
         const friends = await env.DB.prepare(
           `SELECT u.id, u.username, u.display_name, u.phone,
