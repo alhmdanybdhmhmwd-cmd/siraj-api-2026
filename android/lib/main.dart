@@ -7228,8 +7228,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         sectionLabel('إعدادات برق'),
         item(
           icon: Icons.palette_outlined,
-          title: 'هوية برق وBARQ Touch',
-          subtitle: 'البرق الأزرق، الفراشة، الظل البنفسجي، الجوهرة السماوية',
+          title: 'الهويات البصرية',
+          subtitle: 'اختر من هويات برق الأربع المعتمدة',
           onTap: () => _showBarqIdentityPicker(context),
         ),
         item(
