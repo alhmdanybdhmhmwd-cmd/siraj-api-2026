@@ -10472,7 +10472,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             IconButton(
               tooltip: chatToolsExpanded ? 'إخفاء أدوات المحادثة' : 'إظهار أدوات المحادثة',
               onPressed: () => setState(() => chatToolsExpanded = !chatToolsExpanded),
-              icon: Icon(chatToolsExpanded ? Icons.keyboard_arrow_up_rounded : Icons.tune_rounded),
+              icon: Icon(chatToolsExpanded ? Icons.close_rounded : Icons.add_rounded),
             ),
           ],
           bottom: chatToolsExpanded
