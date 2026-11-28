@@ -4629,7 +4629,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   List<Map<String, dynamic>> statuses = [];
   List<Map<String, dynamic>> memories = [];
   bool memoriesLoadFailed = false;
-  bool loading = true;
+  // Paint the app shell immediately; cached lists hydrate asynchronously.
+  bool loading = false;
   bool _deletingAccount = false;
   bool initialRefreshComplete = false;
   Map<String, dynamic> privacySettings = {'searchable': true, 'readReceipts': true};
