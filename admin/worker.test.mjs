@@ -382,6 +382,17 @@ test("knowledge listing validates exact repository scope and bounded immutable-r
   });
 });
 
+test("knowledge evidence classes are conservative source hints, not proof", async () => {
+  const { classifyKnowledgeEvidence } = await import("./worker.js");
+  assert.equal(classifyKnowledgeEvidence("product_requirement", "docs/requirements.md"), "requirement_candidate");
+  assert.equal(classifyKnowledgeEvidence("architecture_decision", "docs/adr.md"), "decision_candidate");
+  assert.equal(classifyKnowledgeEvidence("repository_file", "src/app.dart"), "implementation_candidate");
+  assert.equal(classifyKnowledgeEvidence("test_report", "test/widget_test.dart"), "verification_candidate");
+  assert.equal(classifyKnowledgeEvidence("api_contract", "openapi.yaml"), "contract_candidate");
+  assert.equal(classifyKnowledgeEvidence("repository_file", "README.md"), "reference");
+  assert.equal(classifyKnowledgeEvidence("unknown", "src/main.dart"), "reference");
+});
+
 test("BARQ Brain ranks matching project sources and includes their citations", () => {
   const chunks = [
     { title: "BARQ chat architecture", source_path: "docs/chat.md", source_revision: "c1", source_type: "product_requirement", content: "messages and delivery", updated_at: "2026-11-20" },
@@ -396,6 +407,7 @@ test("BARQ Brain ranks matching project sources and includes their citations", (
   );
   assert.match(messages[1].content, /"sourcePath":"docs\/chat\.md","sourceRevision":"c1"/);
   assert.match(messages[1].content, /"sourceType":"product_requirement","indexedAt":"2026-11-20"/);
+  assert.match(messages[1].content, /"evidenceClass":"requirement_candidate"/);
   assert.match(messages[0].content, /indexed-at timestamp records ingestion time only/);
   assert.match(messages[0].content, /freshness unknown rather than current/);
   assert.match(messages[0].content, /source type as indexing metadata, not conclusive proof/);
