@@ -1774,9 +1774,10 @@ class Api {
     return request('GET', '/api/groups/${Uri.encodeComponent(groupId)}/messages/search?$params');
   }
 
-  static Future<void> sendGroupMessage(String groupId, String body, {String? replyToId}) async {
+  static Future<void> sendGroupMessage(String groupId, String body, {String? clientMessageId, String? replyToId}) async {
     await request('POST', '/api/groups/$groupId/messages', body: {
       'body': body,
+      if (clientMessageId != null && clientMessageId.isNotEmpty) 'clientMessageId': clientMessageId,
       if (replyToId != null && replyToId.isNotEmpty) 'replyToId': replyToId,
     });
   }
@@ -2437,6 +2438,7 @@ List<Map<String, dynamic>> barqOfflineQueueWithoutExactMessage(
 
 class BarqOfflineQueue {
   static const String _outboxKey = 'barq_offline_outbox_v1';
+  static const String _groupOutboxKey = 'barq_group_offline_outbox_v1';
   static const String _inboxKey = 'barq_offline_inbox_v1';
   static bool _syncing = false;
   static Future<void> _mutationTail = Future<void>.value();
@@ -2506,6 +2508,39 @@ class BarqOfflineQueue {
     });
   }
 
+  static Future<void> enqueueGroupOutgoing(Map<String, dynamic> message) async {
+    await _mutate(_groupOutboxKey, (items) {
+      final id = field(message, ['id', 'message_id']);
+      final existing = items.indexWhere((item) => field(item, ['id', 'message_id']) == id);
+      if (existing >= 0) {
+        final current = items[existing];
+        if (field(current, ['group_id']) != field(message, ['group_id']) ||
+            field(current, ['sender_id']) != field(message, ['sender_id']) ||
+            field(current, ['body']) != field(message, ['body']) ||
+            field(current, ['reply_to_id']) != field(message, ['reply_to_id'])) {
+          throw Exception('تعارض في معرّف رسالة المجموعة؛ تم رفض إعادة استخدامه بمحتوى مختلف.');
+        }
+        return items;
+      }
+      if (barqOfflineQueueIsFull(items.length)) {
+        throw Exception('صندوق رسائل المجموعات دون إنترنت ممتلئ؛ اتصل بالإنترنت لمزامنة الرسائل أولاً.');
+      }
+      return [...items, message];
+    });
+  }
+
+  static Future<List<Map<String, dynamic>>> groupConversation(String groupId, String currentUserId) async =>
+      (await _read(_groupOutboxKey)).where((item) =>
+        field(item, ['group_id']) == groupId && field(item, ['sender_id']) == currentUserId)
+        .map((item) => {...item, 'is_offline_pending': true}).toList();
+
+  static Future<void> reconcileGroup(String groupId, List<Map<String, dynamic>> serverMessages) async {
+    if (serverMessages.isEmpty) return;
+    final serverIds = serverMessages.map((item) => field(item, ['id', 'message_id'])).toSet();
+    await _mutate(_groupOutboxKey, (items) => items.where((item) =>
+      field(item, ['group_id']) != groupId || !serverIds.contains(field(item, ['id', 'message_id']))).toList());
+  }
+
   static Future<List<Map<String, dynamic>>> conversation(String friendId, String currentUserId) async {
     final outbox = await _read(_outboxKey);
     final inbox = await _read(_inboxKey);
@@ -2546,16 +2581,25 @@ class BarqOfflineQueue {
       for (final item in items) {
         try {
           await Api.sendMessage(
-            field(item, ['receiver_id']),
-            field(item, ['body']),
+            field(item, ['receiver_id']), field(item, ['body']),
             clientMessageId: field(item, ['id']),
             replyToId: field(item, ['reply_to_id']).isEmpty ? null : field(item, ['reply_to_id']),
           );
-          await _mutate(_outboxKey, (remaining) =>
-              barqOfflineQueueWithoutExactMessage(remaining, item));
+          await _mutate(_outboxKey, (remaining) => barqOfflineQueueWithoutExactMessage(remaining, item));
         } catch (error) {
-          // توقف عند انقطاع الشبكة؛ أما الرفض الخاص برسالة واحدة فلا ينبغي
-          // أن يمنع إرسال بقية الرسائل المعلقة في الطابور.
+          if (barqOfflineSyncShouldPause(error)) break;
+          continue;
+        }
+      }
+      final groupItems = await _read(_groupOutboxKey);
+      for (final item in groupItems) {
+        try {
+          await Api.sendGroupMessage(field(item, ['group_id']), field(item, ['body']),
+            clientMessageId: field(item, ['id']),
+            replyToId: field(item, ['reply_to_id']).isEmpty ? null : field(item, ['reply_to_id']));
+          await _mutate(_groupOutboxKey, (remaining) => remaining.where((queued) =>
+            field(queued, ['id', 'message_id']) != field(item, ['id', 'message_id'])).toList());
+        } catch (error) {
           if (barqOfflineSyncShouldPause(error)) break;
           continue;
         }
@@ -11521,9 +11565,12 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
       _refreshFailureCount = 0;
       _nextRefreshAt = null;
       final data = Api._list(page['messages']);
+      await BarqOfflineQueue.reconcileGroup(groupId, data);
+      final localPending = await BarqOfflineQueue.groupConversation(groupId, widget.currentUserId);
       if (mounted) {
         setState(() {
-        messages = silent && messages.isNotEmpty ? mergeMessages(messages, data) : data;
+        final serverMessages = silent && messages.isNotEmpty ? mergeMessages(messages, data) : data;
+        messages = mergeMessages(serverMessages, localPending);
         if (!silent || olderMessageCursor == null) {
           olderMessageCursor = page['nextCursor'] is Map
               ? Map<String, dynamic>.from(page['nextCursor']) : null;
@@ -11621,12 +11668,20 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
       });
     }
     try {
-      await Api.sendGroupMessage(groupId, body,
+      await Api.sendGroupMessage(groupId, body, clientMessageId: localId,
         replyToId: replySnapshot == null ? null : field(replySnapshot, ['id', 'message_id']));
       if (mounted) setState(() => messages.removeWhere((item) => item['id'] == localId));
       await loadMessages(silent: true);
     } catch (e) {
-      if (mounted) {
+      if (barqOfflineSyncShouldPause(e)) {
+        try {
+          await BarqOfflineQueue.enqueueGroupOutgoing({...localMessage, 'group_id': groupId,
+            'is_sending': false, 'is_offline_pending': true});
+          if (mounted) showMsg(context, 'حُفظت الرسالة في صندوق المجموعة وستُرسل تلقائياً عند عودة الإنترنت.');
+        } catch (queueError) {
+          if (mounted) { setState(() => messages.removeWhere((item) => item['id'] == localId)); showMsg(context, cleanError(queueError)); }
+        }
+      } else if (mounted) {
         setState(() => messages.removeWhere((item) => item['id'] == localId));
         showMsg(context, cleanError(e));
       }
