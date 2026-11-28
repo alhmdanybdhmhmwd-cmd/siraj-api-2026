@@ -480,3 +480,57 @@ test("knowledge reconciliation verifies coverage only when every current file ha
   assert.equal(report.coverageGranularity, "chunk_verified");
   assert.equal(report.chunkCompletenessVerified, true);
 });
+
+
+test("repository reconciliation reports oversized existing files as skipped, not deleted", async () => {
+  const originalFetch = globalThis.fetch;
+  const revision = "a".repeat(40);
+  const oldRevision = "b".repeat(40);
+  try {
+    globalThis.fetch = async input => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/commits/main")) {
+        return new Response(JSON.stringify({ sha: revision }), { status: 200 });
+      }
+      if (url.pathname.endsWith("/git/trees/" + revision)) {
+        return new Response(JSON.stringify({
+          truncated: false,
+          tree: [{ type: "blob", path: "docs/large.md", size: 130000 }]
+        }), { status: 200 });
+      }
+      if (url.pathname.endsWith("/admin/v1/knowledge")) {
+        return new Response(JSON.stringify({
+          sources: [{
+            source_path: "owner/barq/docs/large.md",
+            source_revision: oldRevision,
+            title: "Large guide"
+          }],
+          hasMore: false,
+          nextCursor: null
+        }), { status: 200 });
+      }
+      throw new Error("unexpected_fetch_url " + url.href);
+    };
+
+    const report = await reconcileRepository({
+      repository: "owner/barq",
+      ref: "main",
+      githubToken: "read-only-test-token",
+      adminApiUrl: "https://admin.example.com/admin",
+      ownerToken: "short-lived-owner-token",
+      allowedRepositories: ["owner/barq"]
+    });
+
+    assert.deepEqual(report.missingFromRepository, []);
+    assert.deepEqual(report.skippedCurrentFiles, [{
+      relativePath: "docs/large.md",
+      reason: "oversized_file",
+      size: 130000
+    }]);
+    assert.deepEqual(report.notYetIndexed, ["docs/large.md"]);
+    assert.equal(report.chunkCompletenessVerified, false);
+    assert.equal(report.destructiveChangesApplied, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
