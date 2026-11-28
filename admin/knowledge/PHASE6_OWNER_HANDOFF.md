@@ -228,3 +228,15 @@ For commit `6fec4f629c0ff2857d4c9d997c72895b11b97579`:
 - Added a regression test proving oversized existing files are not reported in `missingFromRepository`, are explicitly reported as skipped, and do not result in destructive changes.
 - Exact-head CI on this commit: Backend tests passed; BARQ Admin Quality passed; Admin Mobile Quality passed. Mobile CI completed Flutter dependency resolution, formatter, analysis, Flutter tests, Android SDK/NDK setup, AppAuth wiring validation, and debug Kotlin compilation without packaging an APK.
 - These are CI/source-level results only. Cloudflare/Vercel Preview acceptance and physical-device acceptance remain pending. PR #11 remains Draft/open/unmerged; no APK or production deployment was performed.
+
+
+## Follow-up verification checkpoint — 2026-11-28, BARQ Brain provenance and freshness metadata
+
+- Commit `bffaf14c2b9333c64a85fcd532ef2562752e3a7a`: Backend tests passed; BARQ Admin Quality passed, including Admin Mobile Quality (Flutter dependency resolution, formatter, analysis, widget tests, Android SDK/NDK, AppAuth wiring, and Kotlin debug compilation). No APK was packaged.
+- Added a single source-reference builder returning exact indexed path, immutable source revision, title, source type, ingestion timestamp, and `freshness: unknown`. Missing provenance fields are explicitly marked unknown rather than silently omitted.
+- Follow-up commit `a0a03654fbf64d3b77ebcd75573de46f4527ca2b`: the untrusted JSON evidence supplied to BARQ Brain now carries the same explicit `freshness: unknown` marker and uses the same unknown fallback for absent source revisions. The prompt continues to state that ingestion time is not proof of current source freshness.
+- Added regression assertions that prompt-injection evidence preserves source revision/type/indexed timestamp and explicitly remains freshness-unknown.
+- Exact-head CI for `a0a03654...` was queued/pending at handoff update time (Backend run `46177216497`; BARQ Admin Quality run `46177216499`). Do not claim these latest changes passed until both workflows and all jobs finish successfully.
+- Earlier exact-head verification on `bffaf14...` passed both workflows, including the full Admin mobile job. This does not substitute for the latest SHA.
+- Remaining Phase 5/6 gaps: authoritative freshness reconciliation against the exact repository tree/revision, semantic/immutable rename confirmation, requirement-vs-code-vs-test evidence reconciliation, isolated live Preview, end-to-end incident repair, and physical-device acceptance.
+- PR #11 remains Draft/open and unmerged. No APK, Preview deployment, production deployment, migration, or production data mutation was performed.
