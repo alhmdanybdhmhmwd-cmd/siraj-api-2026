@@ -382,10 +382,14 @@ export async function reconcileRepository({ repository, ref = "HEAD", githubToke
     githubToken
   );
   if (tree.truncated) throw new Error("repository_tree_truncated_refusing_partial_reconciliation");
-  const currentPaths = (tree.tree || []).filter(entry =>
+  const currentEntries = (tree.tree || []).filter(entry =>
     entry && entry.type === "blob" && shouldIndexPath(entry.path) &&
-    Number.isSafeInteger(entry.size) && entry.size >= 0 && entry.size <= 120000
-  ).map(entry => entry.path);
+    Number.isSafeInteger(entry.size) && entry.size >= 0
+  );
+  // Keep oversized-but-existing files in the repository tree: they are not
+  // deleted sources. Report them separately so coverage remains visibly
+  // incomplete without misclassifying them as removed paths.
+  const currentPaths = currentEntries.map(entry => entry.path);
   const indexedSources = [];
   let cursor = "";
   const seenCursors = new Set();
@@ -412,7 +416,15 @@ export async function reconcileRepository({ repository, ref = "HEAD", githubToke
     cursor = page.nextCursor;
     if (pageNumber === 999) throw new Error("admin_knowledge_pagination_limit_exceeded");
   }
-  return planKnowledgeReconciliation(repository, revision, currentPaths, indexedSources);
+  const report = planKnowledgeReconciliation(repository, revision, currentPaths, indexedSources);
+  report.skippedCurrentFiles = currentEntries
+    .filter(entry => entry.size > 120000)
+    .map(entry => ({
+      relativePath: entry.path,
+      reason: "oversized_file",
+      size: entry.size
+    }));
+  return report;
 }
 
 export async function ingestRepository({ repository, ref = "HEAD", startAfter = "", githubToken, adminApiUrl, ownerToken, allowedRepositories }) {
