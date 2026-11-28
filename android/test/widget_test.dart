@@ -13,6 +13,7 @@ void main() {
     expect(cleanError(Exception('تعذر تنزيل الحزمة (404).')), 'تعذر تنزيل الحزمة (404).');
     expect(cleanError(StateError('تعذر تنزيل الحزمة (404).')), 'تعذر تنزيل الحزمة (404).');
     expect(cleanError(Exception('')), 'حدث خطأ غير متوقع. حاول مرة أخرى.');
+    expect(cleanError(StateError('')), 'حدث خطأ غير متوقع. حاول مرة أخرى.');
   });
 
   test('approved BARQ conversation filters keep the compact navigation labels', () {
