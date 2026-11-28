@@ -3737,6 +3737,11 @@ class PrivateMemoryLoadError extends StatelessWidget {
   );
 }
 
+bool barqCanOpenCachedSession({
+  required bool hasToken,
+  required bool hasCachedUser,
+}) => hasToken && hasCachedUser;
+
 class StartupPage extends StatefulWidget {
   const StartupPage({super.key});
 
@@ -3757,32 +3762,39 @@ class _StartupPageState extends State<StartupPage> {
     final saved = await storage.read(key: 'siraj_token');
     if (saved != null && saved.isNotEmpty) {
       Api.token = saved;
+      // Cache-first startup: never wait for a network timeout before showing
+      // the signed-in app when this device already has a valid local profile.
+      try {
+        final rawUser = await storage.read(key: 'barq_cached_user');
+        final decoded = rawUser == null ? null : jsonDecode(rawUser);
+        if (decoded is Map) {
+          final cachedUser = Map<String, dynamic>.from(decoded);
+          if (barqCanOpenCachedSession(
+            hasToken: saved.isNotEmpty,
+            hasCachedUser: cachedUser.isNotEmpty,
+          )) {
+            if (!mounted) return;
+            Navigator.pushReplacement(context, MaterialPageRoute(
+              builder: (_) => HomePage(user: cachedUser),
+            ));
+            // Push registration and the HomePage REST refresh continue after
+            // the first frame; they must not block offline startup.
+            unawaited(SirajPush.loadCachedPreferences());
+            unawaited(SirajPush.register());
+            return;
+          }
+        }
+      } catch (_) {
+        // A damaged optional cache falls back to the normal online validation.
+      }
       try {
         final user = await Api.me();
-        await SirajPush.loadCachedPreferences();
-        await SirajPush.register();
-        // اتصال REST عبر Vercel هو المسار المعتمد لتجنب workers.dev على الشبكات المقيدة.
-      // المزامنة الدورية أدناه تُبقي الرسائل محدثة دون اتصال WebSocket مباشر.
         if (!mounted) return;
         Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HomePage(user: user)));
         return;
       } catch (e) {
         if (e.toString().contains('NETWORK_DIAGNOSTIC')) {
-          try {
-            final rawUser = await storage.read(key: 'barq_cached_user');
-            final decoded = rawUser == null ? null : jsonDecode(rawUser);
-            if (decoded is Map) {
-              final cachedUser = Map<String, dynamic>.from(decoded);
-              if (cachedUser.isNotEmpty && mounted) {
-                await SirajPush.loadCachedPreferences();
-                await SirajPush.register();
-                if (!mounted) return;
-                Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => HomePage(user: cachedUser)));
-                return;
-              }
-            }
-          } catch (_) {}
-          // لا نحذف الرمز أو الجلسة لمجرد انقطاع الشبكة.
+          // Preserve the session even when no cached profile is available.
           if (mounted) setState(() => checking = false);
           return;
         }
