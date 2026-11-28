@@ -11693,8 +11693,10 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
           if (mounted) {
             setState(() {
               final index = messages.indexWhere((item) => field(item, ['id']) == localId);
-              if (index >= 0) messages[index] = {...messages[index],
-                'is_sending': false, 'is_offline_pending': true};
+              if (index >= 0) {
+                messages[index] = {...messages[index],
+                  'is_sending': false, 'is_offline_pending': true};
+              }
             });
             showMsg(context, 'حُفظت الرسالة في صندوق المجموعة وستُرسل تلقائياً عند عودة الإنترنت.');
           }
