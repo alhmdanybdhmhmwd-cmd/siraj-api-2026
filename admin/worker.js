@@ -216,6 +216,23 @@ export function validateApprovalDecision(value) {
   return { ok: true, value: { status: value.status, note } };
 }
 
+export function classifyKnowledgeEvidence(sourceType, sourcePath = "") {
+  // These are retrieval hints, not proof of authorship, correctness, or execution.
+  // BARQ Brain must inspect the actual source and its revision before making claims.
+  const type = String(sourceType || "unknown");
+  const path = String(sourcePath || "").toLowerCase();
+  if (type === "product_requirement") return "requirement_candidate";
+  if (type === "architecture_decision") return "decision_candidate";
+  if (type === "api_contract") return "contract_candidate";
+  if (type === "test_report") return "verification_candidate";
+  if (type === "runbook") return "operational_reference";
+  if (type === "launch_material") return "planning_reference";
+  if (type === "repository_file" && /\\.(mjs|cjs|js|ts|tsx|jsx|dart|kt|java|py|go|rs|sql|ya?ml|toml)$/i.test(path)) {
+    return "implementation_candidate";
+  }
+  return "reference";
+}
+
 export function buildAssistantMessages(task, workspace, knowledge = []) {
   // Serialize retrieved material as structured, explicitly untrusted evidence.
   // JSON escaping prevents source text from forging adjacent source headers or
@@ -226,6 +243,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     sourcePath: String(item.source_path || "unknown"),
     sourceRevision: String(item.source_revision || "unknown"),
     sourceType: String(item.source_type || "unknown"),
+    evidenceClass: classifyKnowledgeEvidence(item.source_type, item.source_path),
     indexedAt: String(item.updated_at || "unknown"),
     // This retrieval has not reconciled the exact current repository revision.
     freshness: "unknown",
@@ -278,6 +296,7 @@ export function buildKnowledgeSourceReferences(knowledge = []) {
     sourceRevision: String(item?.source_revision || "unknown"),
     title: String(item?.title || ""),
     sourceType: String(item?.source_type || "unknown"),
+    evidenceClass: classifyKnowledgeEvidence(item?.source_type, item?.source_path),
     indexedAt: String(item?.updated_at || "unknown"),
     // Ingestion time is not proof that this revision is still current.
     freshness: "unknown"
