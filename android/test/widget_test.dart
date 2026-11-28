@@ -13,6 +13,31 @@ void main() {
     expect(barqConversationFilterLabels, ['الكل', 'المجموعات', 'المكالمات', 'الأشخاص']);
   });
 
+  test('conversation rows use server previews and never invent unread counts or times', () {
+    final presentation = barqConversationPresentation({
+      'last_message': {'body': 'مرحباً بك', 'created_at': '2026-11-28T10:30:00Z'},
+      'last_message_at': '2026-11-28T10:30:00Z',
+      'unread_count': 3,
+    });
+    expect(presentation['preview'], 'مرحباً بك');
+    expect(presentation['timestamp'], '2026-11-28T10:30:00Z');
+    expect(presentation['unreadCount'], 3);
+
+    final contactOnly = barqConversationPresentation({'username': 'barq_friend'});
+    expect(contactOnly['preview'], 'ابدأ المحادثة');
+    expect(contactOnly['timestamp'], '');
+    expect(contactOnly['unreadCount'], 0);
+  });
+
+  test('conversation preview handles attachment-only messages and clamps invalid unread values', () {
+    final presentation = barqConversationPresentation({
+      'lastMessage': {'attachment_id': 'media-1'},
+      'unread_count': -4,
+    });
+    expect(presentation['preview'], '📎 مرفق');
+    expect(presentation['unreadCount'], 0);
+  });
+
   test('BARQ friend invitation shares the public app download link', () {
     expect(barqInviteMessage, contains('برق — BARQ'));
     expect(barqInviteMessage, contains(barqPlayStoreUrl));
