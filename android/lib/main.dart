@@ -5776,6 +5776,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
         ),
       );
+      if (mounted) {
+        setState(() {
+          for (final item in statuses) {
+            if (field(item, ['id']) == statusId) {
+              item['viewCount'] = viewers.length;
+            }
+          }
+        });
+      }
       return viewers.length;
     } catch (e) {
       if (mounted) showMsg(context, cleanError(e));
