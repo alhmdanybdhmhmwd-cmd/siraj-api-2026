@@ -205,7 +205,7 @@ Future<FilePickerResult?> showBarqMediaPicker(
   RequestType requestType = RequestType.common,
 }) async {
   if (allowFiles) {
-      final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
@@ -228,20 +228,15 @@ Future<FilePickerResult?> showBarqMediaPicker(
               Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
             ]),
             const SizedBox(height: 14),
-            if (allowFiles)
-              Row(children: [
-                Expanded(child: _BarqMediaChoice(
-                  icon: Icons.photo_library_rounded, title: 'الصور والفيديو',
-                  subtitle: 'من معرض جهازك', onTap: () => Navigator.pop(sheetContext, 'media'))),
-                const SizedBox(width: 10),
-                Expanded(child: _BarqMediaChoice(
-                  icon: Icons.folder_rounded, title: 'الملفات',
-                  subtitle: 'مستندات وملفات أخرى', onTap: () => Navigator.pop(sheetContext, 'files'))),
-              ])
-            else
-              SizedBox(width: double.infinity, child: _BarqMediaChoice(
-                icon: Icons.photo_library_rounded, title: 'اختيار الصور',
+            Row(children: [
+              Expanded(child: _BarqMediaChoice(
+                icon: Icons.photo_library_rounded, title: 'الصور والفيديو',
                 subtitle: 'من معرض جهازك', onTap: () => Navigator.pop(sheetContext, 'media'))),
+              const SizedBox(width: 10),
+              Expanded(child: _BarqMediaChoice(
+                icon: Icons.folder_rounded, title: 'الملفات',
+                subtitle: 'مستندات وملفات أخرى', onTap: () => Navigator.pop(sheetContext, 'files'))),
+            ]),
             const SizedBox(height: 10),
             Text(allowMultiple ? 'يمكنك تحديد عدة وسائط معاً.' : 'اختر عنصراً واحداً للإرسال.',
               style: TextStyle(color: palette.onSurface.withValues(alpha: .58), fontSize: 11)),
