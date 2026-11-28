@@ -3011,6 +3011,23 @@ Widget messageReactionBar({
               },
             ),
           ),
+        ActionChip(
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          avatar: const Icon(Icons.add_reaction_outlined, size: 16),
+          label: const Text('تفاعل', style: TextStyle(fontSize: 11)),
+          onPressed: () async {
+            final emoji = await showMessageReactionPicker(context);
+            if (emoji == null || !context.mounted) return;
+            final alreadyReacted = reactions.any((item) =>
+              field(item, ['user_id']) == currentUserId && field(item, ['emoji']) == emoji);
+            try {
+              await onReact(emoji, alreadyReacted);
+            } catch (error) {
+              if (context.mounted) showMsg(context, cleanError(error));
+            }
+          },
+        ),
       ],
     ),
   );
@@ -10677,8 +10694,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                         onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                                         onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                                         onHorizontalDragEnd: (details) {
-                                          final swiped = _replySwipeDistance.abs() > 48 ||
-                                              (details.primaryVelocity ?? 0).abs() > 260;
+                                          final swiped = _replySwipeDistance.abs() > 24 ||
+                                              (details.primaryVelocity ?? 0).abs() > 120;
                                           _replySwipeDistance = 0;
                                           if (swiped && m['is_ephemeral'] != true) {
                                             setState(() => replyToMessage = Map<String, dynamic>.from(m));
@@ -10759,8 +10776,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                         onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                                         onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                                         onHorizontalDragEnd: (details) {
-                                          final shouldReply = _replySwipeDistance.abs() > 48 ||
-                                              (details.primaryVelocity ?? 0).abs() > 260;
+                                          final shouldReply = _replySwipeDistance.abs() > 24 ||
+                                              (details.primaryVelocity ?? 0).abs() > 120;
                                           _replySwipeDistance = 0;
                                           if (shouldReply && m['is_ephemeral'] != true) {
                                             setState(() => replyToMessage = Map<String, dynamic>.from(m));
@@ -12380,8 +12397,8 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                               onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                               onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                               onHorizontalDragEnd: (details) {
-                                final shouldReply = _replySwipeDistance.abs() > 48 ||
-                                    (details.primaryVelocity ?? 0).abs() > 260;
+                                final shouldReply = _replySwipeDistance.abs() > 24 ||
+                                    (details.primaryVelocity ?? 0).abs() > 120;
                                 _replySwipeDistance = 0;
                                 if (shouldReply) {
                                   setState(() => replyToMessage = Map<String, dynamic>.from(m));
