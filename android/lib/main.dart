@@ -204,57 +204,61 @@ Future<FilePickerResult?> showBarqMediaPicker(
   bool allowFiles = true,
   RequestType requestType = RequestType.common,
 }) async {
-  final choice = await showModalBottomSheet<String>(
-    context: context,
-    backgroundColor: Colors.transparent,
-    builder: (sheetContext) {
-      final palette = Theme.of(sheetContext).colorScheme;
-      return Container(
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-          border: Border.all(color: palette.primary.withValues(alpha: .22)),
-          boxShadow: [BoxShadow(color: palette.primary.withValues(alpha: .12), blurRadius: 28)],
-        ),
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-        child: SafeArea(top: false, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 42, height: 4, decoration: BoxDecoration(
-            color: palette.onSurface.withValues(alpha: .22), borderRadius: BorderRadius.circular(8))),
-          const SizedBox(height: 16),
-          Row(children: [
-            Icon(Icons.perm_media_rounded, color: palette.primary),
-            const SizedBox(width: 9),
-            Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-          ]),
-          const SizedBox(height: 14),
-          if (allowFiles)
+  if (allowFiles) {
+      final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final palette = Theme.of(sheetContext).colorScheme;
+        return Container(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+            border: Border.all(color: palette.primary.withValues(alpha: .22)),
+            boxShadow: [BoxShadow(color: palette.primary.withValues(alpha: .12), blurRadius: 28)],
+          ),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+          child: SafeArea(top: false, child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 42, height: 4, decoration: BoxDecoration(
+              color: palette.onSurface.withValues(alpha: .22), borderRadius: BorderRadius.circular(8))),
+            const SizedBox(height: 16),
             Row(children: [
-              Expanded(child: _BarqMediaChoice(
-                icon: Icons.photo_library_rounded, title: 'الصور والفيديو',
+              Icon(Icons.perm_media_rounded, color: palette.primary),
+              const SizedBox(width: 9),
+              Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+            ]),
+            const SizedBox(height: 14),
+            if (allowFiles)
+              Row(children: [
+                Expanded(child: _BarqMediaChoice(
+                  icon: Icons.photo_library_rounded, title: 'الصور والفيديو',
+                  subtitle: 'من معرض جهازك', onTap: () => Navigator.pop(sheetContext, 'media'))),
+                const SizedBox(width: 10),
+                Expanded(child: _BarqMediaChoice(
+                  icon: Icons.folder_rounded, title: 'الملفات',
+                  subtitle: 'مستندات وملفات أخرى', onTap: () => Navigator.pop(sheetContext, 'files'))),
+              ])
+            else
+              SizedBox(width: double.infinity, child: _BarqMediaChoice(
+                icon: Icons.photo_library_rounded, title: 'اختيار الصور',
                 subtitle: 'من معرض جهازك', onTap: () => Navigator.pop(sheetContext, 'media'))),
-              const SizedBox(width: 10),
-              Expanded(child: _BarqMediaChoice(
-                icon: Icons.folder_rounded, title: 'الملفات',
-                subtitle: 'مستندات وملفات أخرى', onTap: () => Navigator.pop(sheetContext, 'files'))),
-            ])
-          else
-            SizedBox(width: double.infinity, child: _BarqMediaChoice(
-              icon: Icons.photo_library_rounded, title: 'اختيار الصور',
-              subtitle: 'من معرض جهازك', onTap: () => Navigator.pop(sheetContext, 'media'))),
-          const SizedBox(height: 10),
-          Text(allowMultiple ? 'يمكنك تحديد عدة وسائط معاً.' : 'اختر عنصراً واحداً للإرسال.',
-            style: TextStyle(color: palette.onSurface.withValues(alpha: .58), fontSize: 11)),
-        ])),
-      );
-    },
-  );
-  if (choice == null || !context.mounted) return null;
-  if (choice == 'files') {
-    return FilePicker.platform.pickFiles(
-      type: FileType.any,
-      allowMultiple: allowMultiple,
-      withData: withData,
+            const SizedBox(height: 10),
+            Text(allowMultiple ? 'يمكنك تحديد عدة وسائط معاً.' : 'اختر عنصراً واحداً للإرسال.',
+              style: TextStyle(color: palette.onSurface.withValues(alpha: .58), fontSize: 11)),
+          ])),
+        );
+      },
     );
+    if (choice == null || !context.mounted) return null;
+    if (choice == 'files') {
+      return FilePicker.platform.pickFiles(
+        type: FileType.any,
+        allowMultiple: allowMultiple,
+        withData: withData,
+      );
+    }
+  } else if (!context.mounted) {
+    return null;
   }
 
   final barqColor = Theme.of(context).colorScheme.primary;
