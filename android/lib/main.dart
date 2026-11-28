@@ -4107,8 +4107,72 @@ class _LoginPageState extends State<LoginPage> {
             Positioned.fill(child: DecoratedBox(
               decoration: BoxDecoration(gradient: LinearGradient(
                 begin: Alignment.topRight, end: Alignment.bottomLeft,
-                colors: [Theme.of(context).colorScheme.surface, Theme.of(context).scaffoldBackgroundColor, Theme.of(context).scaffoldBackgroundColor],
+                colors: [
+                  const Color(0xFF071326),
+                  Theme.of(context).colorScheme.surface,
+                  Theme.of(context).scaffoldBackgroundColor,
+                ],
               )),
+            )),
+            Positioned(
+              bottom: -250,
+              left: -70,
+              right: -70,
+              child: Container(
+                height: 440,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -.18),
+                    radius: .82,
+                    colors: [
+                      Theme.of(context).colorScheme.primary.withValues(alpha: .30),
+                      const Color(0xFF082D62).withValues(alpha: .72),
+                      const Color(0xFF020812),
+                    ],
+                    stops: const [0, .48, 1],
+                  ),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.primary.withValues(alpha: .45),
+                    width: 1.2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Theme.of(context).colorScheme.primary.withValues(alpha: .24),
+                      blurRadius: 70,
+                      spreadRadius: 8,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(top: 118, left: -36, child: Container(
+              width: 190, height: 2,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [
+                  Colors.transparent,
+                  Theme.of(context).colorScheme.primary.withValues(alpha: .9),
+                  Colors.transparent,
+                ]),
+                boxShadow: [BoxShadow(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: .65),
+                  blurRadius: 18,
+                )],
+              ),
+            )),
+            Positioned(top: 196, right: -42, child: Container(
+              width: 210, height: 2,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [
+                  Colors.transparent,
+                  Theme.of(context).colorScheme.primary.withValues(alpha: .78),
+                  Colors.transparent,
+                ]),
+                boxShadow: [BoxShadow(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: .55),
+                  blurRadius: 16,
+                )],
+              ),
             )),
             Positioned(top: -110, right: -70, child: Container(
               width: 260, height: 260,
@@ -4138,9 +4202,16 @@ class _LoginPageState extends State<LoginPage> {
                         Center(child: Text('بَرق', style: TextStyle(
                           color: identityPrimary, fontSize: 38, fontWeight: FontWeight.w900, letterSpacing: 1,
                         ))),
-                        const SizedBox(height: 5),
+                        const SizedBox(height: 1),
+                        Center(child: Text('BARQ', style: TextStyle(
+                          color: Theme.of(context).colorScheme.secondary,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 3,
+                        ))),
+                        const SizedBox(height: 7),
                         Center(child: Text(
-                          registering ? 'أنشئ حسابك برقم هاتفك' : 'تواصل أسرع، أقرب، وأسهل',
+                          registering ? 'أنشئ حسابك برقم هاتفك' : 'التواصل بنبض الضوء',
                           style: const TextStyle(color: Colors.white70, fontSize: 15),
                         )),
                         const SizedBox(height: 28),
