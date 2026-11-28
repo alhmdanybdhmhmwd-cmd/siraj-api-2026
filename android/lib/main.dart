@@ -3599,6 +3599,13 @@ Future<void> saveBarqCachedMessages(
   }
 }
 
+List<Map<String, dynamic>> barqMarkMessageAccepted(
+  Iterable<Map<String, dynamic>> messages,
+  String messageId,
+) => messages.map((message) => field(message, ['id']) == messageId
+    ? {...message, 'is_sending': false}
+    : message).toList();
+
 List<Map<String, dynamic>> mergeMessages(
   Iterable<Map<String, dynamic>> first,
   Iterable<Map<String, dynamic>> second,
@@ -10251,10 +10258,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         }
       }
       if (localMessage != null && mounted) {
-        setState(() => messages = messages.map((item) => item['id'] == messageId
-          ? {...item, 'is_sending': false} : item).toList());
+        setState(() => messages = barqMarkMessageAccepted(messages, messageId));
+        unawaited(saveBarqCachedMessages(_messageCacheKey, messages));
       }
-      await loadMessages(silent: true);
     } catch (e) {
       if (messageId != null && mounted) {
         setState(() => messages.removeWhere((item) => item['id'] == messageId));
@@ -11759,8 +11765,10 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
     try {
       await Api.sendGroupMessage(groupId, body, clientMessageId: localId,
         replyToId: replySnapshot == null ? null : field(replySnapshot, ['id', 'message_id']));
-      if (mounted) setState(() => messages.removeWhere((item) => item['id'] == localId));
-      await loadMessages(silent: true);
+      if (mounted) {
+        setState(() => messages = barqMarkMessageAccepted(messages, localId));
+        unawaited(saveBarqCachedMessages(_messageCacheKey, messages));
+      }
     } catch (e) {
       if (barqOfflineSyncShouldPause(e)) {
         try {
