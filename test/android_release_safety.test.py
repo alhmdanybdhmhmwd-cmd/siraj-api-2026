@@ -6,6 +6,20 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "android" / "android" / "app"
 GRADLE = (APP / "build.gradle.kts").read_text(encoding="utf-8")
 FIREBASE = json.loads((APP / "google-services.json").read_text(encoding="utf-8"))
+MANIFEST = (APP / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
+
+# The app supports Android 8 (API 26): photo_manager needs legacy media read
+# permission through API 32, plus scoped media permissions on newer Android.
+assert re.search(
+    r'<uses-permission[^>]*android:name="android.permission.READ_EXTERNAL_STORAGE"[^>]*android:maxSdkVersion="32"',
+    MANIFEST,
+), "Android 8–12L gallery access requires READ_EXTERNAL_STORAGE through API 32."
+assert 'android:name="android.permission.READ_MEDIA_IMAGES"' in MANIFEST
+assert 'android:name="android.permission.READ_MEDIA_VIDEO"' in MANIFEST
+assert re.search(
+    r'<uses-permission[^>]*android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"[^>]*android:maxSdkVersion="34"',
+    MANIFEST,
+), "Android 14 limited photo access permission is missing."
 
 application_id = re.search(r'applicationId\s*=\s*"([^"]+)"', GRADLE)
 namespace = re.search(r'namespace\s*=\s*"([^"]+)"', GRADLE)
@@ -31,4 +45,4 @@ for path in ROOT.rglob("*"):
         f"Signing credential file must not be committed: {path.relative_to(ROOT)}"
     )
 
-print("Android applicationId, namespace, and Firebase package match; no signing keystore files are tracked.")
+print("Android identity, Firebase package, media permissions, and signing-key safety checks passed.")
