@@ -394,7 +394,7 @@ test("BARQ Brain ranks matching project sources and includes their citations", (
     { current_project: "BARQ", current_phase: "phase-4" },
     ranked
   );
-  assert.match(messages[1].content, /docs\/chat\.md @ c1/);
+  assert.match(messages[1].content, /"sourcePath":"docs\/chat\.md","sourceRevision":"c1"/);
   assert.match(messages[1].content, /"sourceType":"product_requirement","indexedAt":"2026-11-20"/);
   assert.match(messages[0].content, /indexed-at timestamp records ingestion time only/);
   assert.match(messages[0].content, /freshness unknown rather than current/);
@@ -611,7 +611,7 @@ test("indexed knowledge stays outside system authority and remains explicitly un
   assert.match(messages[0].content, /freshness unknown\/stale/);
   assert.doesNotMatch(messages[0].content, new RegExp(injected));
   assert.match(messages[1].content, new RegExp(injected));
-  assert.match(messages[1].content, /docs\/untrusted\.md @ abc123/);
+  assert.match(messages[1].content, /"sourcePath":"docs\/untrusted\.md","sourceRevision":"abc123"/);
   assert.match(messages[1].content, /"sourceType":"test_report","indexedAt":"2026-11-22"/);
 });
 
