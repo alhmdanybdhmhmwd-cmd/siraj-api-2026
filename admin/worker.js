@@ -268,6 +268,20 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
   ];
 }
 
+export function buildKnowledgeSourceReferences(knowledge = []) {
+  if (!Array.isArray(knowledge)) return [];
+  return knowledge.slice(0, 12).map((item, index) => ({
+    reference: index + 1,
+    sourcePath: String(item?.source_path || "unknown"),
+    sourceRevision: String(item?.source_revision || "unknown"),
+    title: String(item?.title || ""),
+    sourceType: String(item?.source_type || "unknown"),
+    indexedAt: String(item?.updated_at || "unknown"),
+    // Ingestion time is not proof that this revision is still current.
+    freshness: "unknown"
+  }));
+}
+
 export async function renewAdminTaskLease(env, taskId, workspaceId, leaseId) {
   if (!env.ADMIN_DB) return false;
   const result = await env.ADMIN_DB.prepare(`
@@ -1491,12 +1505,7 @@ async function handle(request, env) {
         : typeof generated === "string" ? generated.trim() : "";
       if (!answer) throw new Error("assistant_empty_result");
       const boundedAnswer = answer.slice(0, 12000);
-      const sourceRefs = knowledge.map((item, index) => ({
-        reference: index + 1,
-        sourcePath: item.source_path,
-        sourceRevision: item.source_revision,
-        title: item.title
-      }));
+      const sourceRefs = buildKnowledgeSourceReferences(knowledge);
       await env.ADMIN_DB.batch([
         env.ADMIN_DB.prepare(`
           INSERT INTO admin_brain_messages
