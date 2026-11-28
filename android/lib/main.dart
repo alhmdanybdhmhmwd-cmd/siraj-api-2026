@@ -10257,7 +10257,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           return;
         }
       }
-      if (localMessage != null && mounted) {
+      if (localMessage != null && messageId != null && mounted) {
         setState(() => messages = barqMarkMessageAccepted(messages, messageId));
         unawaited(saveBarqCachedMessages(_messageCacheKey, messages));
       }
