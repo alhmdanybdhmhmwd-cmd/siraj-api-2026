@@ -224,9 +224,11 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     sourceNumber: index + 1,
     title: String(item.title || ""),
     sourcePath: String(item.source_path || "unknown"),
-    sourceRevision: String(item.source_revision || ""),
+    sourceRevision: String(item.source_revision || "unknown"),
     sourceType: String(item.source_type || "unknown"),
     indexedAt: String(item.updated_at || "unknown"),
+    // This retrieval has not reconciled the exact current repository revision.
+    freshness: "unknown",
     content: String(item.content || "").slice(0, 3000)
   })));
   return [
