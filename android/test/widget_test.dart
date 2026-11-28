@@ -13,6 +13,12 @@ void main() {
     expect(barqConversationFilterLabels, ['الكل', 'المجموعات', 'المكالمات', 'الأشخاص']);
   });
 
+  test('cached authenticated session can open immediately without network validation', () {
+    expect(barqCanOpenCachedSession(hasToken: true, hasCachedUser: true), isTrue);
+    expect(barqCanOpenCachedSession(hasToken: true, hasCachedUser: false), isFalse);
+    expect(barqCanOpenCachedSession(hasToken: false, hasCachedUser: true), isFalse);
+  });
+
   test('conversation rows use server previews and never invent unread counts or times', () {
     final presentation = barqConversationPresentation({
       'last_message': {'body': 'مرحباً بك', 'created_at': '2026-11-28T10:30:00Z'},
