@@ -257,14 +257,37 @@ Future<FilePickerResult?> showBarqMediaPicker(
     );
   }
 
+  final barqColor = Theme.of(context).colorScheme.primary;
+  final pickerTheme = ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: barqColor,
+      brightness: Brightness.dark,
+    ).copyWith(
+      primary: barqColor,
+      secondary: barqColor,
+      surface: const Color(0xFF101720),
+    ),
+    scaffoldBackgroundColor: const Color(0xFF080D13),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Color(0xFF080D13),
+      foregroundColor: Colors.white,
+      elevation: 0,
+    ),
+  );
   final assets = await AssetPicker.pickAssets(
     context,
     pickerConfig: AssetPickerConfig(
       maxAssets: allowMultiple ? 10 : 1,
       requestType: requestType,
       gridCount: 4,
-      pageSize: 80,
-      themeColor: Theme.of(context).colorScheme.primary,
+      // A smaller page reduces thumbnail memory pressure on older phones.
+      pageSize: 60,
+      themeColor: barqColor,
+      pickerTheme: pickerTheme,
+      pathNameBuilder: (path) =>
+          path.isAll ? 'المستخدمة حديثاً' : path.name,
       textDelegate: const ArabicAssetPickerTextDelegate(),
     ),
   );
