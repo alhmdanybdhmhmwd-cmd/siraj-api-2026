@@ -10925,8 +10925,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             localPendingFuture,
             temporaryFuture,
           ]);
-          final localPending = results[0] as List<Map<String, dynamic>>;
-          final temporary = results[1] as List<Map<String, dynamic>>;
+          final localPending = results[0];
+          final temporary = results[1];
           await BarqOfflineQueue.reconcile(data);
           if (!mounted) return;
           setState(() {
