@@ -2334,6 +2334,18 @@ class Api {
             relativePath: 'Movies/BARQ',
           );
         }
+      } else if (Platform.isAndroid) {
+        final androidInfo = await DeviceInfoPlugin().androidInfo;
+        if (androidInfo.version.sdkInt <= 28) {
+          final permission = await Permission.storage.request();
+          if (!permission.isGranted) {
+            throw Exception('يلزم السماح لبرق بالوصول إلى التخزين لحفظ المستندات في مجلد التنزيلات.');
+          }
+        }
+        await const MethodChannel('com.barq.app/downloads').invokeMethod<String>(
+          'saveFileToDownloads',
+          {'path': tempFile.path, 'name': safeName},
+        );
       } else {
         final root = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
         final folder = Directory('${root.path}/Downloads/BARQ');
