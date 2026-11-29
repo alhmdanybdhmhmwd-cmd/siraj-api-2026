@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { createClient } from "@libsql/client";
 import worker from "./src/src/index.js";
 import { createLibsqlDatabaseProvider } from "./src/src/runtime_adapters.js";
+import { applyPreviewMigrations } from "./scripts/barq-preview-db-bootstrap.mjs";
 
 const REQUIRED_ENV = ["JWT_SECRET"];
 
@@ -115,6 +116,13 @@ export function startScheduledMaintenance(env, intervalMs = 15 * 60 * 1000, logg
 
 export async function startNodeApiServer(options = {}) {
   const env = options.env || createNodeEnvironment();
+  if (process.env.BARQ_PREVIEW_DB_BOOTSTRAP === "1") {
+    if (process.env.LIBSQL_URL !== "file:/data/barq.db") {
+      throw new Error("Preview database bootstrap is restricted to file:/data/barq.db");
+    }
+    const result = await applyPreviewMigrations(env.__databaseClient);
+    (options.logger || console).log("BARQ Preview database schema ready", result);
+  }
   if (typeof env.DB.healthCheck === "function" && !(await env.DB.healthCheck())) {
     throw new Error("Standalone BARQ database readiness check failed");
   }
