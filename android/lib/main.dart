@@ -8139,6 +8139,39 @@ Future<void> showBarqConversationTools(
   );
 }
 
+Future<void> _openBarqCollectionAttachment(
+  BuildContext context,
+  Map<String, dynamic> attachment,
+) async {
+  final id = field(attachment, ['attachmentId']);
+  final name = field(attachment, ['fileName'], 'مرفق');
+  final type = field(attachment, ['contentType']).toLowerCase();
+  if (id.isEmpty) {
+    showMsg(context, 'معرّف الملف غير متوفر.');
+    return;
+  }
+  try {
+    if (type.startsWith('image/')) {
+      final bytes = await Api.fetchAttachmentBytes(id);
+      if (!context.mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => _BarqMediaViewer(imageBytes: bytes, title: name),
+      );
+    } else if (type.startsWith('video/')) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => _BarqMediaViewer(attachment: attachment, title: name),
+      );
+    } else {
+      await Api.downloadAttachment(attachmentId: id, fileName: name);
+      if (context.mounted) showMsg(context, 'اكتمل تنزيل الملف.');
+    }
+  } catch (error) {
+    if (context.mounted) showMsg(context, cleanError(error));
+  }
+}
+
 Future<void> showBarqMessageCollectionDialog(
   BuildContext context, {
   required String title,
@@ -8151,59 +8184,94 @@ Future<void> showBarqMessageCollectionDialog(
   }).toList().reversed.toList();
   await showDialog<void>(
     context: context,
-    builder: (dialogContext) => Dialog(
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      insetPadding: const EdgeInsets.all(14),
-      child: SizedBox(
-        width: 480,
-        height: MediaQuery.of(context).size.height * 0.62,
-        child: Column(children: [
-          ListTile(
-            title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('من الرسائل المحمّلة حاليًا',
-              style: TextStyle(color: Colors.white54, fontSize: 11)),
-            trailing: IconButton(
-              tooltip: 'إغلاق',
-              onPressed: () => Navigator.pop(dialogContext),
-              icon: const Icon(Icons.close),
-            ),
+    builder: (dialogContext) {
+      final scheme = Theme.of(dialogContext).colorScheme;
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Dialog(
+          backgroundColor: scheme.surface,
+          insetPadding: const EdgeInsets.all(14),
+          child: SizedBox(
+            width: 480,
+            height: MediaQuery.of(dialogContext).size.height * 0.72,
+            child: Column(children: [
+              ListTile(
+                title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text(
+                  attachmentsOnly ? '${selected.length} مرفق — اضغط لفتحه' : '${selected.length} رسالة مثبتة',
+                  style: TextStyle(color: scheme.onSurface.withValues(alpha: .62), fontSize: 11),
+                ),
+                trailing: IconButton(
+                  tooltip: 'إغلاق',
+                  onPressed: () => Navigator.pop(dialogContext),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              Divider(height: 1, color: scheme.outlineVariant),
+              if (selected.isEmpty)
+                Expanded(child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(attachmentsOnly ? Icons.perm_media_outlined : Icons.push_pin_outlined,
+                        size: 42, color: scheme.onSurface.withValues(alpha: .45)),
+                      const SizedBox(height: 12),
+                      Text(
+                        attachmentsOnly ? 'لا توجد وسائط أو ملفات في الرسائل المحمّلة.' : 'لا توجد رسائل مثبتة.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: scheme.onSurface.withValues(alpha: .7)),
+                      ),
+                    ]),
+                  ),
+                ))
+              else
+                Expanded(
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    itemCount: selected.length,
+                    separatorBuilder: (_, __) => Divider(height: 1, color: scheme.outlineVariant),
+                    itemBuilder: (itemContext, index) {
+                      final message = selected[index];
+                      final attachment = _attachmentData(message);
+                      final preview = attachment != null
+                          ? field(attachment, ['fileName'], 'مرفق')
+                          : field(message, ['body', 'content', 'message'], 'رسالة');
+                      final type = attachment == null ? '' : field(attachment, ['contentType']).toLowerCase();
+                      final icon = type.startsWith('image/') ? Icons.image_outlined
+                          : type.startsWith('video/') ? Icons.play_circle_outline
+                          : type.startsWith('audio/') ? Icons.audio_file_outlined
+                          : attachmentsOnly ? Icons.insert_drive_file_outlined : Icons.push_pin_outlined;
+                      final subtitle = attachment == null
+                          ? field(message, ['display_name', 'username'], 'رسالة مثبتة')
+                          : '${field(message, ['display_name', 'username'], 'مستخدم')} • ${_messageTime(field(message, ['created_at', 'createdAt']))}';
+                      return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                        leading: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: .12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(icon, color: scheme.primary, size: 25),
+                        ),
+                        title: Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: scheme.onSurface.withValues(alpha: .62), fontSize: 11)),
+                        trailing: attachmentsOnly ? Icon(Icons.open_in_new, size: 18,
+                          color: scheme.onSurface.withValues(alpha: .55)) : null,
+                        onTap: attachmentsOnly && attachment != null
+                            ? () => _openBarqCollectionAttachment(itemContext, attachment)
+                            : null,
+                      );
+                    },
+                  ),
+                ),
+            ]),
           ),
-          const Divider(height: 1, color: Colors.white24),
-          if (selected.isEmpty)
-            Expanded(child: Center(
-              child: Text(
-                attachmentsOnly ? 'لا توجد مرفقات ضمن الرسائل المحمّلة.' : 'لا توجد رسائل مثبتة ضمن الرسائل المحمّلة.',
-                style: const TextStyle(color: Colors.white60),
-              ),
-            ))
-          else
-            Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                itemCount: selected.length,
-                separatorBuilder: (_, __) => const Divider(height: 1, color: Colors.white12),
-                itemBuilder: (context, index) {
-                  final message = selected[index];
-                  final attachment = _attachmentData(message);
-                  final preview = attachment != null
-                      ? field(attachment, ['fileName'], 'مرفق')
-                      : field(message, ['body', 'content', 'message'], 'رسالة');
-                  return ListTile(
-                    leading: Icon(
-                      attachmentsOnly ? Icons.attach_file : Icons.push_pin_outlined,
-                    ),
-                    title: Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(field(message, ['display_name', 'username'], 'مستخدم'),
-                      style: const TextStyle(color: Colors.white54, fontSize: 11)),
-                    trailing: Text(_messageTime(field(message, ['created_at', 'createdAt'])),
-                      style: const TextStyle(color: Colors.white38, fontSize: 10)),
-                  );
-                },
-              ),
-            ),
-        ]),
-      ),
-    ),
+        ),
+      );
+    },
   );
 }
 
