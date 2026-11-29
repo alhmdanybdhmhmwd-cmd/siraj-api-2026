@@ -5541,6 +5541,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> publishStatusDialog() async {
+    final pageContext = context;
     final controller = TextEditingController();
     String backgroundKey = 'midnight';
     String textColorKey = 'white';
@@ -5572,90 +5573,175 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       'mono' => 'monospace',
       _ => null,
     };
+
     await showDialog<void>(
-      context: context,
+      context: pageContext,
+      barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          title: const Text('النشر في SPARK'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Container(
-                constraints: const BoxConstraints(minHeight: 116),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: backgrounds[backgroundKey], borderRadius: BorderRadius.circular(14)),
-                alignment: Alignment.center,
-                child: Text(
-                  controller.text.isEmpty ? 'معاينة لحظتك' : controller.text,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: previewTextColor(), fontSize: 20, fontFamily: previewFontFamily(), fontWeight: FontWeight.w600),
+        builder: (context, setDialogState) {
+          final palette = Theme.of(context).colorScheme;
+          return PopScope(
+            child: Dialog.fullscreen(
+              backgroundColor: const Color(0xFF061326),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Scaffold(
+                  backgroundColor: const Color(0xFF061326),
+                  appBar: AppBar(
+                    backgroundColor: const Color(0xFF061326),
+                    title: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('نشر SPARK', style: TextStyle(fontWeight: FontWeight.w900)),
+                        Text('اصنع لحظتك بأسلوبك', style: TextStyle(fontSize: 11, color: Colors.white60)),
+                      ],
+                    ),
+                    leading: IconButton(
+                      onPressed: () => Navigator.pop(dialogContext),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ),
+                  body: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                    children: [
+                      Container(
+                        constraints: const BoxConstraints(minHeight: 210),
+                        padding: const EdgeInsets.all(22),
+                        decoration: BoxDecoration(
+                          color: backgrounds[backgroundKey],
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(color: palette.primary.withValues(alpha: .48)),
+                          boxShadow: [BoxShadow(color: palette.primary.withValues(alpha: .15), blurRadius: 24)],
+                        ),
+                        alignment: Alignment.center,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.bolt_rounded, color: previewTextColor().withValues(alpha: .75), size: 28),
+                            const SizedBox(height: 12),
+                            Text(
+                              controller.text.trim().isEmpty ? 'معاينة لحظتك' : controller.text,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: previewTextColor(), fontSize: 22,
+                                height: 1.45, fontFamily: previewFontFamily(), fontWeight: FontWeight.w800),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      const Text('ماذا تريد أن تشارك؟', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                      const SizedBox(height: 9),
+                      TextField(
+                        controller: controller,
+                        autofocus: true,
+                        maxLength: 1000,
+                        minLines: 3,
+                        maxLines: 5,
+                        onChanged: (_) => setDialogState(() {}),
+                        style: const TextStyle(height: 1.5),
+                        decoration: InputDecoration(
+                          hintText: 'اكتب لحظتك هنا...',
+                          filled: true,
+                          fillColor: const Color(0xFF10233D),
+                          prefixIcon: const Icon(Icons.edit_note_rounded),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18),
+                            borderSide: BorderSide(color: palette.primary.withValues(alpha: .22))),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text('اختر الخلفية', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, runSpacing: 8, children: backgrounds.entries.map((entry) =>
+                        ChoiceChip(
+                          label: Text(backgroundLabels[entry.key]!),
+                          selected: backgroundKey == entry.key,
+                          selectedColor: entry.value,
+                          onSelected: (_) => setDialogState(() {
+                            backgroundKey = entry.key;
+                            if (backgroundKey == 'gold') {
+                              textColorKey = 'black';
+                            } else if (textColorKey == 'black') {
+                              textColorKey = 'white';
+                            }
+                          }),
+                        )).toList()),
+                      const SizedBox(height: 12),
+                      const Text('لون النص', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, children: textColors.entries
+                        .where((entry) => backgroundKey == 'gold' ? entry.key == 'black' : entry.key != 'black')
+                        .map((entry) => ChoiceChip(
+                          label: Text(textColorLabels[entry.key]!),
+                          selected: textColorKey == entry.key,
+                          selectedColor: entry.value.withValues(alpha: .25),
+                          onSelected: (_) => setDialogState(() => textColorKey = entry.key),
+                        )).toList()),
+                      const SizedBox(height: 12),
+                      const Text('نمط الخط', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, children: fonts.entries.map((entry) => ChoiceChip(
+                        label: Text(entry.value),
+                        selected: fontKey == entry.key,
+                        onSelected: (_) => setDialogState(() => fontKey = entry.key),
+                      )).toList()),
+                      const SizedBox(height: 18),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          Navigator.pop(dialogContext);
+                          await Future<void>.delayed(Duration.zero);
+                          if (pageContext.mounted) await publishSparkMediaDialog();
+                        },
+                        icon: const Icon(Icons.add_photo_alternate_outlined),
+                        label: const Text('إضافة صورة أو فيديو بدلاً من النص'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: palette.primary,
+                          side: BorderSide(color: palette.primary.withValues(alpha: .55)),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  bottomNavigationBar: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                      child: SizedBox(
+                        height: 54,
+                        child: FilledButton.icon(
+                          onPressed: () async {
+                            final content = controller.text.trim();
+                            if (content.isEmpty) {
+                              showMsg(pageContext, 'اكتب نص اللحظة أولاً.');
+                              return;
+                            }
+                            try {
+                              await Api.publishStatus(content, backgroundKey: backgroundKey,
+                                textColorKey: textColorKey, fontKey: fontKey);
+                              if (!dialogContext.mounted) return;
+                              Navigator.pop(dialogContext);
+                              await refreshAll();
+                              if (pageContext.mounted) showMsg(pageContext, 'تم نشر SPARK لمدة 24 ساعة.');
+                            } catch (error) {
+                              if (pageContext.mounted) showMsg(pageContext, cleanError(error));
+                            }
+                          },
+                          icon: const Icon(Icons.bolt_rounded),
+                          label: const Text('نشر في SPARK', style: TextStyle(fontWeight: FontWeight.w900)),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: palette.primary,
+                            foregroundColor: palette.onPrimary,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                maxLength: 1000,
-                maxLines: 4,
-                onChanged: (_) => setDialogState(() {}),
-                decoration: inputDecoration('ماذا تريد أن تشارك؟', Icons.edit_note),
-              ),
-              const SizedBox(height: 8),
-              const Text('الخلفية', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
-              Wrap(spacing: 7, runSpacing: 4, children: backgrounds.entries.map((entry) => ChoiceChip(
-                label: Text(backgroundLabels[entry.key]!),
-                selected: backgroundKey == entry.key,
-                selectedColor: entry.value,
-                onSelected: (_) => setDialogState(() {
-                  backgroundKey = entry.key;
-                  if (backgroundKey == 'gold') {
-                    textColorKey = 'black';
-                  } else if (textColorKey == 'black') {
-                    textColorKey = 'white';
-                  }
-                }),
-              )).toList()),
-              const SizedBox(height: 6),
-              const Text('لون النص', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
-              Wrap(spacing: 7, children: textColors.entries
-                .where((entry) => backgroundKey == 'gold' ? entry.key == 'black' : entry.key != 'black')
-                .map((entry) => ChoiceChip(
-                label: Text(textColorLabels[entry.key]!),
-                selected: textColorKey == entry.key,
-                selectedColor: entry.value.withValues(alpha: .28),
-                onSelected: (_) => setDialogState(() => textColorKey = entry.key),
-              )).toList()),
-              const SizedBox(height: 6),
-              const Text('الخط', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
-              Wrap(spacing: 7, children: fonts.entries.map((entry) => ChoiceChip(
-                label: Text(entry.value),
-                selected: fontKey == entry.key,
-                onSelected: (_) => setDialogState(() => fontKey = entry.key),
-              )).toList()),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: Theme.of(context).colorScheme.onPrimary),
-              onPressed: () async {
-                final content = controller.text.trim();
-                if (content.isEmpty) return;
-                try {
-                  await Api.publishStatus(content, backgroundKey: backgroundKey, textColorKey: textColorKey, fontKey: fontKey);
-                  if (!dialogContext.mounted) return;
-                  Navigator.pop(dialogContext);
-                  await refreshAll();
-                  if (!context.mounted) return;
-                  showMsg(context, 'تم نشر SPARK لمدة 24 ساعة.');
-                } catch (e) {
-                  if (context.mounted) showMsg(context, cleanError(e));
-                }
-              },
-              child: const Text('نشر في SPARK'),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
     controller.dispose();
