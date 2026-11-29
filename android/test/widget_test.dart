@@ -9,6 +9,13 @@ import 'package:barq/main.dart';
 import 'package:barq/barq_identity.dart';
 
 void main() {
+  test('fixed-size thumbnails decode at three times their logical width', () {
+    expect(barqThumbnailCacheWidth(44), 132);
+    expect(barqThumbnailCacheWidth(52), 156);
+    expect(barqThumbnailCacheWidth(72), 216);
+    expect(barqThumbnailCacheWidth(0), 1);
+  });
+
   test('error messages remove framework prefixes without hiding HTTP status codes', () {
     expect(cleanError(Exception('تعذر تنزيل الحزمة (404).')), 'تعذر تنزيل الحزمة (404).');
     expect(cleanError(StateError('تعذر تنزيل الحزمة (404).')), 'تعذر تنزيل الحزمة (404).');
