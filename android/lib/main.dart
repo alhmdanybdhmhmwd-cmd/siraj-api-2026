@@ -65,7 +65,7 @@ BarqDownloadedMediaKind barqDownloadedMediaKind(String fileName) {
 
 String barqSafeDownloadedFileName(String value) {
   final leaf = value.replaceAll('\\', '/').split('/').last.trim();
-  final safe = leaf.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
+  final safe = leaf.replaceAll(RegExp(r'[\u0000-\u001F<>:"|?*]'), '_');
   return safe.isEmpty || safe == '.' || safe == '..' ? 'barq_download' : safe;
 }
 
