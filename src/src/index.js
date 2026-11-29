@@ -3903,6 +3903,9 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
 
         // Preserve existing contacts. A user found through phone-number
         // discovery may also start a chat without manually saving the recipient.
+        if (await isBlockedPair(currentUser.sub, receiverId)) {
+          return json({ error: "Private communication is unavailable" }, 403);
+        }
         const friendship = await env.DB.prepare(
           `SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?`
         ).bind(currentUser.sub, receiverId).first();
@@ -3932,9 +3935,6 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
               "INSERT OR IGNORE INTO friendships (user_id, friend_id) VALUES (?, ?)"
             ).bind(receiverId, currentUser.sub)
           ]);
-        }
-        if (await isBlockedPair(currentUser.sub, receiverId)) {
-          return json({ error: "Private communication is unavailable" }, 403);
         }
 
         // The Android offline outbox retries with the same 128-bit client ID.
