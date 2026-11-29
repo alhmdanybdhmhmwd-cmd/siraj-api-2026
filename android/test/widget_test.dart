@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nearby_connections/nearby_connections.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/painting.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:barq/main.dart';
 import 'package:barq/barq_identity.dart';
@@ -1367,6 +1368,17 @@ void main() {
     expect(barqCanRegisterFcmToken(AuthorizationStatus.provisional), isTrue);
     expect(barqCanRegisterFcmToken(AuthorizationStatus.denied), isFalse);
     expect(barqCanRegisterFcmToken(AuthorizationStatus.notDetermined), isFalse);
+  });
+
+
+  testWidgets('older Android image cache remains bounded to the approved BARQ limits', (tester) async {
+    configureBarqImageCache();
+
+    final cache = PaintingBinding.instance.imageCache;
+    expect(cache.maximumSize, barqImageCacheMaxEntries);
+    expect(cache.maximumSizeBytes, barqImageCacheMaxBytes);
+    expect(barqImageCacheMaxEntries, 80);
+    expect(barqImageCacheMaxBytes, 32 * 1024 * 1024);
   });
 
 }
