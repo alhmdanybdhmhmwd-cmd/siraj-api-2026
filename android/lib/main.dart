@@ -10878,38 +10878,65 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           _scheduleEphemeralExpiry();
         }
       }
-      // Flush pending sends without holding up the first visible server page.
+      // Keep the first server page independent from local secure-storage work.
+      // On older phones, queue reconciliation can otherwise delay visible messages.
       unawaited(BarqOfflineQueue.syncOutbox());
-      final pageFuture = Api.messagesPage(friendId);
+      final localPendingFuture =
+          BarqOfflineQueue.conversation(friendId, widget.currentUserId);
       final temporaryFuture = Api.ephemeralMessages(friendId)
           .catchError((_) => <Map<String, dynamic>>[]);
-      final page = await pageFuture;
+      final page = await Api.messagesPage(friendId);
       _refreshFailureCount = 0;
       _nextRefreshAt = null;
       final data = Api._list(page['messages']);
-      await BarqOfflineQueue.reconcile(data);
-      final localPending = await BarqOfflineQueue.conversation(friendId, widget.currentUserId);
-      // Fetch ephemeral and regular messages concurrently to reduce chat-open latency.
-      final temporary = await temporaryFuture;
+
       if (mounted) {
         setState(() {
-        final existingRegular = messages.where((item) => item['is_ephemeral'] != true).toList();
-        final regular = silent && existingRegular.isNotEmpty
-            ? mergeMessages(existingRegular, data) : data;
-        messages = filterExpiredEphemeralMessages(
-          mergeMessages(mergeMessages(regular, temporary), localPending),
-        );
-        if (!silent || olderMessageCursor == null) {
-          olderMessageCursor = page['nextCursor'] is Map
-              ? Map<String, dynamic>.from(page['nextCursor']) : null;
-        }
-        hasOlderMessages = page['hasMore'] == true || (silent && hasOlderMessages);
-        loading = false;
-      });
+          final existingRegular =
+              messages.where((item) => item['is_ephemeral'] != true).toList();
+          final regular = silent && existingRegular.isNotEmpty
+              ? mergeMessages(existingRegular, data)
+              : data;
+          // Render regular messages immediately; ephemeral and local pending
+          // entries are merged as soon as their independent reads complete.
+          messages = filterExpiredEphemeralMessages(regular);
+          if (!silent || olderMessageCursor == null) {
+            olderMessageCursor = page['nextCursor'] is Map
+                ? Map<String, dynamic>.from(page['nextCursor'])
+                : null;
+          }
+          hasOlderMessages =
+              page['hasMore'] == true || (silent && hasOlderMessages);
+          loading = false;
+        });
         _scheduleEphemeralExpiry();
-        unawaited(saveBarqCachedMessages(_messageCacheKey, messages));
         if (BarqFeatures.autoTranslate) _translateMessages(data);
       }
+
+      // Do not hold the first paint on secure-storage mutations or the
+      // secondary ephemeral endpoint. Finish reconciliation in the background.
+      unawaited(() async {
+        try {
+          final results = await Future.wait([
+            localPendingFuture,
+            temporaryFuture,
+          ]);
+          final localPending = results[0] as List<Map<String, dynamic>>;
+          final temporary = results[1] as List<Map<String, dynamic>>;
+          await BarqOfflineQueue.reconcile(data);
+          if (!mounted) return;
+          setState(() {
+            messages = filterExpiredEphemeralMessages(
+              mergeMessages(mergeMessages(messages, temporary), localPending),
+            );
+          });
+          _scheduleEphemeralExpiry();
+          unawaited(saveBarqCachedMessages(_messageCacheKey, messages));
+        } catch (_) {
+          // The first server page is already visible; local queue reconciliation
+          // can safely retry on the next refresh without blocking the chat.
+        }
+      }());
     } catch (e) {
       _refreshFailureCount++;
       _nextRefreshAt = DateTime.now().add(
@@ -10917,13 +10944,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       );
       if (mounted) {
         final stillVisible = filterExpiredEphemeralMessages(messages);
-        final localPending = await BarqOfflineQueue.conversation(friendId, widget.currentUserId);
+        final localPending =
+            await BarqOfflineQueue.conversation(friendId, widget.currentUserId);
         setState(() {
           messages = mergeMessages(stillVisible, localPending);
           loading = false;
         });
         _scheduleEphemeralExpiry();
-        if (!silent && localPending.isEmpty && mounted) showMsg(context, cleanError(e));
+        if (!silent && localPending.isEmpty && mounted) {
+          showMsg(context, cleanError(e));
+        }
       }
     } finally {
       refreshing = false;
