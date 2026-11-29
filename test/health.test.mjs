@@ -88,8 +88,11 @@ test("scheduled rate-limit cleanup also removes expired transcription limiter ro
       prepare(sql) {
         statements.push(sql);
         return {
-          bind(cutoff) {
-            assert.equal(cutoff, 1_700_000_000 - 86_400);
+          bind(value) {
+            if (sql.includes("sqlite_master")) {
+              return { async first() { return { name: value }; } };
+            }
+            assert.equal(value, 1_700_000_000 - 86_400);
             return { async run() { return { meta: { changes: 2 } }; } };
           }
         };
@@ -102,6 +105,7 @@ test("scheduled rate-limit cleanup also removes expired transcription limiter ro
     recovery_rate_limits: 2,
     transcription_rate_limits: 2
   });
-  assert.equal(statements.length, 3);
+  assert.equal(statements.length, 6);
   assert.ok(statements.some(sql => sql.includes("DELETE FROM transcription_rate_limits")));
+  assert.equal(statements.filter(sql => sql.includes("sqlite_master")).length, 3);
 });
