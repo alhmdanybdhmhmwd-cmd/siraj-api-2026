@@ -1,12 +1,7 @@
 name: BARQ Android ARM64 test APK
 
+# APK generation is manual only; run after the Android quality gate passes.
 on:
-  push:
-    branches:
-      - barq/approved-reference-ui-2026-11-28
-    paths:
-      - "android/**"
-      - ".github/workflows/barq-android-arm64-apk.yml"
   workflow_dispatch:
 
 permissions:
