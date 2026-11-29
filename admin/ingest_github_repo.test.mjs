@@ -591,8 +591,10 @@ test("knowledge reconciliation refuses to mark a partially indexed chunked file 
   assert.deepEqual(report.notYetIndexed, ["docs/large.md"]);
   assert.deepEqual(report.incompleteChunks, [{
     relativePath: "docs/large.md",
+    reason: "missing_chunk_records",
     expectedChunks: 3,
     indexedChunks: 2,
+    duplicateChunkIndexes: [],
     missingChunkIndexes: [2]
   }]);
   assert.equal(report.chunkCompletenessVerified, false);
