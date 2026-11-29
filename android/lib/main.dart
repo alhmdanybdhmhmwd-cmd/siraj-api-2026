@@ -10894,12 +10894,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         setState(() {
           final existingRegular =
               messages.where((item) => item['is_ephemeral'] != true).toList();
+          final existingEphemeral =
+              messages.where((item) => item['is_ephemeral'] == true).toList();
           final regular = silent && existingRegular.isNotEmpty
               ? mergeMessages(existingRegular, data)
               : data;
-          // Render regular messages immediately; ephemeral and local pending
-          // entries are merged as soon as their independent reads complete.
-          messages = filterExpiredEphemeralMessages(regular);
+          // Render regular messages immediately while keeping already-visible
+          // ephemeral entries until their refreshed page arrives.
+          messages = filterExpiredEphemeralMessages(
+            mergeMessages(regular, existingEphemeral),
+          );
           if (!silent || olderMessageCursor == null) {
             olderMessageCursor = page['nextCursor'] is Map
                 ? Map<String, dynamic>.from(page['nextCursor'])
