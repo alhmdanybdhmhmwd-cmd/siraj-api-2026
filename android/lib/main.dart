@@ -52,6 +52,18 @@ String get barqInviteMessage =>
 
 const int maxAttachmentBytes = 60 * 1024 * 1024;
 
+// Keep decoded image memory bounded for older Android devices such as the
+// Galaxy S7. This changes only Flutter's in-memory image cache; source media
+// and user files are never deleted or modified.
+const int barqImageCacheMaxEntries = 80;
+const int barqImageCacheMaxBytes = 32 * 1024 * 1024;
+
+void configureBarqImageCache() {
+  final cache = PaintingBinding.instance.imageCache;
+  cache.maximumSize = barqImageCacheMaxEntries;
+  cache.maximumSizeBytes = barqImageCacheMaxBytes;
+}
+
 String? barqSparkMediaContentType(String extension) {
   final value = extension.trim().toLowerCase();
   switch (value.startsWith('.') ? value.substring(1) : value) {
@@ -638,6 +650,7 @@ class BarqTranslator {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  configureBarqImageCache();
   await Firebase.initializeApp();
   await SirajPush.initializeLocalNotifications();
   FirebaseMessaging.onBackgroundMessage(barqFcmBackgroundHandler);
