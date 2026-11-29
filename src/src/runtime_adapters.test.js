@@ -89,3 +89,16 @@ test("object storage adapter injects S3-compatible transport and credentials", (
   });
   assert.throws(() => createObjectStorageClient({}, FakeStorageClient), /credentials/);
 });
+
+test("object storage adapter accepts the generic preview credential names", () => {
+  let received;
+  class FakeStorageClient {
+    constructor(options) { received = options; }
+  }
+  createObjectStorageClient({
+    OBJECT_STORAGE_ACCESS_KEY_ID: "preview-access",
+    OBJECT_STORAGE_SECRET_ACCESS_KEY: "preview-secret"
+  }, FakeStorageClient);
+  assert.equal(received.accessKeyId, "preview-access");
+  assert.equal(received.secretAccessKey, "preview-secret");
+});
