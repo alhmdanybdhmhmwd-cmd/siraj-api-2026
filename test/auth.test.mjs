@@ -59,6 +59,7 @@ class FakeDB {
   constructor() {
     this.user = { ...user };
     this.users = [this.user];
+    this.registeredMediaRecipients = new Set(["friend-1"]);
     this.recovery = null;
     this.sessionVersion = 0;
     this.recoveryAttempts = new Map();
@@ -91,6 +92,9 @@ class FakeDB {
         }
         if (sql.includes("SELECT 1 FROM friendships")) {
           return db.friendshipAllowed === false ? null : { 1: 1 };
+        }
+        if (sql.includes("SELECT id FROM users WHERE id = ?")) {
+          return db.registeredMediaRecipients.has(this.params[0]) ? { id: this.params[0] } : null;
         }
         if (sql.includes("FROM group_members mine")) {
           return db.sharedGroupAllowed === true ? { 1: 1 } : null;
@@ -2266,8 +2270,9 @@ test("attachment upload rolls back the stored object and D1 access rows when mes
   }
 });
 
-test("attachment upload stops before storage when the destination friendship is missing", async () => {
+test("attachment upload rejects an unregistered recipient before storage", async () => {
   const db = new FakeDB();
+  db.registeredMediaRecipients.clear();
   const originalPrepare = db.prepare.bind(db);
   db.prepare = sql => {
     const statement = originalPrepare(sql);
@@ -2296,7 +2301,7 @@ test("attachment upload stops before storage when the destination friendship is 
       TIGRIS_ACCESS_KEY_ID: "test-access",
       TIGRIS_SECRET_ACCESS_KEY: "test-secret"
     });
-    assert.equal(response.status, 403);
+    assert.equal(response.status, 404);
     assert.deepEqual(storageMethods, []);
   } finally {
     delete globalThis.__fakeTigrisHandler;
