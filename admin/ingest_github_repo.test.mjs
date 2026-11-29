@@ -613,8 +613,10 @@ test("duplicate or out-of-range knowledge chunks cannot satisfy complete coverag
   assert.equal(duplicate.chunkCompletenessVerified, false);
   assert.deepEqual(duplicate.incompleteChunks, [{
     relativePath: "docs/duplicate.md",
+    reason: "duplicate_chunk_records",
     expectedChunks: 2,
     indexedChunks: 1,
+    duplicateChunkIndexes: [1],
     missingChunkIndexes: [2]
   }]);
 
