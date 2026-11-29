@@ -6111,13 +6111,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _openSparkStatus(Map<String, dynamic> status) async {
+    final authorId = field(status, ['userId', 'user_id']);
+    final sequence = statuses.where((item) =>
+      field(item, ['userId', 'user_id']) == authorId).toList()
+      ..sort((a, b) => field(a, ['createdAt', 'created_at']).compareTo(
+        field(b, ['createdAt', 'created_at'])));
+    final index = sequence.indexWhere((item) => field(item, ['id']) == field(status, ['id']));
+    await _openSparkStatusAt(sequence.isEmpty ? [status] : sequence, index < 0 ? 0 : index);
+  }
+
+  Future<void> _openSparkStatusAt(
+    List<Map<String, dynamic>> sequence,
+    int index, {
+    bool replace = false,
+  }) async {
+    if (index < 0 || index >= sequence.length) return;
+    final status = sequence[index];
     final statusId = field(status, ['id']);
     final authorId = field(status, ['userId', 'user_id']);
     final isOwner = authorId == myId;
     var latestViewCount = int.tryParse((status['viewCount'] ?? 0).toString()) ?? 0;
 
-    // Record a viewer before showing the item. For the owner, fetch the
-    // authoritative private viewer list so the displayed count is never stale.
+    // Record only the currently opened SPARK; never mark the whole sequence viewed.
     if (isOwner) {
       try {
         latestViewCount = (await Api.sparkViewers(statusId)).length;
@@ -6137,25 +6152,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final media = rawMedia is List
         ? rawMedia.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
         : <Map<String, dynamic>>[];
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => SparkMediaViewer(
-          statusId: statusId,
-          authorId: authorId,
-          currentUserId: myId,
-          media: media,
-          author: field(status, ['displayName', 'display_name', 'username'], 'مستخدم برق'),
-          caption: field(status, ['content']),
-          backgroundKey: field(status, ['backgroundKey', 'background_key'], 'midnight'),
-          textColorKey: field(status, ['textColorKey', 'text_color_key'], 'white'),
-          viewCount: latestViewCount,
-          showViewCount: isOwner,
-          onShowViewers: () => _showSparkViewers(statusId),
-          fontKey: field(status, ['fontKey', 'font_key'], 'modern'),
-        ),
+    final route = MaterialPageRoute<void>(
+      builder: (_) => SparkMediaViewer(
+        statusId: statusId,
+        authorId: authorId,
+        currentUserId: myId,
+        media: media,
+        author: field(status, ['displayName', 'display_name', 'username'], 'مستخدم برق'),
+        caption: field(status, ['content']),
+        backgroundKey: field(status, ['backgroundKey', 'background_key'], 'midnight'),
+        textColorKey: field(status, ['textColorKey', 'text_color_key'], 'white'),
+        viewCount: latestViewCount,
+        showViewCount: isOwner,
+        onShowViewers: () => _showSparkViewers(statusId),
+        fontKey: field(status, ['fontKey', 'font_key'], 'modern'),
+        sequenceIndex: index,
+        sequenceLength: sequence.length,
+        onPrevious: index > 0
+            ? () => _openSparkStatusAt(sequence, index - 1, replace: true)
+            : null,
+        onNext: index + 1 < sequence.length
+            ? () => _openSparkStatusAt(sequence, index + 1, replace: true)
+            : null,
       ),
     );
+    if (replace) {
+      await Navigator.of(context).pushReplacement<void, void>(route);
+    } else {
+      await Navigator.push<void>(context, route);
+    }
   }
 
   Widget _statusesPage() {
@@ -11760,10 +11785,15 @@ class SparkMediaViewer extends StatefulWidget {
   final int viewCount;
   final bool showViewCount;
   final Future<int?> Function()? onShowViewers;
+  final int sequenceIndex;
+  final int sequenceLength;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
   const SparkMediaViewer({
     super.key, required this.statusId, required this.authorId, required this.currentUserId, required this.media, required this.author, required this.caption,
     this.backgroundKey = 'midnight', this.textColorKey = 'white', this.fontKey = 'modern',
     this.viewCount = 0, this.showViewCount = false, this.onShowViewers,
+    this.sequenceIndex = 0, this.sequenceLength = 1, this.onPrevious, this.onNext,
   });
 
   @override
@@ -11958,6 +11988,28 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
               ),
+              if (widget.sequenceLength > 1) ...[
+                IconButton(
+                  tooltip: 'المنشور السابق',
+                  onPressed: widget.onPrevious,
+                  icon: Icon(Icons.chevron_right_rounded,
+                    color: widget.onPrevious == null ? Colors.white24 : Colors.white),
+                ),
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      '${widget.sequenceIndex + 1} / ${widget.sequenceLength}',
+                      style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'المنشور التالي',
+                  onPressed: widget.onNext,
+                  icon: Icon(Icons.chevron_left_rounded,
+                    color: widget.onNext == null ? Colors.white24 : Colors.white),
+                ),
+              ],
               CircleAvatar(
                 radius: 17,
                 backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: .22),
