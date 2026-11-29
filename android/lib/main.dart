@@ -21,7 +21,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
-import 'package:photo_manager/photo_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
@@ -2315,7 +2314,7 @@ class Api {
       final tempFile = File('${temp.path}/$safeName');
       try {
         await tempFile.writeAsBytes(bytes, flush: true);
-        final AssetEntity? savedAsset = kind == BarqDownloadedMediaKind.image
+        final savedAsset = kind == BarqDownloadedMediaKind.image
             ? await PhotoManager.editor.saveImageWithPath(
                 tempFile.path,
                 title: safeName,
