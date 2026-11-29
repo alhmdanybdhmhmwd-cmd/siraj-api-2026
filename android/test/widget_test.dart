@@ -9,6 +9,19 @@ import 'package:barq/main.dart';
 import 'package:barq/barq_identity.dart';
 
 void main() {
+  test('downloaded media is routed to gallery or private downloads by file type', () {
+    expect(barqDownloadedMediaKind('photo.jpg'), BarqDownloadedMediaKind.image);
+    expect(barqDownloadedMediaKind('clip.MP4'), BarqDownloadedMediaKind.video);
+    expect(barqDownloadedMediaKind('voice.m4a'), BarqDownloadedMediaKind.file);
+    expect(barqDownloadedMediaKind('document.pdf'), BarqDownloadedMediaKind.file);
+  });
+
+  test('downloaded file names cannot escape the BARQ destination folder', () {
+    expect(barqSafeDownloadedFileName('../../photo.jpg'), 'photo.jpg');
+    expect(barqSafeDownloadedFileName(r'C:\private\clip.mp4'), 'clip.mp4');
+    expect(barqSafeDownloadedFileName(''), 'barq_download');
+  });
+
   test('fixed-size thumbnails decode at three times their logical width', () {
     expect(barqThumbnailCacheWidth(44), 132);
     expect(barqThumbnailCacheWidth(52), 156);
