@@ -11980,9 +11980,22 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                 ))),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: Row(children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragEnd: (details) {
+              final velocity = details.primaryVelocity ?? 0;
+              // In the RTL story header, a left swipe advances and a
+              // right swipe returns to the previous post. Keep gestures
+              // here so the media PageView retains its own horizontal paging.
+              if (velocity < -250) {
+                widget.onNext?.call();
+              } else if (velocity > 250) {
+                widget.onPrevious?.call();
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              child: Row(children: [
               IconButton(
                 tooltip: 'إغلاق SPARK',
                 onPressed: () => Navigator.pop(context),
@@ -12029,7 +12042,8 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                   icon: const Icon(Icons.visibility_outlined, size: 18, color: Colors.white),
                   label: Text('$_viewCount', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
                 ),
-            ]),
+              ]),
+            ),
           ),
           Expanded(
             child: widget.media.isEmpty
