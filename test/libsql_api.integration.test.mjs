@@ -91,13 +91,12 @@ test("BARQ account registration, contact creation, and idempotent chat work thro
     const search = await searchResponse.json();
     assert.ok(search.users.some(user => user.id === second.user.id));
 
-    const contactResponse = await request(
-      "/api/contacts",
-      "POST",
-      { userId: second.user.id },
-      first.token
-    );
-    assert.equal(contactResponse.status, 201);
+    // Starting a chat from a phone-number match must work before either
+    // account has manually saved the other as a contact.
+    const beforeStart = await db.prepare(
+      "SELECT COUNT(*) AS count FROM friendships WHERE user_id = ? AND friend_id = ?"
+    ).bind(first.user.id, second.user.id).first();
+    assert.equal(Number(beforeStart.count), 0);
 
     const messagePayload = {
       receiverId: second.user.id,
