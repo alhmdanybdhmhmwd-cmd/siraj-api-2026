@@ -2321,17 +2321,19 @@ class Api {
         if (!permission.hasAccess) {
           throw Exception('يلزم السماح لبرق بإضافة الصور والفيديو إلى معرض الجهاز حتى يحفظ التنزيل تلقائياً.');
         }
-        final savedAsset = kind == BarqDownloadedMediaKind.image
-            ? await PhotoManager.editor.saveImageWithPath(
-                tempFile.path,
-                title: safeName,
-                relativePath: 'Pictures/BARQ',
-              )
-            : await PhotoManager.editor.saveVideo(
-                tempFile,
-                title: safeName,
-                relativePath: 'Movies/BARQ',
-              );
+        if (kind == BarqDownloadedMediaKind.image) {
+          await PhotoManager.editor.saveImageWithPath(
+            tempFile.path,
+            title: safeName,
+            relativePath: 'Pictures/BARQ',
+          );
+        } else {
+          await PhotoManager.editor.saveVideo(
+            tempFile,
+            title: safeName,
+            relativePath: 'Movies/BARQ',
+          );
+        }
       } else {
         final root = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
         final folder = Directory('${root.path}/Downloads/BARQ');
