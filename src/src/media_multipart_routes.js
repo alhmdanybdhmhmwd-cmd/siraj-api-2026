@@ -78,14 +78,24 @@ async function deleteStagedChunks(storage, env, session, chunkNumbers) {
     if (!response.ok && response.status !== 404) throw new Error("Could not clean a staged upload chunk");
   }
 }
-async function canUploadToConversation(env, ownerId, recipientId, groupId) {
+async function canUploadToConversation(env, ownerId, recipientId, groupId, { allowFirstContact = false } = {}) {
   if (recipientId) {
     const recipient = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(recipientId).first();
     if (!recipient || recipientId === ownerId) return false;
     const blocked = await env.DB.prepare(
       "SELECT 1 FROM blocked_users WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1"
     ).bind(ownerId, recipientId, recipientId, ownerId).first();
-    return !blocked;
+    if (blocked) return false;
+    const friendship = await env.DB.prepare(
+      "SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?"
+    ).bind(ownerId, recipientId).first();
+    if (friendship) return true;
+    if (!allowFirstContact) return false;
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id) VALUES (?, ?)").bind(ownerId, recipientId),
+      env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id) VALUES (?, ?)").bind(recipientId, ownerId)
+    ]);
+    return true;
   }
   const membership = await env.DB.prepare("SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?").bind(groupId, ownerId).first();
   return Boolean(membership);
@@ -152,7 +162,7 @@ export async function handleResumableMediaUpload(request, env, currentUser, url,
           !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
         return json({ error: "Provide exactly one valid recipientId or groupId and an idempotency key" }, 400);
       }
-      if (!(await canUploadToConversation(env, currentUser.sub, recipientId, groupId))) {
+      if (!(await canUploadToConversation(env, currentUser.sub, recipientId, groupId, { allowFirstContact: true }))) {
         return json({ error: "You are not a member of this conversation" }, 403);
       }
       const expectedParts = Math.ceil(declaration.size / MEDIA_MULTIPART_PART_SIZE);
