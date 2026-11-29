@@ -49,7 +49,10 @@ class MainActivity : FlutterActivity() {
 
     private fun saveFileToPublicDownloads(source: File, requestedName: String): String {
         if (!source.isFile) throw IOException("Downloaded file is missing")
-        val safeName = File(requestedName.replace('\\', '/')).name
+        val leafName = requestedName.replace('\\', '/').substringAfterLast('/')
+        val safeName = leafName.map { character ->
+            if (character.code < 32 || character in "<>:\"|?*") '_' else character
+        }.joinToString("").trim()
         if (safeName.isBlank() || safeName == "." || safeName == "..") {
             throw IOException("Invalid download name")
         }
