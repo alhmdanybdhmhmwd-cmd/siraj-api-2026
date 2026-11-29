@@ -10864,15 +10864,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                         ),
                         const SizedBox(width: 7),
                         ActionChip(
-                          avatar: Icon(ephemeralMode ? Icons.timer_off_outlined : Icons.timer_outlined, size: 17),
-                          label: Text(ephemeralMode ? 'إيقاف الرسائل المؤقتة' : 'رسائل مؤقتة'),
-                          onPressed: () => setState(() {
-                            ephemeralMode = !ephemeralMode;
-                            if (ephemeralMode) replyToMessage = null;
-                          }),
-                        ),
-                        const SizedBox(width: 7),
-                        ActionChip(
                           avatar: const Icon(Icons.attach_file_rounded, size: 17),
                           label: const Text('إرسال ملف'),
                           onPressed: sending ? null : pickAndSendFile,
@@ -11354,6 +11345,18 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                         tooltip: 'إرفاق ملف',
                         onPressed: sending ? null : pickAndSendFile,
                         icon: const Icon(Icons.attach_file_rounded, color: Colors.white70),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: ephemeralMode ? 'إيقاف الرسائل المؤقتة' : 'تفعيل الرسائل المؤقتة',
+                        onPressed: sending ? null : () => setState(() {
+                          ephemeralMode = !ephemeralMode;
+                          if (ephemeralMode) replyToMessage = null;
+                        }),
+                        icon: Icon(
+                          ephemeralMode ? Icons.timer_off_outlined : Icons.timer_outlined,
+                          color: ephemeralMode ? const Color(0xFF45B7FF) : Colors.white70,
+                        ),
                       ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
