@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -2333,7 +2332,6 @@ class Api {
                 title: safeName,
                 relativePath: 'Movies/BARQ',
               );
-        if (savedAsset == null) throw Exception('تعذر إضافة الملف إلى معرض الجهاز.');
       } else {
         final root = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
         final folder = Directory('${root.path}/Downloads/BARQ');
