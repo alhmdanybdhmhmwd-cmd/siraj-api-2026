@@ -21,6 +21,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
+import 'package:photo_manager/photo_manager.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
 import 'package:nearby_connections/nearby_connections.dart';
@@ -51,6 +53,23 @@ String get barqInviteMessage =>
     'جرّب تطبيق برق — BARQ للتواصل السريع مع الأصدقاء. حمّل التطبيق من هنا: $barqPlayStoreUrl';
 
 const int maxAttachmentBytes = 60 * 1024 * 1024;
+
+enum BarqDownloadedMediaKind { image, video, file }
+
+BarqDownloadedMediaKind barqDownloadedMediaKind(String fileName) {
+  final extension = fileName.split('.').last.toLowerCase();
+  const images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif', 'bmp'};
+  const videos = {'mp4', 'm4v', 'mov', 'webm', '3gp', 'mkv'};
+  if (images.contains(extension)) return BarqDownloadedMediaKind.image;
+  if (videos.contains(extension)) return BarqDownloadedMediaKind.video;
+  return BarqDownloadedMediaKind.file;
+}
+
+String barqSafeDownloadedFileName(String value) {
+  final leaf = value.replaceAll('\\', '/').split('/').last.trim();
+  final safe = leaf.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
+  return safe.isEmpty || safe == '.' || safe == '..' ? 'barq_download' : safe;
+}
 
 // Keep decoded image memory bounded for older Android devices such as the
 // Galaxy S7. This changes only Flutter's in-memory image cache; source media
@@ -2285,8 +2304,46 @@ class Api {
     final bytes = downloadedBytes;
     if (bytes == null) throw lastError ?? const HttpException('تعذر الاتصال بخادم الملفات.');
     onProgress?.call(1);
-    final saved = await FilePicker.platform.saveFile(fileName: fileName, bytes: bytes);
-    if (saved == null) throw Exception('تم إلغاء حفظ الملف.');
+    final safeName = barqSafeDownloadedFileName(fileName);
+    final kind = barqDownloadedMediaKind(safeName);
+    if (kind == BarqDownloadedMediaKind.image || kind == BarqDownloadedMediaKind.video) {
+      final permission = await PhotoManager.requestPermissionExtend();
+      if (!permission.hasAccess) {
+        throw Exception('يلزم السماح لبرق بإضافة الصور والفيديو إلى معرض الجهاز حتى يحفظ التنزيل تلقائياً.');
+      }
+      final temp = await Directory.systemTemp.createTemp('barq_media_');
+      final tempFile = File('${temp.path}/$safeName');
+      try {
+        await tempFile.writeAsBytes(bytes, flush: true);
+        final AssetEntity? savedAsset = kind == BarqDownloadedMediaKind.image
+            ? await PhotoManager.editor.saveImageWithPath(
+                tempFile.path,
+                title: safeName,
+                relativePath: 'Pictures/BARQ',
+              )
+            : await PhotoManager.editor.saveVideo(
+                tempFile,
+                title: safeName,
+                relativePath: 'Movies/BARQ',
+              );
+        if (savedAsset == null) throw Exception('تعذر إضافة الملف إلى معرض الجهاز.');
+      } finally {
+        try { await tempFile.delete(); } catch (_) {}
+        try { await temp.delete(); } catch (_) {}
+      }
+    } else {
+      final root = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+      final folder = Directory('${root.path}/Downloads/BARQ');
+      await folder.create(recursive: true);
+      var destination = File('${folder.path}/$safeName');
+      if (await destination.exists()) {
+        final dot = safeName.lastIndexOf('.');
+        final stem = dot > 0 ? safeName.substring(0, dot) : safeName;
+        final ext = dot > 0 ? safeName.substring(dot) : '';
+        destination = File('${folder.path}/${stem}_${DateTime.now().millisecondsSinceEpoch}$ext');
+      }
+      await destination.writeAsBytes(bytes, flush: true);
+    }
   }
 
   static Future<void> deleteAccount(String confirmUsername) async {
