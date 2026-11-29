@@ -5671,107 +5671,221 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       showMsg(pageContext, 'يمكن نشر 10 وسائط كحد أقصى في اللحظة الواحدة.');
       return;
     }
+
     final prepared = <Map<String, dynamic>>[];
-    String? preparationError;
     for (final file in picked.files) {
       final extension = (file.extension ?? '').toLowerCase();
       final contentType = barqSparkMediaContentType(extension);
       if (contentType == null) {
-        preparationError = 'الملف ${file.name} ليس بصيغة صورة أو فيديو مدعومة.';
-        break;
+        showMsg(pageContext, 'الملف ${file.name} ليس بصيغة صورة أو فيديو مدعومة.');
+        return;
       }
       if (!isBarqSparkMediaSizeAllowed(file.size)) {
-        preparationError = 'حجم الملف ${file.name} غير صالح أو يتجاوز 60 ميجابايت.';
-        break;
+        showMsg(pageContext, 'حجم الملف ${file.name} غير صالح أو يتجاوز 60 ميجابايت.');
+        return;
       }
       prepared.add({'file': file, 'contentType': contentType});
     }
-    if (!pageContext.mounted) return;
-    if (preparationError != null) {
-      showMsg(pageContext, preparationError);
-      return;
-    }
+
     final captionController = TextEditingController();
+    var uploading = false;
+    var uploadProgress = 0;
     await showDialog<void>(
       context: pageContext,
       barrierDismissible: false,
-      builder: (dialogContext) {
-        var uploading = false;
-        return StatefulBuilder(
-          builder: (context, setDialogState) => PopScope(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final palette = Theme.of(context).colorScheme;
+          return PopScope(
             canPop: !uploading,
-            child: AlertDialog(
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            title: Text('نشر ${prepared.length} وسائط في SPARK'),
-            content: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(prepared.map((item) => (item['file'] as PlatformFile).name).join('، '),
-                maxLines: 3, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 12),
-              TextField(
-                controller: captionController, maxLength: 1000, maxLines: 3,
-                decoration: inputDecoration('أضف تعليقًا للّحظة (اختياري)', Icons.edit_note),
+            child: Dialog.fullscreen(
+              backgroundColor: const Color(0xFF061326),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Scaffold(
+                  backgroundColor: const Color(0xFF061326),
+                  appBar: AppBar(
+                    backgroundColor: const Color(0xFF061326),
+                    title: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('نشر SPARK', style: TextStyle(fontWeight: FontWeight.w900)),
+                        Text('اختر لحظاتك وأضف لمستك', style: TextStyle(fontSize: 11, color: Colors.white60)),
+                      ],
+                    ),
+                    leading: IconButton(
+                      onPressed: uploading ? null : () => Navigator.pop(dialogContext),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ),
+                  body: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 22),
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(22),
+                          gradient: const LinearGradient(
+                            begin: Alignment.topRight,
+                            end: Alignment.bottomLeft,
+                            colors: [Color(0xFF123D83), Color(0xFF071A36), Color(0xFF10284B)],
+                          ),
+                          border: Border.all(color: palette.primary.withValues(alpha: .45)),
+                          boxShadow: [BoxShadow(color: palette.primary.withValues(alpha: .13), blurRadius: 22)],
+                        ),
+                        child: Row(children: [
+                          Container(
+                            width: 48, height: 48,
+                            decoration: BoxDecoration(
+                              color: palette.primary.withValues(alpha: .18),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Icon(Icons.bolt_rounded, color: palette.primary, size: 30),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('لحظتك تستحق المشاركة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                              const SizedBox(height: 4),
+                              Text('${prepared.length} من 10 وسائط • تختفي بعد 24 ساعة',
+                                style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                            ],
+                          )),
+                        ]),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(children: [
+                        const Expanded(child: Text('الوسائط المختارة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15))),
+                        Text('${prepared.length} عناصر', style: TextStyle(color: palette.primary, fontWeight: FontWeight.w700, fontSize: 12)),
+                      ]),
+                      const SizedBox(height: 10),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: prepared.length,
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3, crossAxisSpacing: 9, mainAxisSpacing: 9,
+                        ),
+                        itemBuilder: (_, index) {
+                          final file = prepared[index]['file'] as PlatformFile;
+                          final type = prepared[index]['contentType'] as String;
+                          final isVideo = type.startsWith('video/');
+                          return ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: Stack(fit: StackFit.expand, children: [
+                              if (!isVideo && file.path != null)
+                                Image.file(
+                                  File(file.path!), fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => ColoredBox(
+                                    color: const Color(0xFF142A48),
+                                    child: Icon(Icons.image_not_supported_outlined, color: palette.primary),
+                                  ),
+                                )
+                              else
+                                ColoredBox(
+                                  color: const Color(0xFF142A48),
+                                  child: Center(child: Icon(
+                                    isVideo ? Icons.play_circle_fill_rounded : Icons.insert_drive_file_rounded,
+                                    size: 38, color: Colors.white,
+                                  )),
+                                ),
+                              Positioned(
+                                right: 5, left: 5, bottom: 5,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: .68), borderRadius: BorderRadius.circular(8)),
+                                  child: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white, fontSize: 9)),
+                                ),
+                              ),
+                            ]),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 18),
+                      const Text('التعليق', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: captionController,
+                        maxLength: 1000,
+                        minLines: 2,
+                        maxLines: 4,
+                        enabled: !uploading,
+                        decoration: InputDecoration(
+                          hintText: 'اكتب شيئًا يرافق لحظتك... (اختياري)',
+                          filled: true,
+                          fillColor: const Color(0xFF10233D),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(17), borderSide: BorderSide.none),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(17), borderSide: BorderSide(color: palette.primary.withValues(alpha: .22))),
+                        ),
+                      ),
+                      if (uploading) ...[
+                        const SizedBox(height: 12),
+                        const LinearProgressIndicator(),
+                        const SizedBox(height: 7),
+                        Text('جارٍ نشر الوسائط ${uploadProgress} من ${prepared.length}...',
+                          style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                      ],
+                    ],
+                  ),
+                  bottomNavigationBar: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                      child: SizedBox(
+                        height: 52,
+                        child: FilledButton.icon(
+                          onPressed: uploading ? null : () async {
+                            setDialogState(() => uploading = true);
+                            String? statusId;
+                            var uploaded = 0;
+                            try {
+                              for (final item in prepared) {
+                                final file = item['file'] as PlatformFile;
+                                // Read only one item at a time to protect older phones from memory spikes.
+                                final bytes = file.bytes ??
+                                    (file.path == null ? null : await File(file.path!).readAsBytes());
+                                if (bytes == null || !isBarqSparkMediaSizeAllowed(bytes.length)) {
+                                  throw Exception('تعذر قراءة ${file.name} أو تجاوز حجمه 60 ميجابايت.');
+                                }
+                                statusId = await Api.publishSparkMedia(
+                                  bytes: bytes,
+                                  fileName: file.name,
+                                  contentType: item['contentType'] as String,
+                                  caption: captionController.text,
+                                  statusId: statusId,
+                                );
+                                uploaded++;
+                                if (dialogContext.mounted) setDialogState(() => uploadProgress = uploaded);
+                              }
+                              if (dialogContext.mounted) Navigator.pop(dialogContext);
+                              try { await refreshAll(); } catch (_) {}
+                              if (pageContext.mounted) showMsg(pageContext, 'نُشرت $uploaded وسائط في SPARK لمدة 24 ساعة.');
+                            } catch (error) {
+                              if (uploaded > 0) {
+                                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                                try { await refreshAll(); } catch (_) {}
+                                if (pageContext.mounted) showMsg(pageContext, 'نُشر $uploaded من ${prepared.length}. تعذر إكمال البقية: ${cleanError(error)}');
+                              } else {
+                                if (dialogContext.mounted) setDialogState(() => uploading = false);
+                                if (pageContext.mounted) showMsg(pageContext, cleanError(error));
+                              }
+                            }
+                          },
+                          icon: uploading
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.send_rounded),
+                          label: Text(uploading ? 'جارٍ النشر...' : 'نشر SPARK'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              if (uploading) const LinearProgressIndicator(),
-            ]),
-            actions: [
-              TextButton(
-                onPressed: uploading ? null : () => Navigator.pop(dialogContext),
-                child: const Text('إلغاء'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.primary, foregroundColor: Theme.of(context).colorScheme.onPrimary),
-                onPressed: uploading ? null : () async {
-                  setDialogState(() => uploading = true);
-                  String? statusId;
-                  var uploaded = 0;
-                  try {
-                    for (final item in prepared) {
-                      final file = item['file'] as PlatformFile;
-                      // Read one media file at a time to avoid retaining up to 600 MB in memory.
-                      final bytes = file.bytes ??
-                          (file.path == null ? null : await File(file.path!).readAsBytes());
-                      if (bytes == null || !isBarqSparkMediaSizeAllowed(bytes.length)) {
-                        throw Exception('تعذر قراءة ${file.name} أو تجاوز حجمه 60 ميجابايت.');
-                      }
-                      statusId = await Api.publishSparkMedia(
-                        bytes: bytes,
-                        fileName: file.name,
-                        contentType: item['contentType'] as String,
-                        caption: captionController.text,
-                        statusId: statusId,
-                      );
-                      uploaded++;
-                    }
-                    if (dialogContext.mounted) Navigator.pop(dialogContext);
-                    try { await refreshAll(); } catch (_) {
-                      // The upload is already committed; a refresh failure must not
-                      // misreport the published media as an upload failure.
-                    }
-                    if (pageContext.mounted) {
-                      showMsg(pageContext, 'نُشرت $uploaded وسائط في لحظة SPARK واحدة لمدة 24 ساعة.');
-                    }
-                  } catch (e) {
-                    if (uploaded > 0) {
-                      if (dialogContext.mounted) Navigator.pop(dialogContext);
-                      try { await refreshAll(); } catch (_) {
-                        // Keep the partial-upload result truthful even if refresh fails.
-                      }
-                      if (pageContext.mounted) {
-                        showMsg(pageContext, 'نُشر $uploaded من ${prepared.length} وسائط. تعذر إكمال البقية: ${cleanError(e)}');
-                      }
-                    } else {
-                      if (dialogContext.mounted) setDialogState(() => uploading = false);
-                      if (pageContext.mounted) showMsg(pageContext, cleanError(e));
-                    }
-                  }
-                },
-                child: const Text('نشر في SPARK'),
-              ),
-            ],
-          ),
-          ),
-        );
-      },
+            ),
+          );
+        },
+      ),
     );
     captionController.dispose();
   }
