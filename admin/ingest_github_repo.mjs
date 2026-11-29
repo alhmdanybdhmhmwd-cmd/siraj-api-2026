@@ -270,10 +270,15 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
     if (complete) {
       currentRevisionPaths.add(relativePath);
     } else {
+      const duplicateChunkIndexes = [...indexes].filter(index =>
+        records.filter(item => item.chunk.index === index).length > 1
+      ).sort((a, b) => a - b);
       incompleteChunks.push({
         relativePath,
+        reason: duplicateChunkIndexes.length ? "duplicate_chunk_records" : "missing_chunk_records",
         expectedChunks: expectedCount,
         indexedChunks: indexes.size,
+        duplicateChunkIndexes,
         missingChunkIndexes: Array.from({ length: expectedCount }, (_, index) => index + 1)
           .filter(index => !indexes.has(index))
       });
