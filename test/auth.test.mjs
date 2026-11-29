@@ -2462,6 +2462,42 @@ test("rate limit cleanup removes only buckets older than 24 hours", async () => 
   assert.ok(statements.every(item => item.params[0] === cutoff));
 });
 
+test("rate limit cleanup quietly skips an optional table that is not installed", async () => {
+  const deleted = [];
+  const db = {
+    prepare(sql) {
+      return {
+        params: [],
+        bind(...params) { this.params = params; return this; },
+        async first() {
+          return this.params[0] === "transcription_rate_limits"
+            ? null
+            : { name: this.params[0] };
+        },
+        async run() {
+          deleted.push(sql);
+          return { meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  const originalError = console.error;
+  const errors = [];
+  console.error = (...args) => errors.push(args);
+  try {
+    const result = await worker.cleanupExpiredRateLimits({ DB: db }, 1_700_000_000_000);
+    assert.deepEqual(result, {
+      login_rate_limits: 1,
+      recovery_rate_limits: 1,
+      transcription_rate_limits: 0
+    });
+    assert.equal(deleted.length, 2);
+    assert.deepEqual(errors, []);
+  } finally {
+    console.error = originalError;
+  }
+});
+
 test("revoked session cleanup removes only expired token hashes", async () => {
   const statements = [];
   const db = {
