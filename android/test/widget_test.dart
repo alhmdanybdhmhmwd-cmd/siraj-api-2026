@@ -842,7 +842,7 @@ void main() {
 
     await tester.tap(find.text('فتح الإجراءات'));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.push_pin_outlined), findsOneWidget);
     expect(find.text('تثبيت الرسالة'), findsOneWidget);
     expect(find.text('حفظ في الذكريات الخاصة'), findsOneWidget);
     await tester.tap(find.text('تثبيت الرسالة'));
