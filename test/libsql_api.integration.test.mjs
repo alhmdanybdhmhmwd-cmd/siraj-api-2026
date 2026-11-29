@@ -107,6 +107,10 @@ test("BARQ account registration, contact creation, and idempotent chat work thro
     assert.equal(sentResponse.status, 201);
     const sent = await sentResponse.json();
     assert.equal(sent.id, messagePayload.clientMessageId);
+    const mutualContacts = await db.prepare(
+      "SELECT COUNT(*) AS count FROM friendships WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)"
+    ).bind(first.user.id, second.user.id, second.user.id, first.user.id).first();
+    assert.equal(Number(mutualContacts.count), 2);
 
     const retryResponses = await Promise.all([
       request("/api/messages", "POST", messagePayload, first.token),
