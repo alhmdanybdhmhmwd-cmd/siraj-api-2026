@@ -2335,6 +2335,48 @@ Map<String, String>? parseBarqSparkPrivateReply(String body) {
   };
 }
 
+class _BarqChatLightningWallpaperPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bolt = Path()
+      ..moveTo(size.width * .66, size.height * .20)
+      ..lineTo(size.width * .43, size.height * .53)
+      ..lineTo(size.width * .57, size.height * .53)
+      ..lineTo(size.width * .34, size.height * .83)
+      ..lineTo(size.width * .48, size.height * .58)
+      ..lineTo(size.width * .35, size.height * .58)
+      ..close();
+    final glow = Paint()
+      ..color = const Color(0xFF087BFF).withValues(alpha: .075)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 18
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20);
+    canvas.drawPath(bolt, glow);
+    final core = Paint()
+      ..color = const Color(0xFF168BFF).withValues(alpha: .095)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(bolt, core);
+    final arcs = Paint()
+      ..color = const Color(0xFF168BFF).withValues(alpha: .12)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1;
+    final upper = Path()
+      ..moveTo(0, size.height * .28)
+      ..cubicTo(size.width * .18, size.height * .18, size.width * .25, size.height * .32, size.width * .43, size.height * .36);
+    final lower = Path()
+      ..moveTo(size.width * .58, size.height * .72)
+      ..cubicTo(size.width * .78, size.height * .68, size.width * .82, size.height * .86, size.width, size.height * .76);
+    canvas.drawPath(upper, arcs);
+    canvas.drawPath(lower, arcs);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BarqChatLightningWallpaperPainter oldDelegate) => false;
+}
+
 BoxDecoration barqChatWallpaperDecoration(BuildContext context, Color? wallpaper) {
   final base = wallpaper ?? const Color(0xFF061A36);
   return BoxDecoration(
@@ -10882,7 +10924,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         ),
         body: Container(
           decoration: barqChatWallpaperDecoration(context, chatWallpaperColor),
-          child: Column(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: _BarqChatLightningWallpaperPainter()),
+                ),
+              ),
+              Column(
           children: [
             Expanded(
               child: loading
@@ -11370,7 +11420,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
               ),
             ),
           ],
-        )),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
