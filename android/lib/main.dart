@@ -10981,16 +10981,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     try {
       final page = await Api.messagesPage(friendId, before: olderMessageCursor);
       final older = Api._list(page['messages']);
-      // Older pages can contain messages already received over Nearby. Reconcile
-      // them too, or those inbox entries remain in secure storage indefinitely.
-      await BarqOfflineQueue.reconcile(older);
       if (mounted) {
         setState(() {
-        messages = mergeMessages(older, messages);
-        olderMessageCursor = page['nextCursor'] is Map
-            ? Map<String, dynamic>.from(page['nextCursor']) : null;
-        hasOlderMessages = page['hasMore'] == true;
-      });
+          messages = mergeMessages(older, messages);
+          olderMessageCursor = page['nextCursor'] is Map
+              ? Map<String, dynamic>.from(page['nextCursor'])
+              : null;
+          hasOlderMessages = page['hasMore'] == true;
+        });
+        // Rendering the older page should not wait for secure-storage writes.
+        unawaited(BarqOfflineQueue.reconcile(older).catchError((_) {}));
       }
     } catch (e) {
       if (mounted) showMsg(context, cleanError(e));
