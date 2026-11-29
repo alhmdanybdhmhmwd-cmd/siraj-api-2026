@@ -68,7 +68,7 @@ void configureBarqImageCache() {
 /// This keeps profile photos and compact memory previews sharp without retaining
 /// unnecessarily large decoded bitmaps on older Android devices.
 int barqThumbnailCacheWidth(double logicalWidth) =>
-    (logicalWidth * 3).round().clamp(1, 4096);
+    (logicalWidth * 3).round().clamp(1, 4096).toInt();
 
 String? barqSparkMediaContentType(String extension) {
   final value = extension.trim().toLowerCase();
