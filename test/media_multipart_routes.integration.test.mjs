@@ -9,7 +9,7 @@ const USER = { sub: "user-1" };
 class FakeD1 {
   constructor() {
     this.sessions = new Map(); this.chunks = new Map(); this.parts = new Map(); this.mediaAccess = new Map();
-    this.friendships = new Set(["user-1:friend-1","user-1:friend-2"]); this.groups = new Set(["group-1:user-1","group-2:user-1"]);
+    this.friendships = new Set(["user-1:friend-1","user-1:friend-2"]); this.registeredUsers = new Set(["friend-1","friend-2"]); this.groups = new Set(["group-1:user-1","group-2:user-1"]);
   }
   prepare(sql) {
     const db=this; let args=[];
@@ -19,6 +19,7 @@ class FakeD1 {
         const q=sql.replace(/\s+/g," ").trim();
         if(q.includes("sqlite_master")) return {name:"media_upload_sessions"};
         if(q.includes("FROM friendships")) return db.friendships.has(args.join(":"))?{1:1}:null;
+        if(q.includes("SELECT id FROM users")) return db.registeredUsers.has(args[0])?{id:args[0]}:null;
         if(q.includes("FROM group_members")) return db.groups.has(args.join(":"))?{1:1}:null;
         if(q.includes("FROM media_upload_sessions")&&q.includes("idempotency_key")){
           const r=[...db.sessions.values()].find(x=>x.owner_id===args[0]&&x.idempotency_key===args[1]);
