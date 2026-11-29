@@ -598,6 +598,36 @@ test("knowledge reconciliation refuses to mark a partially indexed chunked file 
   assert.equal(report.chunkCompletenessVerified, false);
 });
 
+test("duplicate or out-of-range knowledge chunks cannot satisfy complete coverage", () => {
+  const revision = "e".repeat(40);
+  const duplicate = planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    ["docs/duplicate.md"],
+    [
+      { sourcePath: "owner/repo/docs/duplicate.md#chunk-1", sourceRevision: revision, title: "docs/duplicate.md [part 1 of 2]" },
+      { sourcePath: "owner/repo/docs/duplicate.md#chunk-1", sourceRevision: revision, title: "docs/duplicate.md [part 1 of 2]" }
+    ]
+  );
+  assert.deepEqual(duplicate.notYetIndexed, ["docs/duplicate.md"]);
+  assert.equal(duplicate.chunkCompletenessVerified, false);
+  assert.deepEqual(duplicate.incompleteChunks, [{
+    relativePath: "docs/duplicate.md",
+    expectedChunks: 2,
+    indexedChunks: 1,
+    missingChunkIndexes: [2]
+  }]);
+
+  const invalidIndex = planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    ["docs/invalid.md"],
+    [{ sourcePath: "owner/repo/docs/invalid.md#chunk-3", sourceRevision: revision, title: "docs/invalid.md [part 3 of 2]" }]
+  );
+  assert.deepEqual(invalidIndex.unknownChunkMetadata, ["docs/invalid.md"]);
+  assert.equal(invalidIndex.chunkCompletenessVerified, false);
+});
+
 test("legacy chunk records without an expected chunk count remain explicitly unverified", () => {
   const revision = "e".repeat(40);
   const report = planKnowledgeReconciliation(
