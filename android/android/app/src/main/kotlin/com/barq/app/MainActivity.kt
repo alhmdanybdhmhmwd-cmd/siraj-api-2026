@@ -10,7 +10,6 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileInputStream
@@ -50,7 +49,7 @@ class MainActivity : FlutterActivity() {
 
     private fun saveFileToPublicDownloads(source: File, requestedName: String): String {
         if (!source.isFile) throw IOException("Downloaded file is missing")
-        val safeName = File(requestedName.replace('\\\\', '/')).name
+        val safeName = File(requestedName.replace('\\', '/')).name
         if (safeName.isBlank() || safeName == "." || safeName == "..") {
             throw IOException("Invalid download name")
         }
