@@ -5256,93 +5256,165 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final controller = TextEditingController();
     List<Map<String, dynamic>> found = [];
     bool busy = false;
+    String? searchError;
+
+    Future<void> runSearch(StateSetter setDialog, BuildContext dialogContext) async {
+      final query = controller.text.trim();
+      if (query.length < 2 || busy) return;
+      setDialog(() { busy = true; searchError = null; });
+      try {
+        found = await Api.search(query);
+      } catch (error) {
+        searchError = cleanError(error);
+      } finally {
+        if (dialogContext.mounted) setDialog(() => busy = false);
+      }
+    }
+
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          title: const Text('البحث عن مستخدم'),
-          content: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: (MediaQuery.sizeOf(context).height -
-                      MediaQuery.viewInsetsOf(context).bottom - 160)
-                  .clamp(180.0, 520.0),
+        builder: (context, setDialog) {
+          final palette = Theme.of(context).colorScheme;
+          return AlertDialog(
+            backgroundColor: const Color(0xFF09172B),
+            surfaceTintColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(26),
+              side: BorderSide(color: palette.primary.withValues(alpha: .35)),
             ),
-            child: SizedBox(
-            width: double.maxFinite,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: controller,
-                  decoration: inputDecoration('اسم المستخدم أو الهاتف', Icons.search),
-                  onSubmitted: (_) async {
-                    if (controller.text.trim().length < 2) return;
-                    setDialog(() => busy = true);
-                    try {
-                      found = await Api.search(controller.text.trim());
-                    } catch (e) {
-                      if (mounted) showMsg(this.context, cleanError(e));
-                    }
-                    if (dialogContext.mounted) setDialog(() => busy = false);
-                  },
+            titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+            contentPadding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
+            title: Row(children: [
+              Container(
+                width: 44, height: 44,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [palette.primary, palette.secondary]),
+                  borderRadius: BorderRadius.circular(15),
+                  boxShadow: [BoxShadow(color: palette.primary.withValues(alpha: .22), blurRadius: 16)],
                 ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: busy ? null : () async {
-                      if (controller.text.trim().length < 2) return;
-                      setDialog(() => busy = true);
-                      try {
-                        found = await Api.search(controller.text.trim());
-                      } catch (e) {
-                        if (mounted) showMsg(this.context, cleanError(e));
-                      }
-                      if (dialogContext.mounted) setDialog(() => busy = false);
-                    },
-                    child: const Text('بحث'),
+                child: Icon(Icons.person_add_alt_1_rounded, color: palette.onPrimary),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('إضافة جهة اتصال', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                  SizedBox(height: 3),
+                  Text('اعثر على أصدقائك في برق', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                ],
+              )),
+            ]),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: (MediaQuery.sizeOf(context).height -
+                      MediaQuery.viewInsetsOf(context).bottom - 190).clamp(180.0, 480.0),
+                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10233D),
+                      borderRadius: BorderRadius.circular(17),
+                      border: Border.all(color: palette.primary.withValues(alpha: .3)),
+                    ),
+                    child: TextField(
+                      controller: controller,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => runSearch(setDialog, dialogContext),
+                      decoration: const InputDecoration(
+                        hintText: 'رقم الهاتف الدولي أو اسم المستخدم',
+                        prefixIcon: Icon(Icons.search_rounded),
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+                      ),
+                    ),
                   ),
-                ),
-                if (busy) const CircularProgressIndicator(),
-                if (!busy && found.isEmpty) const Text('اكتب حرفين على الأقل ثم اضغط بحث.', style: TextStyle(color: Colors.white60)),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: found.map((person) {
-                      final id = field(person, ['id', 'user_id']);
-                      final uname = field(person, ['username'], 'مستخدم');
-                      return ListTile(
-                        leading: personAvatar(person),
-                        title: Text(field(person, ['displayName', 'display_name'], uname)),
-                        subtitle: Text('@$uname'),
-                        onTap: () => Navigator.push(this.context, MaterialPageRoute(
-                          builder: (_) => PublicProfilePage(person: person, currentUserId: myId, canMessage: true),
-                        )),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.person_add_alt_1),
-                          onPressed: id.isEmpty ? null : () async {
-                            try {
-                              await Api.addContact(id);
-                              if (mounted) {
-                                showMsg(this.context, 'تمت إضافة الشخص إلى جهات اتصالك.');
-                                await refreshAll();
-                              }
-                            } catch (e) {
-                              if (mounted) showMsg(this.context, cleanError(e));
-                            }
-                          },
-                        ),
-                      );
-                    }).toList(),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: busy ? null : () => runSearch(setDialog, dialogContext),
+                      icon: busy
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.bolt_rounded),
+                      label: Text(busy ? 'جارٍ البحث...' : 'بحث عن جهة اتصال'),
+                    ),
                   ),
-                ),
-              ],
+                  if (searchError != null) Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(searchError!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                  ),
+                  if (!busy && found.isEmpty && searchError == null) const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Column(children: [
+                      Icon(Icons.contacts_outlined, size: 34, color: Colors.white38),
+                      SizedBox(height: 8),
+                      Text('ابحث برقم الهاتف أو اسم المستخدم', style: TextStyle(color: Colors.white60, fontSize: 12)),
+                    ]),
+                  ),
+                  if (found.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text('نتائج البحث', style: TextStyle(color: palette.primary, fontWeight: FontWeight.w800)),
+                    ),
+                    const SizedBox(height: 6),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: found.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 7),
+                        itemBuilder: (_, index) {
+                          final person = found[index];
+                          final id = field(person, ['id', 'user_id']);
+                          final uname = field(person, ['username'], 'مستخدم');
+                          return Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF10233D),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.white.withValues(alpha: .07)),
+                            ),
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                              leading: personAvatar(person),
+                              title: Text(field(person, ['displayName', 'display_name'], uname),
+                                style: const TextStyle(fontWeight: FontWeight.w800)),
+                              subtitle: Text('@$uname', style: const TextStyle(color: Colors.white60)),
+                              onTap: () => Navigator.push(this.context, MaterialPageRoute(
+                                builder: (_) => PublicProfilePage(person: person, currentUserId: myId, canMessage: true),
+                              )),
+                              trailing: IconButton.filledTonal(
+                                tooltip: 'إضافة جهة الاتصال',
+                                icon: const Icon(Icons.person_add_alt_1_rounded),
+                                onPressed: id.isEmpty ? null : () async {
+                                  try {
+                                    await Api.addContact(id);
+                                    if (mounted) {
+                                      showMsg(this.context, 'تمت إضافة الشخص إلى جهات اتصالك.');
+                                      await refreshAll();
+                                    }
+                                  } catch (error) {
+                                    if (mounted) showMsg(this.context, cleanError(error));
+                                  }
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ]),
+              ),
             ),
-            ),
-          ),
-          actions: [TextButton(onPressed: busy ? null : () => Navigator.pop(dialogContext), child: const Text('إغلاق'))],
-        ),
+            actions: [
+              TextButton(onPressed: busy ? null : () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
+            ],
+          );
+        },
       ),
     );
     controller.dispose();
@@ -10927,7 +10999,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              const Positioned.fill(
+              Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(painter: _BarqChatLightningWallpaperPainter()),
                 ),
