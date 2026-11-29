@@ -6164,17 +6164,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       field(item, ['userId', 'user_id']) == myId).toList()
       ..sort((a, b) => field(b, ['createdAt', 'created_at']).compareTo(
         field(a, ['createdAt', 'created_at'])));
-    final latestByUser = <String, Map<String, dynamic>>{};
-    for (final status in statuses.where((item) =>
-        field(item, ['userId', 'user_id']) != myId)) {
-      final userId = field(status, ['userId', 'user_id']);
-      final previous = latestByUser[userId];
-      if (previous == null || field(status, ['createdAt', 'created_at']).compareTo(
-          field(previous, ['createdAt', 'created_at'])) > 0) {
-        latestByUser[userId] = status;
-      }
-    }
-    final recentStatuses = latestByUser.values.toList()
+    // Keep every active SPARK post. Grouping to the latest post per user
+    // hid earlier posts from the same author in the feed.
+    final recentStatuses = statuses.where((item) =>
+      field(item, ['userId', 'user_id']) != myId).toList()
       ..sort((a, b) => field(b, ['createdAt', 'created_at']).compareTo(
         field(a, ['createdAt', 'created_at'])));
 
@@ -6479,9 +6472,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
             ),
           ),
-          if (latestOwn != null) ...[
+          if (ownStatuses.isNotEmpty) ...[
             const SizedBox(height: 14),
-            sparkFeedCard(latestOwn, isOwner: true),
+            for (final status in ownStatuses)
+              sparkFeedCard(status, isOwner: true),
           ],
           const SizedBox(height: 12),
           Row(children: [
