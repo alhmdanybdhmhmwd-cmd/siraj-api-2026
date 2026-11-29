@@ -209,10 +209,15 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
     if (!match) return { index: 1, count: 1, known: true };
     const title = String(source.title || "");
     const countMatch = title.match(/\[part\s+(\d+)\s+of\s+(\d+)\]$/i);
-    if (!countMatch || Number(countMatch[1]) !== Number(match[1])) {
-      return { index: Number(match[1]), count: null, known: false };
+    const index = Number(match[1]);
+    const titleIndex = Number(countMatch?.[1]);
+    const count = Number(countMatch?.[2]);
+    if (!countMatch || !Number.isSafeInteger(index) || index < 1 ||
+        !Number.isSafeInteger(count) || count < 1 || count > 10000 ||
+        titleIndex !== index || index > count) {
+      return { index, count: null, known: false };
     }
-    return { index: Number(match[1]), count: Number(countMatch[2]), known: true };
+    return { index, count, known: true };
   };
   const normalizeSourcePath = value => String(value || "").replace(/#chunk-\d+$/, "");
   const current = new Set(currentPaths.filter(path =>
@@ -258,7 +263,9 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
     }
     const expectedCount = [...counts][0];
     const indexes = new Set(records.map(item => item.chunk.index));
-    const complete = indexes.size === expectedCount &&
+    // Require exactly one record per expected chunk. A duplicate chunk must
+    // never make an incomplete or corrupt source appear fully indexed.
+    const complete = records.length === expectedCount && indexes.size === expectedCount &&
       Array.from({ length: expectedCount }, (_, index) => index + 1).every(index => indexes.has(index));
     if (complete) {
       currentRevisionPaths.add(relativePath);
