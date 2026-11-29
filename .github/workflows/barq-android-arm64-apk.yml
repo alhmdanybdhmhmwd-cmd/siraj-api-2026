@@ -39,7 +39,7 @@ jobs:
 
       - name: Build Android 8+ ARM64 test APK
         working-directory: android
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm64 --dart-define=BARQ_API_BASE=https://barq-api-preview.up.railway.app
 
       - name: Publish test APK artifact
         uses: actions/upload-artifact@v4
