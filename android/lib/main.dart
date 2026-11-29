@@ -2251,69 +2251,77 @@ class Api {
     final requestHeaders = {if (token != null) 'Authorization': 'Bearer $token'};
     final bases = <String>[apiBase, if (mediaWorkerBase != apiBase) mediaWorkerBase];
     Object? lastError;
-    Uint8List? downloadedBytes;
+    final temp = await Directory.systemTemp.createTemp('barq_download_');
+    final tempFile = File('${temp.path}/download.part');
     final client = http.Client();
+    var downloaded = false;
     try {
-      for (final base in bases) {
-        http.StreamedResponse? response;
-        try {
-          final request = http.Request(
-            'GET',
-            Uri.parse('$base/api/media/${Uri.encodeComponent(attachmentId)}'),
-          )..headers.addAll(requestHeaders);
-          response = await client.send(request).timeout(const Duration(minutes: 3));
-          if (response.statusCode >= 500) {
-            await response.stream.drain<void>();
-            lastError = HttpException('Media gateway returned ${response.statusCode}');
-            continue;
-          }
-          if (response.statusCode < 200 || response.statusCode >= 300) {
-            throw Exception('تعذر تنزيل الملف (${response.statusCode}).');
-          }
-          final total = response.contentLength;
-          if (total != null && (total <= 0 || total > maxAttachmentBytes)) {
-            throw Exception('حجم الملف غير صالح للتنزيل.');
-          }
-          final builder = BytesBuilder(copy: false);
-          var received = 0;
-          onProgress?.call(0);
-          await for (final chunk in response.stream.timeout(const Duration(minutes: 3))) {
-            received += chunk.length;
-            if (received > maxAttachmentBytes || (total != null && received > total)) {
-              throw Exception('تجاوز الملف الحد المسموح أو أرسل الخادم حجماً غير صحيح.');
-            }
-            builder.add(chunk);
-            if (total != null && total > 0) {
-              onProgress?.call((received / total).clamp(0.0, 1.0));
-            }
-          }
-          if (received == 0 || (total != null && received != total)) {
-            throw Exception('انقطع تنزيل الملف قبل اكتماله. أعد المحاولة.');
-          }
-          downloadedBytes = Uint8List.fromList(builder.takeBytes());
-          break;
-        } catch (error) {
-          lastError = error;
-          if (error is Exception && error.toString().contains('تعذر تنزيل الملف')) rethrow;
-        }
-      }
-    } finally {
-      client.close();
-    }
-    final bytes = downloadedBytes;
-    if (bytes == null) throw lastError ?? const HttpException('تعذر الاتصال بخادم الملفات.');
-    onProgress?.call(1);
-    final safeName = barqSafeDownloadedFileName(fileName);
-    final kind = barqDownloadedMediaKind(safeName);
-    if (kind == BarqDownloadedMediaKind.image || kind == BarqDownloadedMediaKind.video) {
-      final permission = await PhotoManager.requestPermissionExtend();
-      if (!permission.hasAccess) {
-        throw Exception('يلزم السماح لبرق بإضافة الصور والفيديو إلى معرض الجهاز حتى يحفظ التنزيل تلقائياً.');
-      }
-      final temp = await Directory.systemTemp.createTemp('barq_media_');
-      final tempFile = File('${temp.path}/$safeName');
       try {
-        await tempFile.writeAsBytes(bytes, flush: true);
+        for (final base in bases) {
+          IOSink? sink;
+          try {
+            if (await tempFile.exists()) await tempFile.delete();
+            final request = http.Request(
+              'GET',
+              Uri.parse('$base/api/media/${Uri.encodeComponent(attachmentId)}'),
+            )..headers.addAll(requestHeaders);
+            final response = await client.send(request).timeout(const Duration(minutes: 3));
+            if (response.statusCode >= 500) {
+              await response.stream.drain<void>();
+              lastError = HttpException('Media gateway returned ${response.statusCode}');
+              continue;
+            }
+            if (response.statusCode < 200 || response.statusCode >= 300) {
+              await response.stream.drain<void>();
+              throw Exception('تعذر تنزيل الملف (${response.statusCode}).');
+            }
+            final total = response.contentLength;
+            if (total != null && (total <= 0 || total > maxAttachmentBytes)) {
+              await response.stream.drain<void>();
+              throw Exception('حجم الملف غير صالح للتنزيل.');
+            }
+            sink = tempFile.openWrite();
+            var received = 0;
+            onProgress?.call(0);
+            await for (final chunk in response.stream.timeout(const Duration(minutes: 3))) {
+              received += chunk.length;
+              if (received > maxAttachmentBytes || (total != null && received > total)) {
+                throw Exception('تجاوز الملف الحد المسموح أو أرسل الخادم حجماً غير صحيح.');
+              }
+              sink.add(chunk);
+              if (total != null && total > 0) {
+                onProgress?.call((received / total).clamp(0.0, 1.0));
+              }
+            }
+            await sink.flush();
+            await sink.close();
+            sink = null;
+            if (received == 0 || (total != null && received != total)) {
+              throw Exception('انقطع تنزيل الملف قبل اكتماله. أعد المحاولة.');
+            }
+            downloaded = true;
+            break;
+          } catch (error) {
+            try { await sink?.close(); } catch (_) {}
+            try { if (await tempFile.exists()) await tempFile.delete(); } catch (_) {}
+            lastError = error;
+            if (error is Exception && error.toString().contains('تعذر تنزيل الملف')) rethrow;
+          }
+        }
+      } finally {
+        client.close();
+      }
+      if (!downloaded) {
+        throw lastError ?? const HttpException('تعذر الاتصال بخادم الملفات.');
+      }
+      onProgress?.call(1);
+      final safeName = barqSafeDownloadedFileName(fileName);
+      final kind = barqDownloadedMediaKind(safeName);
+      if (kind == BarqDownloadedMediaKind.image || kind == BarqDownloadedMediaKind.video) {
+        final permission = await PhotoManager.requestPermissionExtend();
+        if (!permission.hasAccess) {
+          throw Exception('يلزم السماح لبرق بإضافة الصور والفيديو إلى معرض الجهاز حتى يحفظ التنزيل تلقائياً.');
+        }
         final savedAsset = kind == BarqDownloadedMediaKind.image
             ? await PhotoManager.editor.saveImageWithPath(
                 tempFile.path,
@@ -2326,22 +2334,22 @@ class Api {
                 relativePath: 'Movies/BARQ',
               );
         if (savedAsset == null) throw Exception('تعذر إضافة الملف إلى معرض الجهاز.');
-      } finally {
-        try { await tempFile.delete(); } catch (_) {}
-        try { await temp.delete(); } catch (_) {}
+      } else {
+        final root = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+        final folder = Directory('${root.path}/Downloads/BARQ');
+        await folder.create(recursive: true);
+        var destination = File('${folder.path}/$safeName');
+        if (await destination.exists()) {
+          final dot = safeName.lastIndexOf('.');
+          final stem = dot > 0 ? safeName.substring(0, dot) : safeName;
+          final ext = dot > 0 ? safeName.substring(dot) : '';
+          destination = File('${folder.path}/${stem}_${DateTime.now().millisecondsSinceEpoch}$ext');
+        }
+        await tempFile.copy(destination.path);
       }
-    } else {
-      final root = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
-      final folder = Directory('${root.path}/Downloads/BARQ');
-      await folder.create(recursive: true);
-      var destination = File('${folder.path}/$safeName');
-      if (await destination.exists()) {
-        final dot = safeName.lastIndexOf('.');
-        final stem = dot > 0 ? safeName.substring(0, dot) : safeName;
-        final ext = dot > 0 ? safeName.substring(dot) : '';
-        destination = File('${folder.path}/${stem}_${DateTime.now().millisecondsSinceEpoch}$ext');
-      }
-      await destination.writeAsBytes(bytes, flush: true);
+    } finally {
+      try { if (await tempFile.exists()) await tempFile.delete(); } catch (_) {}
+      try { if (await temp.exists()) await temp.delete(); } catch (_) {}
     }
   }
 
