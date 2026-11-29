@@ -5593,7 +5593,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('نشر SPARK', style: TextStyle(fontWeight: FontWeight.w900)),
-                        Text('اصنع لحظتك بأسلوبك', style: TextStyle(fontSize: 11, color: Colors.white60)),
+                        Text('النشر في SPARK • اصنع لحظتك بأسلوبك', style: TextStyle(fontSize: 11, color: Colors.white60)),
                       ],
                     ),
                     leading: IconButton(
