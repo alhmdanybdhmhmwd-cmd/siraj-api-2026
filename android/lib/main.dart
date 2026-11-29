@@ -5824,7 +5824,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         const SizedBox(height: 12),
                         const LinearProgressIndicator(),
                         const SizedBox(height: 7),
-                        Text('جارٍ نشر الوسائط ${uploadProgress} من ${prepared.length}...',
+                        Text('جارٍ نشر الوسائط $uploadProgress من ${prepared.length}...',
                           style: const TextStyle(color: Colors.white70, fontSize: 11)),
                       ],
                     ],
