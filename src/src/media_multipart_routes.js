@@ -80,8 +80,8 @@ async function deleteStagedChunks(storage, env, session, chunkNumbers) {
 }
 async function canUploadToConversation(env, ownerId, recipientId, groupId) {
   if (recipientId) {
-    const friendship = await env.DB.prepare("SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?").bind(ownerId, recipientId).first();
-    if (!friendship) return false;
+    const recipient = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(recipientId).first();
+    if (!recipient || recipientId === ownerId) return false;
     const blocked = await env.DB.prepare(
       "SELECT 1 FROM blocked_users WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1"
     ).bind(ownerId, recipientId, recipientId, ownerId).first();
@@ -450,6 +450,8 @@ export async function handleResumableMediaUpload(request, env, currentUser, url,
       // therefore cannot create duplicate attachment messages.
       if (session.recipient_id) {
         completionStatements.push(
+          env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id) VALUES (?, ?)").bind(currentUser.sub, session.recipient_id),
+          env.DB.prepare("INSERT OR IGNORE INTO friendships (user_id, friend_id) VALUES (?, ?)").bind(session.recipient_id, currentUser.sub),
           env.DB.prepare(
             "INSERT OR IGNORE INTO messages (id, sender_id, receiver_id, body) VALUES (?, ?, ?, ?)"
           ).bind(sessionId, currentUser.sub, session.recipient_id, attachmentBody),
