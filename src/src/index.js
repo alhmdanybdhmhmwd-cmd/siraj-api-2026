@@ -3901,17 +3901,37 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
           return json({ error: "Cannot message yourself" }, 400);
         }
 
-        const friendship = await env.DB.prepare(
-          `SELECT 1 FROM friendships
-           WHERE user_id = ? AND friend_id = ?`
-        ).bind(currentUser.sub, receiverId).first();
-
-        if (!friendship) {
-          return json({
-            error: "You can only message friends"
-          }, 403);
+        // A user found through phone-number discovery may start a chat
+        // without manually saving the recipient first. Only allow discoverable
+        // registered accounts, then establish the direct-contact relationship.
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS user_privacy (
+            user_id TEXT PRIMARY KEY,
+            searchable INTEGER NOT NULL DEFAULT 1,
+            read_receipts INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+          )
+        `).run();
+        const recipient = await env.DB.prepare(
+          `SELECT u.id,
+                  COALESCE((SELECT searchable FROM user_privacy WHERE user_id = u.id), 1) AS searchable
+           FROM users u WHERE u.id = ?`
+        ).bind(receiverId).first();
+        if (!recipient || recipient.searchable !== 1) {
+          return json({ error: "User not found" }, 404);
         }
-        if (await isBlockedPair(currentUser.sub, receiverId)) return json({ error: "Private communication is unavailable" }, 403);
+        if (await isBlockedPair(currentUser.sub, receiverId)) {
+          return json({ error: "Private communication is unavailable" }, 403);
+        }
+        await env.DB.batch([
+          env.DB.prepare(
+            "INSERT OR IGNORE INTO friendships (user_id, friend_id) VALUES (?, ?)"
+          ).bind(currentUser.sub, receiverId),
+          env.DB.prepare(
+            "INSERT OR IGNORE INTO friendships (user_id, friend_id) VALUES (?, ?)"
+          ).bind(receiverId, currentUser.sub)
+        ]);
 
         // The Android offline outbox retries with the same 128-bit client ID.
         // Persist that ID as the message primary key so a lost HTTP response
