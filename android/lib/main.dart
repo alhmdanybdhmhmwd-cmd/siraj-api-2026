@@ -64,6 +64,12 @@ void configureBarqImageCache() {
   cache.maximumSizeBytes = barqImageCacheMaxBytes;
 }
 
+/// Decode fixed-size UI thumbnails near their rendered pixel size (3x density).
+/// This keeps profile photos and compact memory previews sharp without retaining
+/// unnecessarily large decoded bitmaps on older Android devices.
+int barqThumbnailCacheWidth(double logicalWidth) =>
+    (logicalWidth * 3).round().clamp(1, 4096);
+
 String? barqSparkMediaContentType(String extension) {
   final value = extension.trim().toLowerCase();
   switch (value.startsWith('.') ? value.substring(1) : value) {
@@ -3792,6 +3798,7 @@ Widget personAvatar(Map<String, dynamic> person, {double radius = 22}) {
               imageUrl,
               width: radius * 2,
               height: radius * 2,
+              cacheWidth: barqThumbnailCacheWidth(radius * 2),
               fit: BoxFit.cover,
               headers: {'Authorization': 'Bearer ${Api.token}'},
               errorBuilder: (_, __, ___) => Center(
@@ -7092,6 +7099,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             headers: {if (Api.token != null) 'Authorization': 'Bearer ${Api.token}'},
             width: 52,
             height: 52,
+            cacheWidth: barqThumbnailCacheWidth(52),
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => CircleAvatar(
               backgroundColor: Theme.of(context).colorScheme.surface,
