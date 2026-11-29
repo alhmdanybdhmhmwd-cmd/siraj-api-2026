@@ -3189,32 +3189,6 @@ Future<void> showMessageActions(
                   ],
                 ),
               ),
-              if (onReact != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      for (final emoji in ['👍', '❤️', '😂', '😮', '😢', '🔥'])
-                        InkWell(
-                          borderRadius: BorderRadius.circular(22),
-                          onTap: () => Navigator.pop(sheetContext, 'emoji:$emoji'),
-                          child: Padding(
-                            padding: const EdgeInsets.all(7),
-                            child: Text(emoji, style: const TextStyle(fontSize: 25)),
-                          ),
-                        ),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(22),
-                        onTap: () => Navigator.pop(sheetContext, 'react'),
-                        child: Padding(
-                          padding: const EdgeInsets.all(7),
-                          child: Icon(Icons.add_rounded, color: theme.colorScheme.onSurfaceVariant, size: 25),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.5)),
               if (onReply != null)
                 item(value: 'reply', icon: Icons.reply_rounded, label: 'الرد على الرسالة'),
