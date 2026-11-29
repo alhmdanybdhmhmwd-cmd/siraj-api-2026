@@ -4436,10 +4436,20 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
           if (await isBlockedPair(currentUser.sub, recipientId)) {
             return json({ error: "Private media sharing is unavailable" }, 403);
           }
-          const friendship = await env.DB.prepare(
-            "SELECT 1 FROM friendships WHERE user_id = ? AND friend_id = ?"
-          ).bind(currentUser.sub, recipientId).first();
-          if (!friendship) return json({ error: "Contact not found" }, 403);
+          // A registered BARQ account can receive a first media message without
+          // requiring a reciprocal contact request. Preserve block checks above.
+          const recipient = await env.DB.prepare(
+            "SELECT id FROM users WHERE id = ?"
+          ).bind(recipientId).first();
+          if (!recipient) return json({ error: "Recipient not found" }, 404);
+          await env.DB.batch([
+            env.DB.prepare(
+              "INSERT OR IGNORE INTO friendships (user_id, friend_id) VALUES (?, ?)"
+            ).bind(currentUser.sub, recipientId),
+            env.DB.prepare(
+              "INSERT OR IGNORE INTO friendships (user_id, friend_id) VALUES (?, ?)"
+            ).bind(recipientId, currentUser.sub)
+          ]);
         } else {
           const member = await env.DB.prepare(
             "SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?"
