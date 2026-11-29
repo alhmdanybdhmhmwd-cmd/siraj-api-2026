@@ -582,7 +582,11 @@ function parseMessageAttachment(rawBody) {
 }
 
 async function cleanupExpiredMedia(env, now = Date.now()) {
-  if (!env.TIGRIS_ACCESS_KEY_ID || !env.TIGRIS_SECRET_ACCESS_KEY) {
+  // Keep the cleanup job aligned with the storage adapter: both supported
+  // credential namespaces must work in every runtime.
+  const accessKeyId = env?.OBJECT_STORAGE_ACCESS_KEY_ID || env?.TIGRIS_ACCESS_KEY_ID;
+  const secretAccessKey = env?.OBJECT_STORAGE_SECRET_ACCESS_KEY || env?.TIGRIS_SECRET_ACCESS_KEY;
+  if (!accessKeyId || !secretAccessKey) {
     throw new Error("Media storage credentials are not configured");
   }
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS media_expirations (object_key TEXT PRIMARY KEY, expires_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
@@ -736,12 +740,21 @@ async function cleanupExpiredRateLimits(env, now = Date.now()) {
   const results = {};
   for (const table of ["login_rate_limits", "recovery_rate_limits", "transcription_rate_limits"]) {
     try {
+      // Some deployments intentionally do not have every optional limiter table.
+      // Check its presence first so an expected absence is quiet, while genuine
+      // schema/query failures still reach the error log below.
+      const exists = await env.DB.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?"
+      ).bind(table).first();
+      if (!exists) {
+        results[table] = 0;
+        continue;
+      }
       const result = await env.DB.prepare(
         `DELETE FROM ${table} WHERE window_started < ?`
       ).bind(cutoff).run();
       results[table] = Number(result?.meta?.changes || 0);
     } catch (error) {
-      // Recovery limits may not exist until the additive recovery migration is applied.
       console.error("Rate limit cleanup failed for " + table + ":", error);
       results[table] = null;
     }
