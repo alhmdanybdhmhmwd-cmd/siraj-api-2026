@@ -6811,7 +6811,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(0xFF123D83), Color(0xFF071A36), Color(0xFF10284B)],
+            ),
+            border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: .34)),
+            boxShadow: [BoxShadow(
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: .10),
+              blurRadius: 20, offset: const Offset(0, 7),
+            )],
+          ),
+          child: Row(children: [
+            Container(
+              width: 46, height: 46,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: .18),
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Icon(Icons.bolt_rounded, color: Theme.of(context).colorScheme.primary, size: 28),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('تواصلك يبدأ من هنا', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                SizedBox(height: 4),
+                Text('أضف الأشخاص برقمهم الدولي أو اسم المستخدم، وابدأ المحادثة مباشرة.',
+                  style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.45)),
+              ],
+            )),
+          ]),
+        ),
+        const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
