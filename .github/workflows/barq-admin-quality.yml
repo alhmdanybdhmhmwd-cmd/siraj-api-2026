@@ -59,6 +59,7 @@ jobs:
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
           db.executescript(Path("admin/migrations/0011_growth_feedback_experiments.sql").read_text())
           db.executescript(Path("admin/migrations/0012_platform_observations.sql").read_text())
+          db.executescript(Path("admin/migrations/0013_platform_incidents.sql").read_text())
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
           names = {row[0] for row in db.execute(
               "SELECT name FROM sqlite_master WHERE type IN ('table','trigger')"
