@@ -80,8 +80,8 @@ jobs:
           import re
           from pathlib import Path
           files = sorted(Path("admin/migrations").glob("*.sql"))
-          if len(files) != 9:
-              raise SystemExit(f"Expected 9 reviewed Admin migrations, found {len(files)}.")
+          if len(files) != 10:
+              raise SystemExit(f"Expected 10 reviewed Admin migrations, found {len(files)}.")
           for path in files:
               sql = re.sub(r"--[^\n]*", "", path.read_text())
               statements = [s.strip() for s in sql.split(";") if s.strip()]
@@ -116,7 +116,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for table in admin_workspaces admin_tasks admin_task_checkpoints admin_approvals admin_audit_events admin_project_knowledge admin_ai_usage_limits admin_image_generation_limits admin_owner_devices admin_owner_sessions admin_oidc_nonce_uses admin_auth_rate_limits admin_owner_refresh_token_history admin_brain_conversations admin_brain_messages admin_owner_activation_codes admin_launch_readiness_items; do
+          for table in admin_workspaces admin_tasks admin_task_checkpoints admin_approvals admin_audit_events admin_project_knowledge admin_ai_usage_limits admin_image_generation_limits admin_owner_devices admin_owner_sessions admin_oidc_nonce_uses admin_auth_rate_limits admin_owner_refresh_token_history admin_brain_conversations admin_brain_messages admin_owner_activation_codes admin_launch_readiness_items admin_campaign_drafts; do
             npx --yes wrangler@4 d1 execute siraj-db --remote --config wrangler.toml --command "SELECT * FROM $table LIMIT 0;"
           done
           echo "All expected BARQ Admin tables are queryable; no BARQ user rows were read."
