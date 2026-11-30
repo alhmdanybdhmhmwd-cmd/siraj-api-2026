@@ -1362,11 +1362,13 @@ async function handle(request, env) {
       let diagnosisOutput;
       try { diagnosisOutput = JSON.parse(answer.slice(jsonStart, jsonEnd + 1)); }
       catch { throw new Error("assistant_invalid_diagnosis_json"); }
+      const linkedIncidentId = item.evidence.find(reference => reference.type === "incident")?.id ?? null;
       const diagnosisInput = validateBrainDiagnosisInput({
         projectKey: item.projectKey,
         causeCode: diagnosisOutput?.causeCode,
         summary: diagnosisOutput?.summary,
         confidence: diagnosisOutput?.confidence,
+        incidentId: linkedIncidentId,
         evidence: item.evidence
       });
       const repairInput = validateBrainRepairPlanInput({
@@ -1378,9 +1380,9 @@ async function handle(request, env) {
       const diagnosisId = crypto.randomUUID(), planId = crypto.randomUUID();
       const statements = [
         env.ADMIN_DB.prepare(`INSERT INTO admin_brain_diagnoses
-          (id, workspace_id, project_key, cause_code, summary, confidence, status, created_by)
-          VALUES (?, ?, ?, ?, ?, ?, 'repair_proposed', ?)`)
-          .bind(diagnosisId, workspace, item.projectKey, diagnosisInput.value.causeCode,
+          (id, workspace_id, incident_id, project_key, cause_code, summary, confidence, status, created_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'repair_proposed', ?)`)
+          .bind(diagnosisId, workspace, linkedIncidentId, item.projectKey, diagnosisInput.value.causeCode,
             diagnosisInput.value.summary, diagnosisInput.value.confidence, actor.subject),
         ...item.evidence.map(reference => env.ADMIN_DB.prepare(`INSERT INTO admin_brain_diagnosis_evidence
           (id, workspace_id, diagnosis_id, evidence_type, evidence_id)
