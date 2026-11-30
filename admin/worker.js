@@ -119,8 +119,9 @@ export function validateBrainDiagnosisRequest(value) {
         !BRAIN_EVIDENCE_TYPES.has(item.type) || typeof item.id !== "string" || !item.id || item.id.length > 80) {
       return { ok: false, error: "invalid_brain_evidence" };
     }
-    if (item.type === "ci_run" ? !/^[1-9][0-9]{0,17}$/.test(item.id) :
-        !/^[0-9a-f-]{36}$/i.test(item.id)) return { ok: false, error: "invalid_brain_evidence" };
+    if (item.type === "ci_run"
+      ? (!/^[1-9][0-9]{0,17}$/.test(item.id) || !Number.isSafeInteger(Number(item.id)))
+      : !/^[0-9a-f-]{36}$/i.test(item.id)) return { ok: false, error: "invalid_brain_evidence" };
     const key = item.type + ":" + item.id;
     if (seen.has(key)) return { ok: false, error: "duplicate_brain_evidence" };
     seen.add(key);
@@ -151,8 +152,9 @@ export function validateBrainDiagnosisInput(value) {
     if (!item || typeof item !== "object" || Array.isArray(item) ||
         !BRAIN_EVIDENCE_TYPES.has(item.type) || typeof item.id !== "string" ||
         !item.id || item.id.length > 80) return { ok: false, error: "invalid_brain_evidence" };
-    if (item.type === "ci_run" ? !/^[1-9][0-9]{0,17}$/.test(item.id) :
-        !/^[0-9a-f-]{36}$/i.test(item.id)) return { ok: false, error: "invalid_brain_evidence" };
+    if (item.type === "ci_run"
+      ? (!/^[1-9][0-9]{0,17}$/.test(item.id) || !Number.isSafeInteger(Number(item.id)))
+      : !/^[0-9a-f-]{36}$/i.test(item.id)) return { ok: false, error: "invalid_brain_evidence" };
     const key = item.type + ":" + item.id;
     if (seen.has(key)) return { ok: false, error: "duplicate_brain_evidence" };
     seen.add(key);
