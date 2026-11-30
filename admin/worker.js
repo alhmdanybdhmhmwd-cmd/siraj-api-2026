@@ -1468,6 +1468,68 @@ async function handle(request, env) {
     }
   }
 
+  if (request.method === "GET" && url.pathname === "/v1/launch/campaign-drafts") {
+    try {
+      const result = await env.ADMIN_DB.prepare(`
+        SELECT id, title, language, channel, content, status,
+          created_at AS createdAt, updated_at AS updatedAt
+        FROM admin_campaign_drafts
+        WHERE workspace_id = ?
+        ORDER BY updated_at DESC, id ASC
+        LIMIT 100
+      `).bind(workspace).all();
+      await audit(env, workspace, actor, "launch.campaign_drafts.listed", "campaign_drafts", "workspace", {
+        returned: (result.results || []).length
+      });
+      return response({ drafts: result.results || [], collectedAt: new Date().toISOString() }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin campaign draft listing failed");
+      return response({ error: "campaign_drafts_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/launch/campaign-drafts") {
+    const body = await readJson(request);
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    const content = typeof body?.content === "string" ? body.content.trim() : "";
+    const language = body?.language === "en" ? "en" : body?.language === "ar" ? "ar" : "";
+    const allowedChannels = new Set(["social", "store_listing", "community", "press", "in_app", "other"]);
+    const channel = typeof body?.channel === "string" ? body.channel : "";
+    if (!title || title.length > 160 || !content || content.length > 12000 ||
+        !language || !allowedChannels.has(channel)) {
+      return response({ error: "invalid_campaign_draft" }, 400, allowedOrigin);
+    }
+    const id = crypto.randomUUID();
+    try {
+      await env.ADMIN_DB.batch([
+        env.ADMIN_DB.prepare(`
+          INSERT INTO admin_campaign_drafts
+            (id, workspace_id, title, language, channel, content, status, created_by, updated_by)
+          VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?)
+        `).bind(id, workspace, title, language, channel, content, actor.subject, actor.subject),
+        env.ADMIN_DB.prepare(`
+          INSERT INTO admin_audit_events
+            (id, workspace_id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          crypto.randomUUID(), workspace, actor.subject, actor.deviceId,
+          "launch.campaign_draft.created", "campaign_draft", id,
+          JSON.stringify({ language, channel, titleLength: title.length, contentLength: content.length })
+        )
+      ]);
+      const draft = await env.ADMIN_DB.prepare(`
+        SELECT id, title, language, channel, content, status,
+          created_at AS createdAt, updated_at AS updatedAt
+        FROM admin_campaign_drafts
+        WHERE id = ? AND workspace_id = ?
+      `).bind(id, workspace).first();
+      return response({ draft }, 201, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin campaign draft creation failed");
+      return response({ error: "campaign_drafts_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/platform/users") {
     const parsed = validatePlatformUsersQuery(url);
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
