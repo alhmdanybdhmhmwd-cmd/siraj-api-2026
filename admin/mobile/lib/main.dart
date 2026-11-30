@@ -3349,8 +3349,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(
                   'القيمة: غير متاحة حتى ربط المصدر الموثوق\n'
-                  'المصدر: ${metric.sourceStatus} • الفترة: ${metric.periodKey}\n'
-                  'النطاق: ${metric.scope} • الثقة: ${metric.confidence}',
+                  'المصدر: ${metric.sourceId} (${metric.sourceStatus}) • الفترة: ${metric.periodKey}\n'
+                  'النطاق: ${metric.scope} • الثقة: ${metric.confidence}\n'
+                  'آخر تحديث: ${metric.observedAt ?? 'لا توجد بيانات بعد'}',
                   style: const TextStyle(height: 1.5, fontSize: 12),
                 ),
                 isThreeLine: true,
