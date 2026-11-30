@@ -60,3 +60,12 @@ The shared-runtime handler reuses BARQ's existing Worker and D1 binding while ke
 ## Owner operating agreement
 
 BARQ is the main product, SPARK is its stories feature, BARQ Admin is the separate management app, and BARQ Brain is its assistant. The owner explicitly authorized Phase 2 on 2026-11-24. BARQ Brain project understanding and repository/code indexing are in progress; do not claim complete coverage until real Preview indexing and coverage/freshness checks pass. Production publishing, deployment, merging, pull-request base changes, spending, and other consequential external actions require specific owner approval.
+
+
+## Background monitoring and offline snapshots
+
+- Owner-only background checks are opt-in and disabled by default. The owner can select a bounded interval (15 minutes to 24 hours) in the Arabic monitoring schedule screen.
+- Cloud checks run only when the Worker scheduler is configured and available. The phone may be closed; an offline phone cannot receive fresh results and shows the last successful snapshot timestamp instead.
+- Database probe results are distinguished from AI/queue binding configuration. A configured binding is not reported as a successful live service check.
+- Offline task drafts remain in the local outbox with their idempotency keys and are removed only after the server confirms success.
+- The cron in `wrangler.toml.example` is a Preview template only. No live schedule or database migration is applied by this source change.
