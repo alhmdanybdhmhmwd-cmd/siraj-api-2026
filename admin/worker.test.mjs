@@ -173,6 +173,30 @@ test("growth metrics are audited and never fabricate unavailable analytics value
   assert.doesNotMatch(route, /Math\.random|faker|synthetic|estimatedValue/);
 });
 
+test("growth feedback is workspace-scoped, audited, idempotently convertible to tasks, and experiments stay draft-only", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/launch/feedback")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /FROM admin_growth_feedback/);
+  assert.match(route, /workspace_id = \?/);
+  assert.match(route, /launch\.feedback\.listed/);
+  assert.match(route, /launch\.feedback\.created/);
+  assert.match(route, /invalid_growth_feedback/);
+  assert.match(route, /length > 4000/);
+  assert.match(route, /INSERT INTO admin_audit_events/);
+  assert.match(route, /await env\.ADMIN_DB\.batch\(\[/);
+  assert.match(route, /INSERT OR IGNORE INTO admin_tasks/);
+  assert.match(route, /growth-feedback:/);
+  assert.match(route, /launch\.feedback\.converted_to_task/);
+  assert.match(route, /admin_growth_experiments/);
+  assert.match(route, /launch\.experiment\.draft_created/);
+  assert.match(route, /VALUES \(\?, \?, \?, \?, \?, \?, \?, 'draft', \?, \?\)/);
+  assert.match(route, /invalid_growth_experiment/);
+  assert.doesNotMatch(route, /experiment\.started|experiment\.launched|publish|send_email|external_message/i);
+});
+
 test("BARQ platform user routes are owner-scoped read-only and expose only allowlisted fields", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const listStart = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
