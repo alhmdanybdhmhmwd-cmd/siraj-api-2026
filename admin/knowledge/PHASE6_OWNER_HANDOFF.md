@@ -256,3 +256,46 @@ For commit `6fec4f629c0ff2857d4c9d997c72895b11b97579`:
 - Phase 6 still needs isolated live Preview and an end-to-end synthetic incident repair demonstration. Physical-device acceptance remains pending.
 - Phase 7 preparation remains limited to the existing read-only platform overview and health indicators; formal phase transition is not declared.
 - PR #11 remains Draft/open and unmerged. No APK, deployment, migration, production data mutation, or destructive action was performed.
+
+
+## Phase 7 blocker handoff — 2026-11-30
+
+The owner asked that any Phase 7 work blocked by external access, permissions, or device actions be assigned explicitly to the owner and BARQ Brain, while ChatGPT continues independent source/test work. This handoff supplements (does not replace) the Phase 5/6 responsibilities above.
+
+### Current Phase 7 engineering checkpoint
+
+- Added owner-authenticated `GET /v1/platform/health` with an actual Admin D1 `SELECT 1` probe, correlation ID, and audited result.
+- AI and task-queue binding presence is labeled `configured_unverified`; neither is falsely reported healthy. Deployment remains `unknown` until a trusted provider status is available.
+- Added Arabic RTL service diagnostics and a manual health-check action, hidden unless an owner session exists.
+- Health diagnostics fail closed with `503 platform_health_audit_unavailable` if the audit event cannot be persisted.
+- Added static regression assertions for owner-only routing, no private/secret fields, evidence-level statuses, and audit-failure behavior.
+- Commit `a1f53f08b6dd1de3d9b7e280382cbd9b11bbf03a` fixes the Dart formatter differences found in mobile run `46483958621`. The preceding run's backend tests passed (`46483958640`) and Admin Worker job passed (`admin-quality` in `46483958621`), but mobile stopped at formatter before analyzer/widget/AppAuth/Kotlin. The formatter correction and new audit-failure assertion require fresh exact-head CI; do not mark them verified yet.
+
+### Owner + BARQ Brain tasks — external prerequisites
+
+1. **Restore Cloudflare account/zone and build-log visibility**
+   - Owner: open the protected Cloudflare integration connection UI and reconnect the account that owns the intended BARQ Admin Preview resources, granting only the minimum read/build/preview permissions.
+   - BARQ Brain: after reconnection, verify that the correct account and intended Preview zone are visible; retrieve the actual Cloudflare build log for the failing check/build ID rather than guessing from a generic failed status; report the first causal error and a minimal fix.
+   - If the integration still reports no zones, stop and give the owner exact UI steps to repair the connection. Never request or accept API tokens/secrets in chat.
+   - No DNS edits, production Worker changes, production D1 access/writes, or production deployment.
+
+2. **Provide dedicated Preview configuration through protected GitHub Environment settings**
+   - Owner: ensure the `barq-admin-preview` GitHub Environment is configured using the protected settings UI, not chat. Required entries currently referenced by the preflight are secret `CLOUDFLARE_API_TOKEN` and variables `CLOUDFLARE_ACCOUNT_ID`, `ADMIN_D1_DATABASE_ID`, `BARQ_GOOGLE_OIDC_CLIENT_ID`, `BARQ_ADMIN_OWNER_EMAIL`, and exact `BARQ_ADMIN_ALLOWED_ORIGIN`.
+   - Owner/BARQ Brain: verify that the D1 ID resolves specifically to `barq-admin-preview` and that queues `barq-admin-preview-tasks` and `barq-admin-preview-dlq` exist. Do not point Preview to production IDs or reuse production secrets.
+   - ChatGPT: after the owner confirms the protected settings are in place, run only the existing read-only Preview preflight first. Do not create paid resources, apply migrations, or deploy a Worker without separate explicit approval.
+
+3. **Vercel integration rate-limit recovery, only if it recurs**
+   - Owner/BARQ Brain: after any stated cooldown, inspect the connected Vercel project/team and provider logs. Distinguish a rate limit from a source/test failure.
+   - ChatGPT: continue GitHub CI and offline tests while provider status is pending/limited. Do not retry repeatedly, promote, or deploy production.
+
+4. **Real-device acceptance (later, only after code/CI and owner authorization)**
+   - Owner: make the target Android device available and approve the specific test build before installation.
+   - BARQ Brain: guide/execute the agreed test checklist where supported and capture sanitized evidence for sign-in, navigation, service diagnostics, session expiry, network recovery, and performance.
+   - No APK packaging or distribution is authorized by this handoff.
+
+### Independent work that ChatGPT continues
+
+- Finish exact-head Backend/Admin Mobile CI for the health-diagnostics slice and fix only evidenced failures.
+- Add source-backed, read-only incident references and deployment/build indicators only where a trusted provider API/check is available; otherwise display `unknown`.
+- Keep Phase 7 UI/API read-only until each mutating capability has a written policy, exact preview, approval, audit and rollback tests.
+- Preserve existing BARQ Admin and BARQ features; do not merge PR #11, create APKs, or deploy production.
