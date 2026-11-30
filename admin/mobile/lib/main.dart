@@ -2736,7 +2736,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: selectedStatus,
+                  initialValue: selectedStatus,
                   decoration: const InputDecoration(labelText: 'الحالة'),
                   items: [
                     DropdownMenuItem(
@@ -2950,7 +2950,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: language,
+                  initialValue: language,
                   decoration: const InputDecoration(labelText: 'اللغة'),
                   items: const [
                     DropdownMenuItem(value: 'ar', child: Text('العربية')),
@@ -2962,7 +2962,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: channel,
+                  initialValue: channel,
                   decoration:
                       const InputDecoration(labelText: 'القناة المقترحة'),
                   items: const [
