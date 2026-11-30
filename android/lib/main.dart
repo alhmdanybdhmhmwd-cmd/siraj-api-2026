@@ -20,6 +20,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
+import 'package:photo_manager/photo_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
@@ -329,16 +330,35 @@ Future<FilePickerResult?> showBarqMediaPicker(
   // picker instead: it grants temporary access to selected media through the
   // Storage Access Framework and does not depend on broad gallery permission.
   if (Platform.isAndroid) {
-    final fileType = requestType == RequestType.image
-        ? FileType.image
-        : requestType == RequestType.video
-            ? FileType.video
-            : FileType.media;
-    return FilePicker.platform.pickFiles(
-      type: fileType,
-      allowMultiple: allowMultiple,
-      withData: withData,
+    final assets = await Navigator.of(context).push<List<AssetEntity>>(
+      MaterialPageRoute(
+        builder: (_) => BarqGalleryPickerPage(
+          requestType: requestType,
+          maxAssets: allowMultiple ? 10 : 1,
+          accent: Theme.of(context).colorScheme.primary,
+        ),
+      ),
     );
+    if (assets == null || assets.isEmpty || !context.mounted) return null;
+    final selectedFiles = <PlatformFile>[];
+    for (final asset in assets) {
+      final file = await asset.file;
+      if (file == null) continue;
+      selectedFiles.add(PlatformFile(
+        name: barqMediaPickerFileName(
+          title: asset.title ?? 'barq_media_${asset.id}',
+          path: file.path,
+          fallbackExtension: asset.type == AssetType.video ? 'mp4' : 'jpg',
+        ),
+        path: file.path,
+        size: await file.length(),
+        bytes: withData ? await file.readAsBytes() : null,
+      ));
+    }
+    if (selectedFiles.isEmpty) {
+      throw Exception('تعذر قراءة الوسائط المختارة من الجهاز.');
+    }
+    return FilePickerResult(selectedFiles);
   }
 
   final barqColor = Theme.of(context).colorScheme.primary;
@@ -384,6 +404,231 @@ Future<FilePickerResult?> showBarqMediaPicker(
   }
   if (!context.mounted) return null;
   return FilePickerResult(selectedFiles);
+}
+
+class BarqGalleryPickerPage extends StatefulWidget {
+  final RequestType requestType;
+  final int maxAssets;
+  final Color accent;
+  const BarqGalleryPickerPage({
+    super.key, required this.requestType, required this.maxAssets, required this.accent,
+  });
+  @override
+  State<BarqGalleryPickerPage> createState() => _BarqGalleryPickerPageState();
+}
+
+class _BarqGalleryPickerPageState extends State<BarqGalleryPickerPage> {
+  List<AssetPathEntity> _albums = [];
+  AssetPathEntity? _album;
+  List<AssetEntity> _assets = [];
+  final List<AssetEntity> _selected = [];
+  final Map<String, Future<Uint8List?>> _thumbnails = {};
+  bool _loading = true;
+  bool _loadingMore = false;
+  int _page = 0;
+  static const int _pageSize = 60;
+
+  @override
+  void initState() { super.initState(); _loadAlbums(); }
+
+  Future<void> _loadAlbums() async {
+    try {
+      final albums = await PhotoManager.getAssetPathList(type: widget.requestType, hasAll: true);
+      if (!mounted) return;
+      setState(() { _albums = albums; _album = albums.isEmpty ? null : albums.first; });
+      await _loadPage(reset: true);
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadPage({required bool reset}) async {
+    final album = _album;
+    if (album == null) { if (mounted) setState(() => _loading = false); return; }
+    if (reset) {
+      setState(() { _loading = true; _page = 0; _assets = []; });
+    } else {
+      if (_loadingMore) return;
+      setState(() => _loadingMore = true);
+    }
+    try {
+      final batch = await album.getAssetListPaged(page: _page, size: _pageSize);
+      if (!mounted) return;
+      setState(() {
+        if (reset) _assets = batch; else _assets.addAll(batch);
+        _page++; _loading = false; _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() { _loading = false; _loadingMore = false; });
+    }
+  }
+
+  Future<Uint8List?> _thumbnail(AssetEntity asset) =>
+      _thumbnails.putIfAbsent(asset.id, () =>
+        asset.thumbnailDataWithSize(const ThumbnailSize(240, 240)));
+
+  void _toggle(AssetEntity asset) {
+    setState(() {
+      if (_selected.contains(asset)) {
+        _selected.remove(asset);
+      } else if (_selected.length < widget.maxAssets) {
+        _selected.add(asset);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('يمكن اختيار ${widget.maxAssets} وسائط كحد أقصى.')),
+        );
+      }
+    });
+  }
+
+  Widget _thumb(AssetEntity asset, {double size = 54}) =>
+      FutureBuilder<Uint8List?>(
+        future: _thumbnail(asset),
+        builder: (context, snapshot) => ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: size, height: size,
+            child: snapshot.data == null
+                ? ColoredBox(color: const Color(0xFF132B4A),
+                    child: Icon(asset.type == AssetType.video ? Icons.videocam_rounded : Icons.image_rounded,
+                      color: Colors.white54))
+                : Image.memory(snapshot.data!, fit: BoxFit.cover, gaplessPlayback: true),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    const navy = Color(0xFF061326);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: navy,
+        appBar: AppBar(
+          backgroundColor: navy,
+          title: const Text('اختيار الوسائط', style: TextStyle(fontWeight: FontWeight.w900)),
+          actions: [
+            if (_albums.isNotEmpty)
+              PopupMenuButton<AssetPathEntity>(
+                icon: const Icon(Icons.photo_album_rounded),
+                onSelected: (album) { setState(() => _album = album); _loadPage(reset: true); },
+                itemBuilder: (_) => _albums.map((album) =>
+                  PopupMenuItem(value: album, child: Text(album.name))).toList(),
+              ),
+          ],
+        ),
+        body: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            child: Row(children: [
+              _filterChip('الكل', widget.requestType == RequestType.common),
+              const SizedBox(width: 8),
+              _filterChip('الصور', widget.requestType == RequestType.image),
+              const SizedBox(width: 8),
+              _filterChip('الفيديو', widget.requestType == RequestType.video),
+              const Spacer(),
+              Text('${_selected.length}/${widget.maxAssets}',
+                style: TextStyle(color: widget.accent, fontWeight: FontWeight.w800)),
+            ]),
+          ),
+          Expanded(
+            child: _loading
+                ? Center(child: CircularProgressIndicator(color: widget.accent))
+                : _assets.isEmpty
+                    ? const Center(child: Text('لا توجد وسائط في هذا الألبوم.',
+                        style: TextStyle(color: Colors.white70)))
+                    : NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification.metrics.pixels >= notification.metrics.maxScrollExtent - 240 &&
+                              !_loadingMore && !_loading) _loadPage(reset: false);
+                          return false;
+                        },
+                        child: GridView.builder(
+                          padding: const EdgeInsets.fromLTRB(3, 0, 3, 8),
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 4, crossAxisSpacing: 3, mainAxisSpacing: 3),
+                          itemCount: _assets.length,
+                          itemBuilder: (_, index) {
+                            final asset = _assets[index];
+                            final selectedIndex = _selected.indexOf(asset);
+                            return GestureDetector(
+                              onTap: () => _toggle(asset),
+                              child: Stack(fit: StackFit.expand, children: [
+                                _thumb(asset, size: 96),
+                                if (asset.type == AssetType.video)
+                                  const Positioned(bottom: 5, right: 5,
+                                    child: Row(children: [
+                                      Icon(Icons.play_arrow_rounded, color: Colors.white, size: 16),
+                                      Text('فيديو', style: TextStyle(color: Colors.white, fontSize: 10)),
+                                    ])),
+                                Positioned(top: 5, left: 5,
+                                  child: Container(
+                                    width: 25, height: 25, alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: selectedIndex >= 0 ? widget.accent : Colors.black45,
+                                      shape: BoxShape.circle, border: Border.all(color: Colors.white70)),
+                                    child: selectedIndex >= 0
+                                        ? Text('${selectedIndex + 1}',
+                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900))
+                                        : const SizedBox.shrink(),
+                                  )),
+                              ]),
+                            );
+                          },
+                        ),
+                      ),
+          ),
+          if (_selected.isNotEmpty)
+            Container(
+              height: 78, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: const BoxDecoration(color: Color(0xFF0B203B),
+                border: Border(top: BorderSide(color: Color(0x553B91FF)))),
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal, itemCount: _selected.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 7),
+                itemBuilder: (_, index) => Stack(children: [
+                  _thumb(_selected[index], size: 58),
+                  Positioned(top: 0, left: 0,
+                    child: GestureDetector(
+                      onTap: () => _toggle(_selected[index]),
+                      child: const CircleAvatar(radius: 9, backgroundColor: Colors.black87,
+                        child: Icon(Icons.close, size: 12, color: Colors.white)),
+                    )),
+                ]),
+              ),
+            ),
+        ]),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+            child: SizedBox(
+              height: 50,
+              child: FilledButton.icon(
+                onPressed: _selected.isEmpty ? null :
+                  () => Navigator.pop(context, List<AssetEntity>.from(_selected)),
+                icon: const Icon(Icons.arrow_forward_rounded),
+                label: Text(_selected.isEmpty ? 'حدد الوسائط للمتابعة' :
+                  'معاينة ${_selected.length} وسائط'),
+                style: FilledButton.styleFrom(backgroundColor: widget.accent,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _filterChip(String label, bool active) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+    decoration: BoxDecoration(
+      color: active ? widget.accent.withValues(alpha: .22) : const Color(0xFF10233D),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: active ? widget.accent : Colors.white12)),
+    child: Text(label, style: TextStyle(color: active ? Colors.white : Colors.white60,
+      fontSize: 11, fontWeight: FontWeight.w800)),
+  );
 }
 
 Future<void> _openBarqPickedMediaPreview(
