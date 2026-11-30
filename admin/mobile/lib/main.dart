@@ -4553,7 +4553,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     );
     final question = input?['question'] ?? '';
     questionController.dispose();
-    if (input == null || question.isEmpty) return;
+    if (!mounted || input == null || question.isEmpty) return;
 
     setState(() {
       _brainDiagnosesLoading = true;
