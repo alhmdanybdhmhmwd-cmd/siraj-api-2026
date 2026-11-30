@@ -211,3 +211,10 @@
 - BARQ Admin Quality: ناجح على HEAD نفسه، run `46509436185`، job `admin-quality`؛ شمل صياغة Worker واختبارات Admin وفحوص المخطط المعزول، وفحوص تكرار الحوادث وعدم تعديل سجل الأحداث ومنع ربط أحداث مساحة عمل بحادث مساحة أخرى.
 - Flutter/Android: job `admin-mobile-quality` ما زال جاريًا عند خطوة إعداد Flutter؛ لا نسجل نجاحًا نهائيًا قبل اكتماله.
 - البند 9.2 لم يُغلق بعد. Migration 0013 مصدر فقط ولم تطبق على D1. لا دمج أو نشر أو APK.
+
+### تحديث 2026-11-30 — BARQ Admin المرحلة 9.2 وبدء 9.3
+
+- **9.2:** PR #20، HEAD `02264d6059897334df021d4071b148843bccb8a9`. Backend tests وAdmin Quality وAndroid mobile quality اكتملت بنجاح على نفس HEAD؛ فحص Android تضمن AppAuth wiring وتجميع Kotlin دون APK. المرحلة 9.2 برمجياً اجتازت CI الدقيق؛ لا تزال بوابات Preview والهاتف الفعلي مؤجلة.
+- **9.3:** بدأ فرع `barq-admin-phase9-3-reports-2026-11-30` من HEAD 9.2 الموثق. التنفيذ الأولي يضيف تقارير health/incidents/CI بفترات لا تتجاوز 31 يوماً وترقيم صفحات حتى 50 سجلاً، مع redaction للمعرفات والبصمات.
+- أضيف مخطط CI run metadata في migration 0014 مع allowlist للـworkflow keys وعزل workspace؛ السجلات لا تعني اتصالاً مباشراً تلقائياً بـGitHub بعد، وتحتاج مصدر ingestion موثوقاً قبل الاعتماد التشغيلي.
+- الحالة: **9.3 قيد التنفيذ والتحقق**. لم تطبق migration على قاعدة حقيقية، ولم يحدث merge أو deploy أو APK. Preview واختبار Galaxy S7 ما زالا مؤجلين.
