@@ -18,7 +18,7 @@ test("platform users and groups endpoints reject unauthenticated requests before
     }
   };
 
-  for (const path of ["/v1/platform/overview", "/v1/platform/configuration", "/v1/platform/users", "/v1/platform/groups", "/v1/audit"]) {
+  for (const path of ["/v1/platform/overview", "/v1/platform/configuration", "/v1/platform/health", "/v1/platform/users", "/v1/platform/groups", "/v1/audit"]) {
     const result = await worker.fetch(
       new Request("https://admin.example" + path),
       env
@@ -62,6 +62,21 @@ test("platform configuration inventory exposes presence flags only and is owner-
   assert.match(route, /platform\.configuration\.viewed/);
   assert.doesNotMatch(route, /env\.BARQ_ADMIN_JWT_SECRET\s*[,}]|env\.BARQ_ADMIN_OWNER_EMAIL\s*[,}]|env\.BARQ_ADMIN_ALLOWED_ORIGIN\s*[,}]/);
   assert.doesNotMatch(route, /SELECT .*password|token_value|secret_value|private_key|INSERT INTO|UPDATE |DELETE FROM/);
+});
+
+test("platform health diagnostics report evidence levels, audit reads, and never claim unknown services are healthy", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/health")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /SELECT 1 AS ok/);
+  assert.match(route, /databaseStatus = probe\?\.ok === 1 \? "healthy" : "unknown"/);
+  assert.match(route, /"configured_unverified"/);
+  assert.match(route, /deployment_provider_not_connected/);
+  assert.match(route, /platform\.health\.checked/);
+  assert.match(route, /correlationId/);
+  assert.doesNotMatch(route, /password_hash|password_salt|private_messages|group_messages|secret_value|token_value|INSERT INTO|UPDATE |DELETE FROM/);
 });
 
 test("BARQ platform user routes are owner-scoped read-only and expose only allowlisted fields", () => {
