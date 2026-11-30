@@ -181,11 +181,20 @@ void main() {
   ) async {
     await tester.pumpWidget(const BarqAdminApp());
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('تشخيص BARQ Brain').first,
-      250,
-    );
-    await tester.tap(find.text('تشخيص BARQ Brain').first);
+    for (var attempt = 0;
+        attempt < 10 && find.byType(ListView).evaluate().isEmpty;
+        attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(ListView), findsWidgets);
+    for (var attempt = 0;
+        attempt < 6 &&
+            find.text('تشخيص BARQ Brain').hitTestable().evaluate().isEmpty;
+        attempt++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('تشخيص BARQ Brain').hitTestable().first);
     await tester.pumpAndSettle();
 
     expect(find.text('تشخيص BARQ Brain'), findsWidgets);
@@ -199,5 +208,32 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('حلّل بالأدلة'), findsNothing);
+  });
+
+  testWidgets('Background scheduling screen explains opt-in and offline behavior', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const BarqAdminApp());
+    await tester.pumpAndSettle();
+    for (var attempt = 0;
+        attempt < 10 && find.byType(ListView).evaluate().isEmpty;
+        attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(ListView), findsWidgets);
+    for (var attempt = 0;
+        attempt < 6 &&
+            find.text('جدولة المراقبة والمزامنة').hitTestable().evaluate().isEmpty;
+        attempt++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('جدولة المراقبة والمزامنة').hitTestable().first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('جدولة المراقبة والمزامنة'), findsWidgets);
+    expect(find.text('تشغيل الفحوص الدورية'), findsOneWidget);
+    expect(find.textContaining('الهاتف غير المتصل يعرض آخر نسخة محفوظة'), findsOneWidget);
+    expect(find.text('سجّل الدخول بحساب المالك لإعداد الجدولة'), findsOneWidget);
   });
 }
