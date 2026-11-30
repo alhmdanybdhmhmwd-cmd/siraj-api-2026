@@ -181,6 +181,10 @@ void main() {
   ) async {
     await tester.pumpWidget(const BarqAdminApp());
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('تشخيص BARQ Brain').first,
+      250,
+    );
     await tester.tap(find.text('تشخيص BARQ Brain').first);
     await tester.pumpAndSettle();
 
