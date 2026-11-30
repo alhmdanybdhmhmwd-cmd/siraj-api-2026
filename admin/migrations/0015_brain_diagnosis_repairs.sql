@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS admin_brain_repair_plans (
   FOREIGN KEY (diagnosis_id, workspace_id) REFERENCES admin_brain_diagnoses(id, workspace_id) ON DELETE CASCADE,
   UNIQUE (id, workspace_id),
   CHECK ((branch_name IS NULL AND base_sha IS NULL AND head_sha IS NULL) OR
-         (branch_name IS NOT NULL AND base_sha IS NOT NULL))
+         (branch_name IS NOT NULL AND base_sha IS NOT NULL AND head_sha IS NOT NULL))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_brain_repair_plans_one_per_diagnosis
   ON admin_brain_repair_plans(workspace_id, diagnosis_id);
