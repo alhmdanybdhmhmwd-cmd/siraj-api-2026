@@ -96,6 +96,51 @@ jobs:
                   raise AssertionError("Audit event mutation unexpectedly succeeded")
               except sqlite3.IntegrityError:
                   pass
+          observation = (
+              "obs:1", "preserve-check", "admin_database", "healthy", "service",
+              "2026-11-30T20:00:00.000Z", 30, "high", "probe_ok", "probe-2026-11-30", "ci"
+          )
+          db.execute("""
+              INSERT INTO admin_platform_observations
+                (id, workspace_id, source_id, status, scope, observed_at,
+                 freshness_seconds, confidence, reason_code, correlation_id, created_by)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          """, observation)
+          assert db.execute("""
+              SELECT COUNT(*) FROM admin_platform_observations
+              WHERE workspace_id='preserve-check'
+          """).fetchone()[0] == 1
+          try:
+              db.execute("""
+                  INSERT INTO admin_platform_observations
+                    (id, workspace_id, source_id, status, scope, observed_at,
+                     freshness_seconds, confidence, reason_code, correlation_id, created_by)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              """, ("obs:duplicate", *observation[1:]))
+              raise AssertionError("Duplicate platform observation unexpectedly succeeded")
+          except sqlite3.IntegrityError:
+              pass
+          for statement in (
+              "UPDATE admin_platform_observations SET status='down' WHERE id='obs:1'",
+              "DELETE FROM admin_platform_observations WHERE id='obs:1'"
+          ):
+              try:
+                  db.execute(statement)
+                  raise AssertionError("Platform observation mutation unexpectedly succeeded")
+              except sqlite3.IntegrityError:
+                  pass
+          db.execute("""
+              INSERT INTO admin_platform_observations
+                (id, workspace_id, source_id, status, scope, observed_at,
+                 freshness_seconds, confidence, reason_code, correlation_id, created_by)
+              VALUES ('obs:other', 'owner:test', 'barq_api', 'unknown', 'service',
+                '2026-11-30T20:00:00.000Z', NULL, 'none', '', NULL, 'ci')
+          """)
+          assert db.execute("""
+              SELECT COUNT(*) FROM admin_platform_observations
+              WHERE workspace_id='preserve-check'
+          """).fetchone()[0] == 1, "Workspace observation query leaked another workspace"
+
           db.execute("""
               INSERT INTO admin_owner_devices (id, owner_subject, device_name, platform)
               VALUES ('device:test', 'test', 'CI device', 'android')
