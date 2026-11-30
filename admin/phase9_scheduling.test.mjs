@@ -61,6 +61,7 @@ test("scheduled checks execute once per workspace and scheduled slot", async () 
     prepare(sql) {
       return {
         all: async () => ({ results: dueRows }),
+        first: async () => ({ ok: 1 }),
         bind(...args) {
           return {
             all: async () => ({ results: dueRows }),
