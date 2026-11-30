@@ -12261,6 +12261,8 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
               ]),
             ),
         ]),
+      ),
+    );
   }
 }
 
