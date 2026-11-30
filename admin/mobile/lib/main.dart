@@ -763,8 +763,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                     : 'مهمة تحتاج إلى مراجعة',
               ),
               subtitle: Text(
-                'معرّف المهمة: ${incident['taskId'] ?? '—'}\\n'
-                'آخر حدث: ${incident['lastEvent'] ?? '—'}\\n'
+                'معرّف المهمة: ${incident['taskId'] ?? '—'}\n'
+                'آخر حدث: ${incident['lastEvent'] ?? '—'}\n'
                 'الوقت: ${incident['occurredAt'] ?? '—'}',
               ),
             ),
