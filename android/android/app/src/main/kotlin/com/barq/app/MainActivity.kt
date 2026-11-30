@@ -62,8 +62,9 @@ class MainActivity : FlutterActivity() {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = contentResolver
+            val uniqueName = nextAvailableDownloadName(safeName)
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/BARQ")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -80,7 +81,7 @@ class MainActivity : FlutterActivity() {
                 if (resolver.update(uri, ready, null, null) <= 0) {
                     throw IOException("Unable to finalize Downloads entry")
                 }
-                return safeName
+                return uniqueName
             } catch (error: Exception) {
                 resolver.delete(uri, null, null)
                 throw error
@@ -114,6 +115,28 @@ class MainActivity : FlutterActivity() {
         } catch (error: Exception) {
             destination.delete()
             throw error
+        }
+    }
+
+    // MediaStore permits duplicate display names. Pick a free name before
+    // inserting so repeated downloads do not silently create ambiguous copies.
+    private fun nextAvailableDownloadName(requestedName: String): String {
+        val dot = requestedName.lastIndexOf('.')
+        val stem = if (dot > 0) requestedName.substring(0, dot) else requestedName
+        val extension = if (dot > 0) requestedName.substring(dot) else ""
+        var candidate = requestedName
+        var suffix = 1
+        while (true) {
+            val cursor = contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ?",
+                arrayOf(candidate),
+                null
+            ) ?: throw IOException("Unable to check existing Downloads entries")
+            val exists = cursor.use { it.moveToFirst() }
+            if (!exists) return candidate
+            candidate = "${stem}_${suffix++}${extension}"
         }
     }
 
