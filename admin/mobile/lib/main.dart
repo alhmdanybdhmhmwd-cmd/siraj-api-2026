@@ -497,8 +497,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       await _loadPlatformHealth();
       await _loadPlatformIncidents();
     } catch (error) {
-      if (!mounted || requestVersion != _overviewRequestVersion) return;
-      setState(() =>
+      if (!mounted || requestVersion != _overviewRequestVersion) return;      setState(() =>
           _overviewError = error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted && requestVersion == _overviewRequestVersion) {
@@ -997,8 +996,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('تفاصيل المستخدم'),
-          content: Column(
+          title: const Text('تفاصيل المستخدم'),          content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1497,8 +1495,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               .timeout(const Duration(seconds: 18));
           var response = await sendPendingTask();
           if (response.statusCode == 401 && await _refreshSession()) {
-            response = await sendPendingTask();
-          }
+            response = await sendPendingTask();          }
           if (response.statusCode < 200 || response.statusCode >= 300) {
             remaining.add(item);
           }
@@ -1997,8 +1994,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                         ),
                       ],
                     ),
-                    const Divider(),
-                    Expanded(
+                    const Divider(),                    Expanded(
                       child: messages.isEmpty
                           ? const Center(
                               child: Text(
@@ -2497,8 +2493,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           onPressed: () =>
                                               Navigator.pop(dialogContext),
                                           child: const Text('إغلاق'),
-                                        ),
-                                      ],
+                                        ),                                      ],
                                     ),
                                   );
                                 }
@@ -2997,8 +2992,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       if (mounted && requestVersion == _growthMetricsRequestVersion) {
         setState(() => _growthMetricsLoading = false);
       }
-    }
-  }
+    }  }
 
   Future<void> _loadGrowthFeedback() async {
     if (_token.isEmpty) return;
@@ -3497,8 +3491,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                     const SnackBar(
                         content: Text('أدخل العنوان والمحتوى أولًا')),
                   );
-                  return;
-                }
+                  return;                }
                 Navigator.pop(dialogContext, {
                   'title': titleController.text.trim(),
                   'content': contentController.text.trim(),
@@ -3761,8 +3754,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                           Expanded(
                             child: Text(
                               item.title,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold),
+                              style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -3997,8 +3989,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _showBrainChat,
-                  icon: const Icon(Icons.chat_bubble_outline),
-                  label: const Text('تحدث مع BARQ Brain'),
+                  icon: const Icon(Icons.chat_bubble_outline),                  label: const Text('تحدث مع BARQ Brain'),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -4497,8 +4488,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   Future<void> _startBrainDiagnosis(Map<String, dynamic> incident) async {
-    if (_token.isEmpty) return;
-    final questionController = TextEditingController(
+    if (_token.isEmpty) return;    final questionController = TextEditingController(
       text:
           'حلّل سبب هذا الحادث، وحدد الأدلة المتاحة وخطة إصلاح آمنة داخل فرع معزول.',
     );
