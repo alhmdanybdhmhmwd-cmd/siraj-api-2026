@@ -34,7 +34,7 @@ The command prints a JSON summary with the resolved immutable revision, indexed 
 - If `batchComplete` is `false`, set `BARQ_ADMIN_GITHUB_START_AFTER` to the returned `nextStartAfter` value and run again.
 - Keep the repository and commit SHA unchanged across resumed batches.
 - If any batch fails, rerun it with the same cursor; source rows are upserted by workspace, repository-qualified path, and revision.
-- A new commit requires a new full indexing pass. Reconciliation compares the current eligible tree with every paginated indexed source and reports stale revisions, paths missing from the current tree, files not yet indexed, and incomplete chunks. A rename is conservatively represented as an old path missing plus a new path not yet indexed; the current report does not claim a semantic rename match. No stale/deleted records are removed automatically, and no cleanup is implied.
+- A new commit requires a new full indexing pass. Reconciliation compares the current eligible tree with every paginated indexed source and reports stale revisions, paths missing from the current tree, files not yet indexed, incomplete chunks, unknown chunk metadata, and oversized current files. It may confirm a rename only when GitHub's compare response proves an exact previous revision as merge base, the exact current head revision, a complete bounded file list, and an explicit `renamed` record matching the old and new paths. A confirmed rename is evidence only: the new path remains `notYetIndexed` until its content is ingested. Comparisons are bounded to 20 prior revision groups; if that limit is exceeded, `renameComparisonsLimited` is true and owner review is required. No stale/deleted records are removed automatically, and no cleanup is implied.
 
 ## Completion evidence
 
@@ -49,3 +49,14 @@ The indexer requires an explicit exact repository allowlist, excludes configured
 - A renamed file is therefore visible as both a missing old path and a not-yet-indexed new path until the new revision is ingested. This is an explicit review signal, not a data-loss event.
 - Stale revisions and paths missing from the current tree remain in the knowledge store for audit/history. Do not add automatic deletion or overwrite historical evidence as part of Phase 5.
 - Coverage verification is limited to eligible source files under the current path/size/extension policy. Skipped paths and reasons must remain visible in the ingestion summary; coverage is not a claim about excluded or unapproved repositories.
+
+
+## Authoritative freshness and current reconciliation behavior — 2026-11-30
+
+- `chunkCompletenessVerified` means only that every eligible current path has valid, complete chunk records at the resolved revision. It is not sufficient by itself to claim repository freshness.
+- `freshness` is `unknown` unless reconciliation has a non-truncated exact commit/tree snapshot; it is `fresh` only when that snapshot is present and chunk coverage is complete; otherwise it is `incomplete`.
+- `authoritativeFreshnessVerified` is the explicit boolean gate for consumers that need authoritative current-repository freshness. Do not infer it from ingestion timestamps or a batch's `complete` flag.
+- Missing or `unknown` source revisions, mixed-revision chunks, duplicate/missing/out-of-range chunk indexes, and oversized current files prevent complete coverage and remain visible for owner review.
+- Oversized files are present in the Git tree and are reported in `skippedCurrentFiles`; they must not be interpreted as deleted sources.
+- The indexer preserves historical/stale rows. It does not delete, overwrite, or silently promote old evidence to current.
+- Current tests cover exact snapshot freshness, missing/unknown and mixed revisions, chunk completeness, and verified rename evidence. They are automated source tests; they do not establish live Preview or phone acceptance.
