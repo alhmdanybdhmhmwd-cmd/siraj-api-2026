@@ -85,3 +85,11 @@ The Admin Preview example declares separate placeholder bindings for `ADMIN_DB`,
 - Health audit fail-closed behavior and the final Dart formatter correction are included in this exact-head verification.
 - Live Preview, trusted deployment-provider status, synthetic end-to-end incident repair, and physical-device acceptance remain **live_unverified** or blocked by owner prerequisites.
 - This CI evidence does not close Phase 5/6 or authorize merge, APK packaging, Preview deployment, or production operations.
+
+
+## Read-only incident feed — source added, verification pending
+
+- `GET /v1/platform/incidents` reads only workspace-scoped dead-letter/recovery audit events, groups latest state per task, limits the scan to 100 records, and writes an audit event for each listing.
+- The endpoint does not expose payloads or raw errors and does not perform repair or mutation.
+- CI and exact-head review are pending; do not classify as ci_verified yet.
+- Live Preview, queue reachability, end-to-end repair/recovery, and physical-device evidence remain unverified.
