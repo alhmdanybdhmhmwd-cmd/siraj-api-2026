@@ -47,6 +47,15 @@ The UI labels these precisely and avoids presenting health data while signed out
 
 Added `admin/knowledge/PHASE7_CAPABILITY_REGISTRY.md` as an evidence-based inventory of capabilities already present in source. It distinguishes source presence, CI verification, live-unverified behavior, and owner-approval requirements. It records only non-secret configuration facts from the existing root `wrangler.toml` and the Admin Preview template; it does not claim that Preview resources are provisioned or that runtime bindings are healthy. No secret values or production identifiers are included.
 
+### Owner-only configuration inventory endpoint and screen
+
+- Added `GET /admin/v1/platform/configuration` (Admin handler path `/v1/platform/configuration`).
+- Returns only boolean presence flags for named bindings/configuration (Admin D1, AI, task queue, media-bucket variable, owner identity, signing-secret presence) and a runtime-mode label. It never returns secret values, IDs, owner identifiers, or effective secret contents.
+- The read is recorded in the append-only audit log as `platform.configuration.viewed`, with only the same safe presence flags.
+- Arabic RTL إدارة المنصة now loads and displays this inventory after the overview, with loading/error states and request-generation protection. It is cleared and invalidated with owner-session data.
+- Added backend tests for owner-auth gating and the bounded, non-secret, audited response, plus a widget assertion that signed-out users cannot see the inventory.
+- On code head `400a41ee9b51ba9a816fe29ce3a743a633b9c4d7`, Admin Quality passed (run `46482000739`, job `admin-quality`); Worker bundle diagnostics passed (run `46481987128`). Backend tests passed on preceding code SHA `867b7cceb5f76ebfc2f9698b6218e65b17c52f30` (run `46481816764`), which contains the backend route/tests and differs from `400a41e` only by the mobile formatter correction. Flutter quality on `400a41e` remains in progress at the latest poll; the prior attempt failed only the formatter check, which was corrected in `400a41e`. No Flutter pass is claimed yet.
+
 ## Phase 7 work packages
 
 1. **Platform overview:** aggregate service/account/group indicators, timestamps, availability state, and safe error reporting.
