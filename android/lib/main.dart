@@ -12280,8 +12280,8 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
               ] else if (!widget.showViewCount)
                 const SizedBox(height: 4),
             ]),
-                ),
-            ]),
+          ),
+        ]),
           ),
         ]),
       ),
