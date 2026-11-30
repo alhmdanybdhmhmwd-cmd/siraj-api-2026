@@ -65,3 +65,16 @@ Give the owner a practical, evidence-based launch and growth workspace inside BA
 - Source commits: `04f57a99` (model), `bc78d452` (model tests), `93e6362f` (mobile workspace), `08b0f822` (widget test).
 - Latest PR head: `08b0f822005890101490d48168c33ddb39cd2aed`. Exact-head CI results are not yet available; formatting, analyzer, and tests are **pending**, not passed.
 - This is the 8.1 foundation only. The checklist is currently a read-only baseline; persisted owner-managed launch-board records are the next 8.2 work package.
+
+
+## Implementation update — persisted launch board (8.2 foundation, 2026-11-30)
+
+- Added additive Admin-only migration `0009_launch_readiness.sql` with workspace-scoped items, constrained status values, bounded evidence text, and an update index. No migration has been applied to Preview or production.
+- Added owner-authenticated `GET /v1/launch/readiness`, idempotent `POST /v1/launch/readiness/initialize`, and scoped `PATCH /v1/launch/readiness/:id`.
+- Initialization uses a fixed allowlisted checklist and `INSERT OR IGNORE`; it cannot overwrite an owner's existing progress.
+- Every list, initialization, and update is audited. Updates are scoped by the authenticated workspace. Unknown statuses and oversized evidence are rejected; marking an item verified requires evidence of at least 8 characters.
+- Final release approval is deliberately not mutable through this checklist; it returns a separate approval-required response.
+- BARQ Admin mobile now reads and initializes the persisted board and supports evidence-backed status updates. Signed-out users see only the non-sensitive reference checklist and cannot mutate it.
+- CI schema validation now includes the new migration and checks workspace isolation, status constraints, and evidence length. The guarded migration workflow includes the new table and correct migration count; it was not run.
+- Latest recorded source head at this update: `4b1d30f31d6c8f76169df370a15875139dbaa382`. No exact-head workflow/check runs are currently visible. Backend tests, Flutter formatting/analyzer/widget tests, and schema CI are **pending**; no pass is claimed.
+- Live behavior remains blocked until the new migration is applied to an isolated Preview database and tested there. No shared/production D1 migration or deployment was performed.
