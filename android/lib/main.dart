@@ -12163,11 +12163,52 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
   bool _uploadingAudioReply = false;
   int _recordingSeconds = 0;
   String? _recordingPath;
+  Timer? _storyTimer;
+  double _storyProgress = 0;
+  static const Duration _storyDuration = Duration(seconds: 7);
 
   @override
   void initState() {
     super.initState();
     _viewCount = widget.viewCount;
+    _startStoryTimer();
+  }
+
+  void _startStoryTimer() {
+    _storyTimer?.cancel();
+    _storyProgress = 0;
+    if (widget.sequenceLength <= 1 || _recordingAudioReply || _uploadingAudioReply) return;
+    final hasVideo = widget.media.isNotEmpty && widget.media.any((item) =>
+      (item['contentType'] ?? '').toString().startsWith('video/'));
+    if (hasVideo) return; // Videos advance when the viewer explicitly moves on.
+    const tick = Duration(milliseconds: 100);
+    _storyTimer = Timer.periodic(tick, (timer) {
+      if (!mounted || _recordingAudioReply || _uploadingAudioReply) {
+        timer.cancel();
+        return;
+      }
+      setState(() => _storyProgress = (_storyProgress + tick.inMilliseconds / _storyDuration.inMilliseconds).clamp(0.0, 1.0));
+      if (_storyProgress >= 1) {
+        timer.cancel();
+        widget.onNext?.call();
+      }
+    });
+  }
+
+  void _moveStory(bool forward) {
+    if (_recordingAudioReply || _uploadingAudioReply) return;
+    _storyTimer?.cancel();
+    if (forward) {
+      if (widget.onNext != null) widget.onNext!.call();
+      else if (_currentMediaIndex + 1 < widget.media.length) {
+        setState(() => _currentMediaIndex++);
+      } else {
+        Navigator.pop(context);
+      }
+    } else {
+      if (widget.onPrevious != null) widget.onPrevious!.call();
+      else if (_currentMediaIndex > 0) setState(() => _currentMediaIndex--);
+    }
   }
 
   Future<void> _openViewers() async {
@@ -12295,6 +12336,7 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
 
   @override
   void dispose() {
+    _storyTimer?.cancel();
     _audioRecordingTimer?.cancel();
     if (_recordingAudioReply) _audioRecorder.stop();
     _audioRecorder.dispose();
@@ -12310,25 +12352,17 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
       backgroundColor: Colors.black,
       body: SafeArea(
         child: Column(children: [
-          if (widget.media.length > 1)
+          if (widget.sequenceLength > 1)
             Padding(
-              padding: const EdgeInsets.fromLTRB(9, 8, 9, 5),
-              child: Row(children: List.generate(widget.media.length, (index) =>
-                Expanded(child: Container(
-                  height: 3,
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: index < _currentMediaIndex ? 1 : index == _currentMediaIndex ? .45 : 0,
-                    child: DecoratedBox(decoration: BoxDecoration(
-                      color: Colors.white, borderRadius: BorderRadius.circular(4),
-                    )),
-                  ),
-                ))),
+              padding: const EdgeInsets.fromLTRB(10, 9, 10, 7),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: LinearProgressIndicator(
+                  minHeight: 3,
+                  value: ((widget.sequenceIndex + _storyProgress) / widget.sequenceLength).clamp(0.0, 1.0),
+                  backgroundColor: Colors.white24,
+                  valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF168BFF)),
+                ),
               ),
             ),
           GestureDetector(
@@ -12352,28 +12386,6 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                 onPressed: () => Navigator.pop(context),
                 icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
               ),
-              if (widget.sequenceLength > 1) ...[
-                IconButton(
-                  tooltip: 'المنشور السابق',
-                  onPressed: widget.onPrevious,
-                  icon: Icon(Icons.chevron_right_rounded,
-                    color: widget.onPrevious == null ? Colors.white24 : Colors.white),
-                ),
-                Expanded(
-                  child: Center(
-                    child: Text(
-                      '${widget.sequenceIndex + 1} / ${widget.sequenceLength}',
-                      style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'المنشور التالي',
-                  onPressed: widget.onNext,
-                  icon: Icon(Icons.chevron_left_rounded,
-                    color: widget.onNext == null ? Colors.white24 : Colors.white),
-                ),
-              ],
               CircleAvatar(
                 radius: 17,
                 backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: .22),
@@ -12397,7 +12409,15 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
             ),
           ),
           Expanded(
-            child: widget.media.isEmpty
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (details) {
+                final width = MediaQuery.sizeOf(context).width;
+                // WhatsApp-like story navigation: right side goes forward in RTL,
+                // left side returns to the previous story.
+                _moveStory(details.localPosition.dx >= width / 2);
+              },
+              child: widget.media.isEmpty
                 ? Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(28),
@@ -12458,6 +12478,8 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                       ]);
                     },
                   ),
+              ),
+            ),
           ),
           if (canReply)
             Container(
