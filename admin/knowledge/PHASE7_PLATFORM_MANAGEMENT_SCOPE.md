@@ -41,7 +41,11 @@ The UI labels these precisely and avoids presenting health data while signed out
 - Every audit-feed read is itself recorded as an audit event with query length and paging metadata only; the search text is not copied into the audit trail.
 - BARQ Admin Arabic RTL activity screen now supports search, refresh, result totals, and previous/next pages.
 - Invalid page/page-size/query inputs are rejected before audit-table queries.
-- Source and tests are committed; exact-head CI is pending. No live Preview or device verification is claimed.
+- Source and tests are committed. On code head `90c0e7b1d344899b6e36fa5693b07f951dbc32c9`, Backend tests passed (run `46480812216`) and Admin Quality passed (run `46480812162`, job `admin-quality`). Flutter formatter, analyzer, and widget tests passed in job `admin-mobile-quality` on that same run; Android AppAuth manifest validation was still in progress and Kotlin compilation had not started at the latest poll. No live Preview or physical-device verification is claimed.
+
+## Capability registry and configuration inventory
+
+Added `admin/knowledge/PHASE7_CAPABILITY_REGISTRY.md` as an evidence-based inventory of capabilities already present in source. It distinguishes source presence, CI verification, live-unverified behavior, and owner-approval requirements. It records only non-secret configuration facts from the existing root `wrangler.toml` and the Admin Preview template; it does not claim that Preview resources are provisioned or that runtime bindings are healthy. No secret values or production identifiers are included.
 
 ## Phase 7 work packages
 
@@ -79,3 +83,10 @@ The UI labels these precisely and avoids presenting health data while signed out
 - Phase 7 preparation may proceed alongside the unfinished Phase 5/6 acceptance backlog as explicitly agreed by the owner.
 - This does **not** mark Phase 5 or Phase 6 technically complete and does not authorize skipping their outstanding gates.
 - No merge, APK packaging, live deployment, production migration, production data change, or destructive action is authorized by this scope document.
+
+
+## Latest documentation update
+
+- Capability registry added in commit `52cb911d276dfd4a8f55bae61377bee7113bd50f`.
+- This is documentation/inventory work only; it does not change runtime behavior or grant mutation permissions.
+- Phase 7 remains in progress. Isolated Preview and supported physical-device acceptance remain open, along with completion of the Android AppAuth/Kotlin CI steps.
