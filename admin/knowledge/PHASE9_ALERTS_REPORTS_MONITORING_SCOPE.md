@@ -120,3 +120,5 @@ Start with typed contracts, privacy-safe health observation storage/read APIs, a
 - Added an Arabic RTL settings screen for enabling/disabling checks and selecting intervals. Added an explicit stale-snapshot banner with the last successful sync timestamp when the phone is offline. The existing local task outbox retains its stable idempotency key and only removes items after a successful server response.
 - Added Node tests for bounded opt-in schedule input, owner authentication, no-DB safe skip, schema isolation, and duplicate-slot protection; extended isolated schema CI to migration 0016 and added a mobile widget test for schedule guidance.
 - Exact-HEAD CI is pending. Migration 0016 is source-only; no migration, Preview, shared database, production service, or real scheduled trigger has been changed.
+
+- Scheduling retries use bounded exponential backoff (capped at 24 hours); success resets the consecutive-failure counter. The schedule screen displays that counter and allows the owner to disable future checks.
