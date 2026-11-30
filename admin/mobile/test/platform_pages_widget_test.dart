@@ -65,6 +65,9 @@ void main() {
   ) async {
     await tester.pumpWidget(const BarqAdminApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('الرئيسية').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('جاهزية الإطلاق'));
     await tester.tap(find.text('جاهزية الإطلاق').last);
     await tester.pumpAndSettle();
 
@@ -87,6 +90,9 @@ void main() {
   ) async {
     await tester.pumpWidget(const BarqAdminApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('الرئيسية').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('مسودات التسويق'));
     await tester.tap(find.text('مسودات التسويق').last);
     await tester.pumpAndSettle();
 
