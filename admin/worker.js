@@ -174,6 +174,7 @@ export function validateBrainRepairEventInput(value) {
       (reasonCode !== null && (typeof reasonCode !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,79}$/.test(reasonCode))) ||
       (eventType === "tests.started" && !testKey) ||
       (eventType === "tests.completed" && (!testKey || !conclusion || !commitSha)) ||
+      (eventType === "verification.passed" && !commitSha) ||
       (["verification.failed", "repair.blocked", "rollback.recorded"].includes(eventType) && !reasonCode)) {
     return { ok: false, error: "invalid_brain_repair_event" };
   }
@@ -1427,16 +1428,14 @@ async function handle(request, env) {
         return response({ error: "brain_repair_plan_terminal" }, 409, allowedOrigin);
       }
       if (item.eventType === "verification.passed") {
-        const testHistory = await env.ADMIN_DB.prepare(`SELECT test_key, conclusion
+        const testHistory = await env.ADMIN_DB.prepare(`SELECT test_key, conclusion, commit_sha
           FROM admin_brain_repair_events WHERE repair_plan_id = ? AND workspace_id = ?
-          AND event_type = 'tests.completed'
-          ORDER BY created_at DESC, id DESC`).bind(planId, workspace).all();
-        const latestByTest = new Map();
-        for (const test of testHistory.results || []) {
-          if (!latestByTest.has(test.test_key)) latestByTest.set(test.test_key, test.conclusion);
-        }
+          AND event_type = 'tests.completed' AND commit_sha = ?`)
+          .bind(planId, workspace, item.commitSha).all();
         const requiredTests = ["backend_tests", "admin_quality", "admin_mobile_quality"];
-        if (!requiredTests.every(key => latestByTest.get(key) === "success")) {
+        const outcomes = testHistory.results || [];
+        if (!requiredTests.every(key => outcomes.some(test => test.test_key === key && test.conclusion === "success")) ||
+            outcomes.some(test => test.conclusion !== "success")) {
           return response({ error: "brain_repair_tests_required" }, 409, allowedOrigin);
         }
       }
