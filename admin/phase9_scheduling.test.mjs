@@ -118,4 +118,8 @@ test("scheduling migration is workspace-scoped, opt-in and duplicate-safe", () =
   assert.match(source, /ai_binding_configured_unverified/);
   assert.match(source, /failure_count = failure_count \+ 1/);
   assert.match(source, /retryDelay = Math.min\(1440/);
+  const mobile = readFileSync(new URL("./mobile/lib/main.dart", import.meta.url), "utf8");
+  assert.match(mobile, /const delays = \\[30, 60, 120, 300, 600\\]/);
+  assert.match(mobile, /X-Idempotency-Key/);
+  assert.match(mobile, /_scheduleOutboxRetry/);
 });
