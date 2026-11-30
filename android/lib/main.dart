@@ -12474,7 +12474,11 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                       final uri = Api.sparkMediaUri(attachmentId);
                       return Stack(fit: StackFit.expand, children: [
                         if (contentType.startsWith('video/'))
-                          _SparkVideoPage(uri: uri, headers: headers)
+                          _SparkVideoPage(
+                            uri: uri,
+                            headers: headers,
+                            onCompleted: () => _moveStory(true),
+                          )
                         else
                           Center(child: InteractiveViewer(
                             minScale: 0.8, maxScale: 4,
@@ -12599,7 +12603,12 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
 class _SparkVideoPage extends StatefulWidget {
   final Uri uri;
   final Map<String, String> headers;
-  const _SparkVideoPage({required this.uri, required this.headers});
+  final VoidCallback onCompleted;
+  const _SparkVideoPage({
+    required this.uri,
+    required this.headers,
+    required this.onCompleted,
+  });
   @override
   State<_SparkVideoPage> createState() => _SparkVideoPageState();
 }
@@ -12607,18 +12616,32 @@ class _SparkVideoPage extends StatefulWidget {
 class _SparkVideoPageState extends State<_SparkVideoPage> {
   late final VideoPlayerController _controller;
   Object? _error;
+  bool _completionHandled = false;
 
   @override
   void initState() {
     super.initState();
     _controller = VideoPlayerController.networkUrl(widget.uri, httpHeaders: widget.headers);
+    _controller.addListener(_watchPlayback);
     _controller.initialize().then((_) {
       if (!mounted) return;
-      _controller.setLooping(true);
+      _controller.setLooping(false);
+      _controller.play();
       setState(() {});
     }).catchError((Object error) {
       if (mounted) setState(() => _error = error);
     });
+  }
+
+  void _watchPlayback() {
+    if (!mounted || !_controller.value.isInitialized || _completionHandled) return;
+    final value = _controller.value;
+    if (value.duration > Duration.zero &&
+        value.position >= value.duration &&
+        !value.isPlaying) {
+      _completionHandled = true;
+      widget.onCompleted();
+    }
   }
 
   @override
