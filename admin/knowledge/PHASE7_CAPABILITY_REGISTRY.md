@@ -1,0 +1,51 @@
+# BARQ Admin — Phase 7 capability registry
+
+Status: **initial inventory recorded; not an operational certification**  
+Working branch: `barq-admin-foundation-2026-11-23`  
+Scope: read-only inventory of capabilities already present in the repository. This document does not grant permission to invoke, enable, disable, deploy, or mutate any capability.
+
+## Evidence labels
+
+- **source_present** — implementation exists in the inspected source tree.
+- **ci_verified** — the named automated checks passed for the exact recorded commit.
+- **live_unverified** — live service, Preview, production integration, or physical-device behavior has not been demonstrated.
+- **owner_approval_required** — the action must remain behind a specific owner approval even after implementation and testing.
+
+A source file or passing unit test is not evidence of live availability. Missing evidence must remain unknown, not be represented as healthy.
+
+## Inventory
+
+| Capability | Evidence in source | Current classification | Boundary / remaining evidence |
+|---|---|---|---|
+| Owner sign-in and session security | `admin/auth.js`, owner-authenticated Worker routes, mobile secure session client | source_present; CI checks apply per recorded run | Live Google OIDC and real-device sign-in remain unverified |
+| Workspace, tasks, checkpoints, approvals | `admin/worker.js`, Admin schema and mobile screens | source_present | Live shared D1 and queue execution remain unverified |
+| BARQ Brain conversations and knowledge retrieval | `admin/worker.js`, knowledge indexer and source-reference helpers | source_present | Live indexing freshness, model reachability, and real retrieval acceptance remain open under Phase 5/6 |
+| Platform overview | `GET /v1/platform/overview` in `admin/worker.js`; Arabic RTL overview in `admin/mobile/lib/main.dart` | source_present; backend tests included in Admin Quality | Preview and physical-device behavior unverified; AI binding flag indicates configuration only |
+| Platform user directory | `GET /v1/platform/users` and user detail route | source_present; read-only and allowlisted | Live Preview verification unverified; no account mutation controls |
+| Platform group directory | `GET /v1/platform/groups` | source_present; read-only and paginated | Live Preview verification unverified; no membership or group mutation controls |
+| Activity/audit feed | `GET /v1/audit`; bounded search and pagination | source_present; exact-head Admin Quality passed on `90c0e7b1d344899b6e36fa5693b07f951dbc32c9` | Android AppAuth/Kotlin validation still running at inventory time; live Preview unverified |
+| Server task queue and dead-letter recovery | queue handlers in `admin/worker.js` and recovery tests | source_present; included in Admin Quality test suite | Isolated live end-to-end incident repair remains unverified |
+| BARQ runtime database and media | existing root `wrangler.toml` declares D1 binding `DB`, AI binding `AI`, and Tigris bucket variable | configuration source present | This inventory does not inspect or reveal secret values and does not establish current binding health |
+| Separate Admin Preview template | `admin/wrangler.toml.example` declares dedicated `ADMIN_DB`, queue bindings, and `ADMIN_AI` placeholders | template present only | It contains placeholders; no Preview resources or credentials are certified as configured |
+| Platform configuration inventory | root `wrangler.toml` and Admin Preview example inspected | initial source inventory recorded | No runtime configuration endpoint yet; never expose secrets or treat example placeholders as effective settings |
+| Release and production operations | approval validation exists in Admin Worker | approval gate source present | No deployment, merge, production mutation, or secret rotation is authorized by this registry |
+
+## Safe configuration facts observed
+
+The repository's root `wrangler.toml` declares:
+- Worker name: `siraj-api`.
+- D1 binding name: `DB` (database identifier intentionally omitted from this inventory).
+- AI binding name: `AI`.
+- Non-secret media bucket variable name: `TIGRIS_BUCKET`.
+- A scheduled trigger every 15 minutes.
+
+The Admin Preview example declares separate placeholder bindings for `ADMIN_DB`, `ADMIN_TASK_QUEUE`, and `ADMIN_AI`. It explicitly warns not to point Preview at BARQ production resources. These are configuration declarations, not proof that the Preview environment exists or is connected.
+
+## Rules for future registry changes
+
+1. Add a capability only with a concrete source path or external evidence reference.
+2. Record the exact commit SHA and CI run IDs for every CI claim.
+3. Separate source implementation, automated test, live Preview, production, and physical-device evidence.
+4. Never list secret values, tokens, private keys, owner identifiers, or personal data.
+5. Keep all platform controls read-only until a separate policy defines authorization, confirmation preview, audit, recovery, and owner approval.
+6. Do not mark Phase 7 complete until all acceptance gates in `PHASE7_PLATFORM_MANAGEMENT_SCOPE.md` have evidence, including isolated Preview and physical-device verification.
