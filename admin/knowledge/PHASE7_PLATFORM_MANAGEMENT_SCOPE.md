@@ -130,3 +130,24 @@ The owner requested that any Phase 7 work requiring external account access, pro
 - ChatGPT continues independent code/tests and does not wait for those external tasks.
 
 Latest mobile CI run `46483958621` failed at Dart formatting only; analyzer, widget tests, AppAuth and Kotlin steps were skipped. The formatter was corrected in `a1f53f08b6dd1de3d9b7e280382cbd9b11bbf03a`. Backend tests passed on `1918399467be4f51c21c6950f1d5c86a112f8465` (run `46483958640`), and Admin Worker quality passed on the same SHA; the new audit-failure assertion and formatter correction still require fresh exact-head CI. No Preview or device acceptance is claimed.
+
+## Exact-head verification checkpoint — 2026-11-30, health diagnostics
+
+- Verified PR #11 head: `3aeb6504371c1797be7e37b4fbfbbbe72e0e4620`.
+- Backend tests: **passed**, run `46484427585`.
+- BARQ Admin Quality: **passed**, run `46484427779`; both `admin-quality` and `admin-mobile-quality` completed successfully.
+- Admin Worker quality passed syntax, unit tests, isolated schema/audit immutability, BARQ D1 coexistence, workspace/task concurrency, read-only Preview preflight, and isolated Preview-template safety checks.
+- Admin mobile quality passed Flutter dependency resolution, Dart formatter, analyzer, widget tests, Android SDK/NDK setup, AppAuth wiring validation, and Kotlin debug-source compilation. **No APK was packaged.**
+- The health endpoint's audit-write fail-closed regression assertion and the mobile formatter correction are included in this exact-head pass.
+- These results verify source and CI only. They do not establish Cloudflare Preview, live BARQ provider health, deployment status, or physical-device behavior.
+
+## Phase 7 exit gates still open
+
+1. Owner reconnects the protected Cloudflare integration; BARQ Brain verifies the correct account/zone and obtains the actual provider build log. No token is shared in chat.
+2. Owner configures the isolated `barq-admin-preview` environment and confirms its dedicated D1 and queues; BARQ Brain verifies isolation. ChatGPT runs only the read-only preflight after confirmation.
+3. Run isolated Preview acceptance against synthetic data, including overview, configuration, health, Users/Groups, activity/audit, and approval flows. Do not touch production.
+4. Demonstrate an end-to-end synthetic incident diagnosis and bounded repair with audit and recovery evidence; until then, incident repair remains unverified.
+5. Owner approves a specific test build later; BARQ Brain captures physical-device sign-in, navigation, session-expiry, network-recovery, and performance evidence.
+6. Keep all production mutations and consequential platform controls behind exact action previews, explicit owner approval, audit, and rollback/recovery evidence.
+
+**Transition rule:** Phase 7 is not accepted yet. Phase 8 planning may be prepared without claiming a phase transition, but implementation/acceptance should begin only after the above Phase 7 gates are satisfied or explicitly re-scoped by the owner. Phase 5 and Phase 6 acceptance remain independently open.
