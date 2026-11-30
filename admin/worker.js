@@ -76,7 +76,7 @@ export function validatePlatformAlertInput(value) {
   const evidenceObservationId = value.evidenceObservationId == null ? null : value.evidenceObservationId;
   const timestamp = Date.parse(observedAt);
   if (!PLATFORM_OBSERVATION_SOURCES.has(sourceId) || !PLATFORM_ALERT_SEVERITIES.has(severity) ||
-      !/^[A-Za-z0-9._:-]{8,96}$/.test(fingerprint) ||
+      !/^[a-f0-9]{64}$/i.test(fingerprint) ||
       !/^[a-z0-9][a-z0-9_.-]{0,79}$/.test(reasonCode) ||
       !observedAt || !Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== observedAt ||
       timestamp > Date.now() + 5 * 60 * 1000 ||
@@ -2573,6 +2573,42 @@ async function handle(request, env) {
     return response({ incident: changed, duplicate: false }, 200, allowedOrigin);
   }
 
+
+
+  const incidentEventsMatch = url.pathname.match(/^\/v1\/platform\/alerts\/([0-9a-f-]{36})\/events$/i);
+  if (request.method === "GET" && incidentEventsMatch) {
+    const incidentId = incidentEventsMatch[1];
+    const pageRaw = url.searchParams.get("page") || "1";
+    const pageSizeRaw = url.searchParams.get("pageSize") || "25";
+    const page = /^[0-9]+$/.test(pageRaw) ? Number(pageRaw) : 0;
+    const pageSize = /^[0-9]+$/.test(pageSizeRaw) ? Number(pageSizeRaw) : 0;
+    if (!Number.isSafeInteger(page) || page < 1 || page > 1000000 ||
+        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) {
+      return response({ error: "invalid_incident_events_query" }, 400, allowedOrigin);
+    }
+    const incident = await env.ADMIN_DB.prepare(
+      "SELECT id FROM admin_platform_incidents WHERE id = ? AND workspace_id = ?"
+    ).bind(incidentId, workspace).first();
+    if (!incident) return response({ error: "platform_incident_not_found" }, 404, allowedOrigin);
+    const count = await env.ADMIN_DB.prepare(
+      "SELECT COUNT(*) AS total FROM admin_platform_incident_events WHERE incident_id = ? AND workspace_id = ?"
+    ).bind(incidentId, workspace).first();
+    const rows = await env.ADMIN_DB.prepare(`
+      SELECT id, event_type, actor_subject, details_json, created_at
+      FROM admin_platform_incident_events
+      WHERE incident_id = ? AND workspace_id = ?
+      ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+    `).bind(incidentId, workspace, pageSize, (page - 1) * pageSize).all();
+    const events = (rows.results || []).map(row => ({
+      id: row.id, eventType: row.event_type,
+      details: parseAuditDetails(row.details_json), createdAt: row.created_at
+    }));
+    const total = Math.max(0, Number(count?.total || 0));
+    await audit(env, workspace, actor, "platform.incident.events_listed", "platform_incident", incidentId,
+      { page, pageSize, returned: events.length });
+    return response({ events, page, pageSize, total, totalPages: Math.ceil(total / pageSize),
+      hasPrevious: page > 1, hasNext: page * pageSize < total }, 200, allowedOrigin);
+  }
 
   return response({ error: "not_found" }, 404, allowedOrigin);
 }
