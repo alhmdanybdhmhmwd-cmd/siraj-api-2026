@@ -206,7 +206,8 @@ export function validateBrainRepairEventInput(value) {
       (eventType === "tests.started" && !testKey) ||
       (eventType === "tests.completed" && (!testKey || !conclusion || !commitSha)) ||
       (eventType === "verification.passed" && !commitSha) ||
-      (["verification.failed", "repair.blocked", "rollback.recorded"].includes(eventType) && !reasonCode)) {
+      (["verification.failed", "repair.blocked", "rollback.recorded"].includes(eventType) && !reasonCode) ||
+      (eventType === "rollback.recorded" && !commitSha)) {
     return { ok: false, error: "invalid_brain_repair_event" };
   }
   return { ok: true, value: { eventType, testKey, conclusion,
@@ -1618,8 +1619,12 @@ async function handle(request, env) {
         "SELECT id, diagnosis_id, status FROM admin_brain_repair_plans WHERE id = ? AND workspace_id = ?"
       ).bind(planId, workspace).first();
       if (!plan) return response({ error: "brain_repair_plan_not_found" }, 404, allowedOrigin);
-      if (["verified", "blocked", "rolled_back"].includes(plan.status)) {
+      if (["verified", "rolled_back"].includes(plan.status) ||
+          (plan.status === "blocked" && item.eventType !== "rollback.recorded")) {
         return response({ error: "brain_repair_plan_terminal" }, 409, allowedOrigin);
+      }
+      if (item.eventType === "rollback.recorded" && plan.status !== "blocked") {
+        return response({ error: "brain_rollback_requires_blocked_plan" }, 409, allowedOrigin);
       }
       if (["tests.started", "tests.completed", "verification.passed", "verification.failed"].includes(item.eventType) &&
           !["branch_created", "testing"].includes(plan.status)) {
