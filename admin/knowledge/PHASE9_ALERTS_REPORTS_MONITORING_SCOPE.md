@@ -60,3 +60,14 @@ Authorization/privacy tests, injection-resistant evidence handling, concurrency/
 ## Initial implementation order
 
 Start with typed contracts, privacy-safe health observation storage/read APIs, and unit/schema tests. Do not add production bindings, deploy, or apply migrations as part of this initial slice.
+
+
+## Implementation update — 9.2 started (2026-11-30)
+
+- Branch: `barq-admin-phase9-2-alerts-incidents-2026-11-30`.
+- Draft PR #20: https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/20 (unmerged).
+- Added `admin_platform_incidents` with workspace-scoped active fingerprint deduplication, severity, timestamps, recurrence count, acknowledgement/resolution metadata, and optional evidence link to a same-workspace platform observation.
+- Added append-only `admin_platform_incident_events`; incident lifecycle mutations also append to the existing owner audit log.
+- Added bounded POST/GET alert APIs and idempotent acknowledgement/resolution actions. External notifications and production auto-remediation are not included.
+- Added alert contract/privacy/auth tests and migration 0013 to isolated SQLite CI validation.
+- CI for PR #20 is pending; no code or schema validation result is claimed yet. Migration remains source-only.
