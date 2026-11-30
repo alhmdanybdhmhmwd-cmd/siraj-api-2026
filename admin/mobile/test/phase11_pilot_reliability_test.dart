@@ -64,16 +64,19 @@ void main() {
     },
   );
 
-  test('outbox normalization preserves explicit task priority and stable key', () {
-    final normalized = normalizeOutboxDrafts([
-      {
-        'idempotencyKey': 'stable-priority',
-        'title': 'مهمة عالية',
-        'priority': 'high',
-      },
-    ]);
+  test(
+    'outbox normalization preserves explicit task priority and stable key',
+    () {
+      final normalized = normalizeOutboxDrafts([
+        {
+          'idempotencyKey': 'stable-priority',
+          'title': 'مهمة عالية',
+          'priority': 'high',
+        },
+      ]);
 
-    expect(normalized.single['idempotencyKey'], 'stable-priority');
-    expect(normalized.single['priority'], 'high');
-  });
+      expect(normalized.single['idempotencyKey'], 'stable-priority');
+      expect(normalized.single['priority'], 'high');
+    },
+  );
 }
