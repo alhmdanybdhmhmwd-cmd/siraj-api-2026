@@ -31,6 +31,20 @@ void main() {
     expect(item.status, LaunchReadinessStatus.notStarted);
   });
 
+  test('campaign draft model preserves content and always defaults to draft', () {
+    final draft = CampaignDraft.fromJson({
+      'id': 'draft-1',
+      'title': 'BARQ launch',
+      'language': 'ar',
+      'channel': 'social',
+      'content': 'مسودة للمراجعة فقط',
+    });
+
+    expect(draft.id, 'draft-1');
+    expect(draft.content, 'مسودة للمراجعة فقط');
+    expect(draft.status, 'draft');
+  });
+
   test('default launch checklist keeps external and approval gates explicit', () {
     final items = defaultLaunchReadinessItems();
     final byId = {for (final item in items) item.id: item};
