@@ -1355,6 +1355,21 @@ async function handle(request, env) {
     }
   }
 
+  const brainDiagnosisDetail = url.pathname.match(/^\/v1\/brain\/diagnoses\/([0-9a-f-]{36})$/i);
+  if (request.method === "GET" && brainDiagnosisDetail) {
+    const diagnosisId = brainDiagnosisDetail[1];
+    const diagnosis = await env.ADMIN_DB.prepare(`SELECT id, incident_id, project_key, cause_code,
+      summary, confidence, status, created_at, updated_at
+      FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?`)
+      .bind(diagnosisId, workspace).first();
+    if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
+    const evidence = await env.ADMIN_DB.prepare(`SELECT evidence_type, evidence_id, created_at
+      FROM admin_brain_diagnosis_evidence WHERE diagnosis_id = ? AND workspace_id = ?
+      ORDER BY created_at ASC, id ASC`).bind(diagnosisId, workspace).all();
+    await audit(env, workspace, actor, "brain.diagnosis.viewed", "brain_diagnosis", diagnosisId, {});
+    return response({ diagnosis, evidence: evidence.results || [] }, 200, allowedOrigin);
+  }
+
   if (request.method === "POST" && url.pathname === "/v1/brain/repairs") {
     const parsed = validateBrainRepairPlanInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
@@ -1386,6 +1401,42 @@ async function handle(request, env) {
       console.error("BARQ Brain repair plan persistence failed");
       return response({ error: "brain_repair_plan_unavailable" }, 503, allowedOrigin);
     }
+  }
+
+  const brainRepairEventsMatch = url.pathname.match(/^\/v1\/brain\/repairs\/([0-9a-f-]{36})\/events$/i);
+  if (request.method === "GET" && brainRepairEventsMatch) {
+    const planId = brainRepairEventsMatch[1];
+    const paging = parseReportPagination(url);
+    if (!paging.ok) return response({ error: "invalid_brain_pagination" }, 400, allowedOrigin);
+    const plan = await env.ADMIN_DB.prepare(
+      "SELECT id FROM admin_brain_repair_plans WHERE id = ? AND workspace_id = ?"
+    ).bind(planId, workspace).first();
+    if (!plan) return response({ error: "brain_repair_plan_not_found" }, 404, allowedOrigin);
+    const rows = await env.ADMIN_DB.prepare(`SELECT event_type, test_key, conclusion,
+      substr(commit_sha, 1, 12) AS commit_short, reason_code, created_at
+      FROM admin_brain_repair_events WHERE repair_plan_id = ? AND workspace_id = ?
+      ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+      .bind(planId, workspace, paging.pageSize, (paging.page - 1) * paging.pageSize).all();
+    const count = await env.ADMIN_DB.prepare(`SELECT COUNT(*) AS total
+      FROM admin_brain_repair_events WHERE repair_plan_id = ? AND workspace_id = ?`)
+      .bind(planId, workspace).first();
+    const total = Math.max(0, Number(count?.total || 0));
+    await audit(env, workspace, actor, "brain.repair.events_listed", "brain_repair_plan", planId,
+      { page: paging.page, pageSize: paging.pageSize, returned: (rows.results || []).length });
+    return response({ events: rows.results || [], page: paging.page, pageSize: paging.pageSize,
+      total, totalPages: Math.ceil(total / paging.pageSize) }, 200, allowedOrigin);
+  }
+
+  const brainRepairDetail = url.pathname.match(/^\/v1\/brain\/repairs\/([0-9a-f-]{36})$/i);
+  if (request.method === "GET" && brainRepairDetail) {
+    const planId = brainRepairDetail[1];
+    const plan = await env.ADMIN_DB.prepare(`SELECT id, diagnosis_id, summary, risk_level, status,
+      branch_name, base_sha, substr(head_sha, 1, 12) AS head_commit_short, created_at, updated_at
+      FROM admin_brain_repair_plans WHERE id = ? AND workspace_id = ?`)
+      .bind(planId, workspace).first();
+    if (!plan) return response({ error: "brain_repair_plan_not_found" }, 404, allowedOrigin);
+    await audit(env, workspace, actor, "brain.repair.viewed", "brain_repair_plan", planId, {});
+    return response({ repairPlan: plan }, 200, allowedOrigin);
   }
 
   const brainBranchMatch = url.pathname.match(/^\/v1\/brain\/repairs\/([0-9a-f-]{36})\/branch$/i);
