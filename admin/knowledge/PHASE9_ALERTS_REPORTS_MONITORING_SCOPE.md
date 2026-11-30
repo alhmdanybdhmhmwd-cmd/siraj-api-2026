@@ -90,3 +90,14 @@ Start with typed contracts, privacy-safe health observation storage/read APIs, a
 - Export-safe report fields omit owner/actor identifiers and incident fingerprints; commit hashes are shortened in report output.
 - Empty CI windows are explicitly marked unavailable; no CI result or metric is fabricated.
 - Source changes are under CI validation; no migration has been applied to Preview or production.
+
+
+### 9.4 implementation started — 2026-12-01
+
+- Branch: `barq-admin-phase9-4-brain-diagnosis-2026-12-01`, based on the Phase 9.3 exact-head candidate `a28ab2d36cd41dbe2427539cb11c89bf18ebdbc1`.
+- Added source-only migration 0015 for workspace-scoped Brain diagnoses, typed evidence references, repair plans, and append-only repair workflow events.
+- Added owner-authenticated APIs to create/list diagnoses, verify evidence belongs to the same workspace, propose repair plans, register isolated `barq-brain/repair/*` branches, and record bounded test/verification/rollback metadata.
+- Evidence records contain identifiers only; no message bodies, media URLs, phone numbers, raw logs, secrets, or arbitrary external content are copied into the diagnosis ledger.
+- Branch registration is deliberately separate from branch creation: an isolated Git branch must exist first; the API records its name and exact base/head SHAs. Tests and verification are recorded as allowlisted metadata, not raw CI logs.
+- Added contract/auth/schema tests and extended isolated CI schema checks. Exact-head CI for 9.4 is pending.
+- No Preview/production migration, GitHub branch auto-creation from the Worker, merge, deployment, APK, or production change has occurred. Full workflow integration and UI remain open.
