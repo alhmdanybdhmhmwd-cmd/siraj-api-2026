@@ -31,6 +31,12 @@ test("health probes and read-only readiness query are present", () => {
   assert.ok(worker.includes("SELECT 1 AS ok"));
 });
 
+test("SPARK Arabic captions are encoded in HTTP headers and decoded by the API", () => {
+  assert.ok(flutterApp.includes("'X-Status-Caption': Uri.encodeComponent(caption.trim())"));
+  assert.ok(worker.includes('decodeURIComponent(encodedCaption).trim()'));
+  assert.ok(worker.includes('Invalid SPARK caption encoding'));
+});
+
 test("phase 2 core API route paths remain present", () => {
   const paths = [
     "/api/register", "/api/login", "/api/password/recover",
