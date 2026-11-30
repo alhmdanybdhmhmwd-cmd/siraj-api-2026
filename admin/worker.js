@@ -1525,7 +1525,7 @@ async function handle(request, env) {
     }
   }
 
-  const incidentAction = url.pathname.match(/^\\/v1\\/platform\\/alerts\\/([0-9a-f-]{36})\\/(acknowledge|resolve)$/i);
+  const incidentAction = url.pathname.match(/^\/v1\/platform\/alerts\/([0-9a-f-]{36})\/(acknowledge|resolve)$/i);
   if (request.method === "POST" && incidentAction) {
     const incidentId = incidentAction[1];
     const action = incidentAction[2].toLowerCase();
