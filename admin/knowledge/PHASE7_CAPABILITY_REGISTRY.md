@@ -27,7 +27,7 @@ A source file or passing unit test is not evidence of live availability. Missing
 | Server task queue and dead-letter recovery | queue handlers in `admin/worker.js` and recovery tests | source_present; included in Admin Quality test suite | Isolated live end-to-end incident repair remains unverified |
 | BARQ runtime database and media | existing root `wrangler.toml` declares D1 binding `DB`, AI binding `AI`, and Tigris bucket variable | configuration source present | This inventory does not inspect or reveal secret values and does not establish current binding health |
 | Separate Admin Preview template | `admin/wrangler.toml.example` declares dedicated `ADMIN_DB`, queue bindings, and `ADMIN_AI` placeholders | template present only | It contains placeholders; no Preview resources or credentials are certified as configured |
-| Platform configuration inventory | root `wrangler.toml` and Admin Preview example inspected | initial source inventory recorded | No runtime configuration endpoint yet; never expose secrets or treat example placeholders as effective settings |
+| Platform configuration inventory | `GET /v1/platform/configuration` in `admin/worker.js`; Arabic RTL rendering in `admin/mobile/lib/main.dart`; source facts in root `wrangler.toml` and Admin Preview example | source_present; Admin Quality passed on `400a41ee9b51ba9a816fe29ce3a743a633b9c4d7` | Runtime Preview values and physical-device behavior remain unverified; API returns presence flags only, never secret values |
 | Release and production operations | approval validation exists in Admin Worker | approval gate source present | No deployment, merge, production mutation, or secret rotation is authorized by this registry |
 
 ## Safe configuration facts observed
@@ -49,3 +49,11 @@ The Admin Preview example declares separate placeholder bindings for `ADMIN_DB`,
 4. Never list secret values, tokens, private keys, owner identifiers, or personal data.
 5. Keep all platform controls read-only until a separate policy defines authorization, confirmation preview, audit, recovery, and owner approval.
 6. Do not mark Phase 7 complete until all acceptance gates in `PHASE7_PLATFORM_MANAGEMENT_SCOPE.md` have evidence, including isolated Preview and physical-device verification.
+
+
+## Configuration inventory implementation update
+
+- Added owner-authenticated `GET /v1/platform/configuration`, audited as `platform.configuration.viewed`.
+- Returns only presence booleans for Admin DB, AI, task queue, media bucket variable, owner identity, and signing-secret configuration, plus runtime mode. It does not expose the values of any secrets or identifiers.
+- The Arabic RTL platform screen loads and displays this inventory and clears it when owner session data is invalidated.
+- Backend/Admin Quality and Worker bundle checks are recorded in `PHASE7_PLATFORM_MANAGEMENT_SCOPE.md`; Flutter verification remains pending after a formatter-only failure was corrected.
