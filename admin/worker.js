@@ -1359,6 +1359,102 @@ async function handle(request, env) {
     }
   }
 
+  const launchReadinessDefaults = [
+    ["source_ci", "اكتمال الكود واختبارات CI", "تحقق من نجاح الاختبارات على آخر commit بالضبط.", "in_progress", "نجاح الاختبارات السابقة لا يثبت نجاح التعديلات الجديدة."],
+    ["preview", "اختبار Preview المعزول", "تحقق من فصل Worker وقاعدة البيانات والصفوف عن الإنتاج.", "blocked", "بانتظار صلاحيات Cloudflare وموارد Preview المنفصلة."],
+    ["device", "اختبار الهاتف الحقيقي", "تحقق من الدخول والتنقل والاستعادة والأداء على الجهاز المستهدف.", "blocked", "يتطلب موافقة المالك على نسخة اختبار محددة."],
+    ["security_privacy", "مراجعة الأمان والخصوصية", "راجع الصلاحيات والبيانات وسجل التدقيق وعزل مساحات العمل.", "in_progress", ""],
+    ["recovery", "خطة الاستعادة والتراجع", "وثّق طريقة إيقاف التغيير واستعادة الخدمة دون فقد السجلات.", "not_started", ""],
+    ["release_approval", "اعتماد الإصدار النهائي", "لا نشر ولا توزيع قبل مراجعة تفاصيل الإصدار والموافقة عليه.", "owner_approval_required", "لا يمكن تحويل هذا البند إلى موافق عليه من لوحة المتابعة."]
+  ];
+
+  if (request.method === "GET" && url.pathname === "/v1/launch/readiness") {
+    try {
+      const result = await env.ADMIN_DB.prepare(`
+        SELECT id, item_key AS itemKey, title, description, status, evidence,
+          created_at AS createdAt, updated_at AS updatedAt
+        FROM admin_launch_readiness_items
+        WHERE workspace_id = ?
+        ORDER BY created_at ASC, item_key ASC
+      `).bind(workspace).all();
+      await audit(env, workspace, actor, "launch.readiness.listed", "launch_readiness", "board", {
+        returned: (result.results || []).length
+      });
+      return response({ items: result.results || [], collectedAt: new Date().toISOString() }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin launch readiness listing failed");
+      return response({ error: "launch_readiness_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/launch/readiness/initialize") {
+    try {
+      const statements = launchReadinessDefaults.map(([key, title, description, status, evidence]) =>
+        env.ADMIN_DB.prepare(`
+          INSERT OR IGNORE INTO admin_launch_readiness_items
+            (id, workspace_id, item_key, title, description, status, evidence, updated_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(crypto.randomUUID(), workspace, key, title, description, status, evidence, actor.subject)
+      );
+      if (statements.length) await env.ADMIN_DB.batch(statements);
+      const result = await env.ADMIN_DB.prepare(`
+        SELECT id, item_key AS itemKey, title, description, status, evidence,
+          created_at AS createdAt, updated_at AS updatedAt
+        FROM admin_launch_readiness_items
+        WHERE workspace_id = ?
+        ORDER BY created_at ASC, item_key ASC
+      `).bind(workspace).all();
+      await audit(env, workspace, actor, "launch.readiness.initialized", "launch_readiness", "board", {
+        defaults: launchReadinessDefaults.length,
+        returned: (result.results || []).length
+      });
+      return response({ items: result.results || [], collectedAt: new Date().toISOString() }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin launch readiness initialization failed");
+      return response({ error: "launch_readiness_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  const launchReadinessMatch = url.pathname.match(/^\\/v1\\/launch\\/readiness\\/([A-Za-z0-9_-]{1,80})$/);
+  if (request.method === "PATCH" && launchReadinessMatch) {
+    const body = await readJson(request);
+    const allowedStatuses = new Set(["not_started", "in_progress", "blocked", "verified"]);
+    const status = typeof body?.status === "string" ? body.status : "";
+    const evidence = typeof body?.evidence === "string" ? body.evidence.trim() : "";
+    if (!allowedStatuses.has(status) || evidence.length > 1000 ||
+        (status === "verified" && evidence.length < 8)) {
+      return response({ error: "invalid_launch_readiness_update" }, 400, allowedOrigin);
+    }
+    try {
+      const existing = await env.ADMIN_DB.prepare(`
+        SELECT id, item_key FROM admin_launch_readiness_items
+        WHERE id = ? AND workspace_id = ?
+      `).bind(launchReadinessMatch[1], workspace).first();
+      if (!existing) return response({ error: "launch_readiness_item_not_found" }, 404, allowedOrigin);
+      if (existing.item_key === "release_approval") {
+        return response({ error: "owner_release_approval_is_separate" }, 409, allowedOrigin);
+      }
+      await env.ADMIN_DB.prepare(`
+        UPDATE admin_launch_readiness_items
+        SET status = ?, evidence = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND workspace_id = ?
+      `).bind(status, evidence, actor.subject, existing.id, workspace).run();
+      await audit(env, workspace, actor, "launch.readiness.updated", "launch_readiness", existing.item_key, {
+        status, evidenceLength: evidence.length
+      });
+      const item = await env.ADMIN_DB.prepare(`
+        SELECT id, item_key AS itemKey, title, description, status, evidence,
+          created_at AS createdAt, updated_at AS updatedAt
+        FROM admin_launch_readiness_items
+        WHERE id = ? AND workspace_id = ?
+      `).bind(existing.id, workspace).first();
+      return response({ item }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin launch readiness update failed");
+      return response({ error: "launch_readiness_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/platform/users") {
     const parsed = validatePlatformUsersQuery(url);
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
