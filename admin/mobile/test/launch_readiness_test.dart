@@ -46,7 +46,8 @@ void main() {
     expect(draft.status, 'draft');
   });
 
-  test('growth metric parser preserves unavailable and source freshness metadata',
+  test(
+      'growth metric parser preserves unavailable and source freshness metadata',
       () {
     final metric = GrowthMetric.fromJson({
       'key': 'retention_7d',
