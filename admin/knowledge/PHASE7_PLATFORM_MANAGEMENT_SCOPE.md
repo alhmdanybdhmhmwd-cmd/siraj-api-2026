@@ -151,3 +151,13 @@ Latest mobile CI run `46483958621` failed at Dart formatting only; analyzer, wid
 6. Keep all production mutations and consequential platform controls behind exact action previews, explicit owner approval, audit, and rollback/recovery evidence.
 
 **Transition rule:** Phase 7 is not accepted yet. Phase 8 planning may be prepared without claiming a phase transition, but implementation/acceptance should begin only after the above Phase 7 gates are satisfied or explicitly re-scoped by the owner. Phase 5 and Phase 6 acceptance remain independently open.
+
+
+## Read-only incident feed — implementation added, CI pending
+
+- Added owner-authenticated `GET /v1/platform/incidents`.
+- The feed derives only from the Admin audit trail's `task.server_execution.dead_lettered` and `task.server_execution.recovered` events; it groups by task and reports the latest observed event as `needs_review` or `recovered`.
+- The query is workspace-scoped, bounded to the latest 100 audit records, ordered deterministically, and exposes only task ID, event type, derived status, and timestamp. It does not expose task payloads, user content, secrets, or raw error messages.
+- Every listing is audited. If the listing or its audit write fails, the endpoint returns a bounded 503 response with a correlation ID.
+- Added source-level regression coverage and added the route to the unauthenticated-before-database-access test list.
+- This is a read-only diagnostic signal, not a live queue-health probe or proof of end-to-end incident repair. Mobile UI and isolated Preview acceptance remain open.
