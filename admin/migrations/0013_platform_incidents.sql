@@ -1,4 +1,8 @@
 -- Phase 9.2: owner-scoped alert and incident lifecycle. Source only; never auto-applied.
+-- Enforce same-workspace evidence references at the database boundary too.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_platform_observations_id_workspace
+  ON admin_platform_observations(id, workspace_id);
+
 CREATE TABLE IF NOT EXISTS admin_platform_incidents (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
@@ -21,7 +25,7 @@ CREATE TABLE IF NOT EXISTS admin_platform_incidents (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (workspace_id) REFERENCES admin_workspaces(id) ON DELETE CASCADE,
-  FOREIGN KEY (evidence_observation_id) REFERENCES admin_platform_observations(id),
+  FOREIGN KEY (evidence_observation_id, workspace_id) REFERENCES admin_platform_observations(id, workspace_id),
   UNIQUE (id, workspace_id)
 );
 
