@@ -59,6 +59,23 @@ void main() {
     );
   });
 
+  testWidgets('Launch readiness screen shows evidence-based release gates', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const BarqAdminApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('جاهزية الإطلاق').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('قائمة متابعة داخل BARQ Admin. الحالات تعكس الأدلة المسجلة فقط؛ لا تعني أن التطبيق جاهز للنشر.'), findsOneWidget);
+    expect(find.text('اكتمال الكود واختبارات CI'), findsOneWidget);
+    expect(find.text('اختبار Preview المعزول'), findsOneWidget);
+    expect(find.text('اختبار الهاتف الحقيقي'), findsOneWidget);
+    expect(find.text('يتطلب موافقة المالك'), findsOneWidget);
+    expect(find.text('جاهز للإطلاق'), findsNothing);
+    expect(find.text('لا يتم إنشاء APK أو دمج PR أو النشر'), findsOneWidget);
+  });
+
   testWidgets('Users page is reachable and protects account data', (
     tester,
   ) async {
