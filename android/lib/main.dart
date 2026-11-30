@@ -9572,8 +9572,8 @@ class _AttachmentTileState extends State<_AttachmentTile> {
                 onTap: () => _openImage(snapshot.data!),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.memory(snapshot.data!, width: 220, height: 154, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox(width: 220, height: 154, child: Icon(Icons.broken_image_outlined))),
+                  child: Image.memory(snapshot.data!, width: 224, height: 156, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(width: 224, height: 156, child: Icon(Icons.broken_image_outlined))),
                 ),
               );
             }
@@ -9852,8 +9852,8 @@ class _BarqRemoteVideoThumbnailState extends State<_BarqRemoteVideoThumbnail> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox(
-          width: 76,
-          height: 76,
+          width: 224,
+          height: 156,
           child: Stack(
             fit: StackFit.expand,
             alignment: Alignment.center,
@@ -11369,9 +11369,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                             return Align(
                               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                               child: Container(
-                                constraints: const BoxConstraints(maxWidth: 286),
+                                constraints: const BoxConstraints(maxWidth: 240),
                                 margin: const EdgeInsets.symmetric(vertical: 3),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     begin: Alignment.topRight,
@@ -13129,9 +13129,9 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                     return Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                       child: Container(
-                        constraints: const BoxConstraints(maxWidth: 268),
+                        constraints: const BoxConstraints(maxWidth: 240),
                         margin: const EdgeInsets.symmetric(vertical: 3),
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topRight,
