@@ -1433,138 +1433,6 @@ async function handle(request, env) {
 
 
 
-  if (request.method === "POST" && url.pathname === "/v1/platform/alerts") {
-    const parsed = validatePlatformAlertInput(await readJson(request));
-    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
-    const item = parsed.value;
-    if (item.evidenceObservationId) {
-      const evidence = await env.ADMIN_DB.prepare(
-        "SELECT id FROM admin_platform_observations WHERE id = ? AND workspace_id = ?"
-      ).bind(item.evidenceObservationId, workspace).first();
-      if (!evidence) return response({ error: "alert_evidence_not_found" }, 404, allowedOrigin);
-    }
-    const previous = await env.ADMIN_DB.prepare(
-      "SELECT MAX(recurrence_count) AS recurrence_count FROM admin_platform_incidents WHERE workspace_id = ? AND fingerprint = ?"
-    ).bind(workspace, item.fingerprint).first();
-    const id = crypto.randomUUID();
-    try {
-      const saved = await env.ADMIN_DB.prepare(
-        `INSERT INTO admin_platform_incidents
-          (id, workspace_id, fingerprint, source_id, severity, reason_code, status,
-           first_seen_at, last_seen_at, recurrence_count, evidence_observation_id, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)
-         ON CONFLICT(workspace_id, fingerprint) WHERE status IN ('open','acknowledged')
-         DO UPDATE SET last_seen_at = excluded.last_seen_at,
-           severity = CASE
-             WHEN CASE excluded.severity WHEN 'critical' THEN 4 WHEN 'error' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END >
-                  CASE admin_platform_incidents.severity WHEN 'critical' THEN 4 WHEN 'error' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END
-             THEN excluded.severity ELSE admin_platform_incidents.severity END,
-           recurrence_count = admin_platform_incidents.recurrence_count + 1,
-           evidence_observation_id = COALESCE(excluded.evidence_observation_id, admin_platform_incidents.evidence_observation_id)
-         RETURNING id, fingerprint, source_id, severity, reason_code, status, first_seen_at,
-           last_seen_at, recurrence_count, evidence_observation_id, acknowledged_at, resolved_at, created_at, updated_at`
-      ).bind(id, workspace, item.fingerprint, item.sourceId, item.severity, item.reasonCode,
-        item.observedAt, item.observedAt, Math.max(1, Number(previous?.recurrence_count || 0) + 1),
-        item.evidenceObservationId, actor.subject).first();
-      if (!saved) throw new Error("alert_upsert_returned_empty");
-      const duplicate = saved.id !== id;
-      await env.ADMIN_DB.batch([
-        env.ADMIN_DB.prepare(`INSERT INTO admin_platform_incident_events
-          (id, workspace_id, incident_id, event_type, actor_subject, details_json)
-          VALUES (?, ?, ?, ?, ?, ?)`).bind(crypto.randomUUID(), workspace, saved.id,
-            duplicate ? "alert.recurred" : "alert.opened", actor.subject,
-            JSON.stringify({ severity: item.severity, sourceId: item.sourceId, evidenceObservationId: item.evidenceObservationId })),
-        env.ADMIN_DB.prepare(`INSERT INTO admin_audit_events
-          (id, workspace_id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json)
-          VALUES (?, ?, ?, ?, ?, 'platform_incident', ?, ?)`).bind(crypto.randomUUID(), workspace,
-            actor.subject, actor.deviceId, duplicate ? "platform.alert.deduplicated" : "platform.alert.opened",
-            saved.id, JSON.stringify({ severity: saved.severity, sourceId: saved.source_id, recurrenceCount: saved.recurrence_count }))
-      ]);
-      return response({ incident: saved, duplicate }, duplicate ? 200 : 201, allowedOrigin);
-    } catch (error) {
-      console.error("BARQ Admin alert ingestion failed");
-      return response({ error: "platform_alert_unavailable" }, 503, allowedOrigin);
-    }
-  }
-
-  if (request.method === "GET" && url.pathname === "/v1/platform/alerts") {
-    const status = url.searchParams.get("status") || "";
-    const severity = url.searchParams.get("severity") || "";
-    const pageRaw = url.searchParams.get("page") || "1";
-    const pageSizeRaw = url.searchParams.get("pageSize") || "25";
-    const page = /^[0-9]+$/.test(pageRaw) ? Number(pageRaw) : 0;
-    const pageSize = /^[0-9]+$/.test(pageSizeRaw) ? Number(pageSizeRaw) : 0;
-    if ((status && !PLATFORM_ALERT_STATUSES.has(status)) ||
-        (severity && !PLATFORM_ALERT_SEVERITIES.has(severity)) ||
-        !Number.isSafeInteger(page) || page < 1 || page > 1000000 ||
-        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) {
-      return response({ error: "invalid_platform_alert_query" }, 400, allowedOrigin);
-    }
-    try {
-      const filter = "workspace_id = ? AND (? = '' OR status = ?) AND (? = '' OR severity = ?)";
-      const count = await env.ADMIN_DB.prepare(
-        `SELECT COUNT(*) AS total FROM admin_platform_incidents WHERE ${filter}`
-      ).bind(workspace, status, status, severity, severity).first();
-      const rows = await env.ADMIN_DB.prepare(
-        `SELECT id, fingerprint, source_id, severity, reason_code, status, first_seen_at,
-          last_seen_at, recurrence_count, evidence_observation_id, acknowledged_at,
-          resolved_at, created_at, updated_at
-         FROM admin_platform_incidents WHERE ${filter}
-         ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END,
-           last_seen_at DESC, id DESC LIMIT ? OFFSET ?`
-      ).bind(workspace, status, status, severity, severity, pageSize, (page - 1) * pageSize).all();
-      const incidents = rows.results || [];
-      const total = Math.max(0, Number(count?.total || 0));
-      await audit(env, workspace, actor, "platform.alerts.listed", "platform_incidents", "list",
-        { status: status || null, severity: severity || null, page, pageSize, returned: incidents.length });
-      return response({ incidents, page, pageSize, total, totalPages: Math.ceil(total / pageSize),
-        hasPrevious: page > 1, hasNext: page * pageSize < total, collectedAt: new Date().toISOString() }, 200, allowedOrigin);
-    } catch (error) {
-      console.error("BARQ Admin alert listing failed");
-      return response({ error: "platform_alerts_unavailable" }, 503, allowedOrigin);
-    }
-  }
-
-  const incidentAction = url.pathname.match(/^\/v1\/platform\/alerts\/([0-9a-f-]{36})\/(acknowledge|resolve)$/i);
-  if (request.method === "POST" && incidentAction) {
-    const incidentId = incidentAction[1];
-    const action = incidentAction[2].toLowerCase();
-    const current = await env.ADMIN_DB.prepare(
-      "SELECT id, status FROM admin_platform_incidents WHERE id = ? AND workspace_id = ?"
-    ).bind(incidentId, workspace).first();
-    if (!current) return response({ error: "platform_incident_not_found" }, 404, allowedOrigin);
-    const targetStatus = action === "acknowledge" ? "acknowledged" : "resolved";
-    if (current.status === targetStatus || (action === "acknowledge" && current.status === "resolved")) {
-      return response({ incident: current, duplicate: true }, 200, allowedOrigin);
-    }
-    if (current.status === "resolved") return response({ error: "platform_incident_already_resolved" }, 409, allowedOrigin);
-    const changed = await env.ADMIN_DB.prepare(
-      `UPDATE admin_platform_incidents SET status = ?,
-        acknowledged_by = CASE WHEN ? = 'acknowledged' THEN ? ELSE acknowledged_by END,
-        acknowledged_at = CASE WHEN ? = 'acknowledged' THEN CURRENT_TIMESTAMP ELSE acknowledged_at END,
-        resolved_by = CASE WHEN ? = 'resolved' THEN ? ELSE resolved_by END,
-        resolved_at = CASE WHEN ? = 'resolved' THEN CURRENT_TIMESTAMP ELSE resolved_at END,
-        updated_at = CURRENT_TIMESTAMP
-       WHERE id = ? AND workspace_id = ? AND status = ?
-       RETURNING id, fingerprint, source_id, severity, reason_code, status, first_seen_at,
-         last_seen_at, recurrence_count, evidence_observation_id, acknowledged_by,
-         acknowledged_at, resolved_by, resolved_at, created_at, updated_at`
-    ).bind(targetStatus, targetStatus, actor.subject, targetStatus, targetStatus, actor.subject,
-      targetStatus, incidentId, workspace, current.status).first();
-    if (!changed) return response({ error: "platform_incident_transition_conflict" }, 409, allowedOrigin);
-    await env.ADMIN_DB.batch([
-      env.ADMIN_DB.prepare(`INSERT INTO admin_platform_incident_events
-        (id, workspace_id, incident_id, event_type, actor_subject, details_json)
-        VALUES (?, ?, ?, ?, ?, '{}')`).bind(crypto.randomUUID(), workspace, incidentId,
-          action === "acknowledge" ? "incident.acknowledged" : "incident.resolved", actor.subject),
-      env.ADMIN_DB.prepare(`INSERT INTO admin_audit_events
-        (id, workspace_id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json)
-        VALUES (?, ?, ?, ?, ?, 'platform_incident', ?, '{}')`).bind(crypto.randomUUID(), workspace,
-          actor.subject, actor.deviceId, action === "acknowledge" ? "platform.incident.acknowledged" : "platform.incident.resolved", incidentId)
-    ]);
-    return response({ incident: changed, duplicate: false }, 200, allowedOrigin);
-  }
-
   if (request.method === "GET" && url.pathname === "/v1/platform/health") {
     const correlationId = crypto.randomUUID();
     const checkedAt = new Date().toISOString();
@@ -2572,6 +2440,139 @@ async function handle(request, env) {
     return response({ task: { id: taskId, status: nextStatus },
       execution: dispatched ? "queued_for_server_worker" : undefined }, 200, allowedOrigin);
   }
+
+  if (request.method === "POST" && url.pathname === "/v1/platform/alerts") {
+    const parsed = validatePlatformAlertInput(await readJson(request));
+    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const item = parsed.value;
+    if (item.evidenceObservationId) {
+      const evidence = await env.ADMIN_DB.prepare(
+        "SELECT id FROM admin_platform_observations WHERE id = ? AND workspace_id = ?"
+      ).bind(item.evidenceObservationId, workspace).first();
+      if (!evidence) return response({ error: "alert_evidence_not_found" }, 404, allowedOrigin);
+    }
+    const previous = await env.ADMIN_DB.prepare(
+      "SELECT MAX(recurrence_count) AS recurrence_count FROM admin_platform_incidents WHERE workspace_id = ? AND fingerprint = ?"
+    ).bind(workspace, item.fingerprint).first();
+    const id = crypto.randomUUID();
+    try {
+      const saved = await env.ADMIN_DB.prepare(
+        `INSERT INTO admin_platform_incidents
+          (id, workspace_id, fingerprint, source_id, severity, reason_code, status,
+           first_seen_at, last_seen_at, recurrence_count, evidence_observation_id, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)
+         ON CONFLICT(workspace_id, fingerprint) WHERE status IN ('open','acknowledged')
+         DO UPDATE SET last_seen_at = excluded.last_seen_at,
+           severity = CASE
+             WHEN CASE excluded.severity WHEN 'critical' THEN 4 WHEN 'error' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END >
+                  CASE admin_platform_incidents.severity WHEN 'critical' THEN 4 WHEN 'error' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END
+             THEN excluded.severity ELSE admin_platform_incidents.severity END,
+           recurrence_count = admin_platform_incidents.recurrence_count + 1,
+           evidence_observation_id = COALESCE(excluded.evidence_observation_id, admin_platform_incidents.evidence_observation_id)
+         RETURNING id, fingerprint, source_id, severity, reason_code, status, first_seen_at,
+           last_seen_at, recurrence_count, evidence_observation_id, acknowledged_at, resolved_at, created_at, updated_at`
+      ).bind(id, workspace, item.fingerprint, item.sourceId, item.severity, item.reasonCode,
+        item.observedAt, item.observedAt, Math.max(1, Number(previous?.recurrence_count || 0) + 1),
+        item.evidenceObservationId, actor.subject).first();
+      if (!saved) throw new Error("alert_upsert_returned_empty");
+      const duplicate = saved.id !== id;
+      await env.ADMIN_DB.batch([
+        env.ADMIN_DB.prepare(`INSERT INTO admin_platform_incident_events
+          (id, workspace_id, incident_id, event_type, actor_subject, details_json)
+          VALUES (?, ?, ?, ?, ?, ?)`).bind(crypto.randomUUID(), workspace, saved.id,
+            duplicate ? "alert.recurred" : "alert.opened", actor.subject,
+            JSON.stringify({ severity: item.severity, sourceId: item.sourceId, evidenceObservationId: item.evidenceObservationId })),
+        env.ADMIN_DB.prepare(`INSERT INTO admin_audit_events
+          (id, workspace_id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json)
+          VALUES (?, ?, ?, ?, ?, 'platform_incident', ?, ?)`).bind(crypto.randomUUID(), workspace,
+            actor.subject, actor.deviceId, duplicate ? "platform.alert.deduplicated" : "platform.alert.opened",
+            saved.id, JSON.stringify({ severity: saved.severity, sourceId: saved.source_id, recurrenceCount: saved.recurrence_count }))
+      ]);
+      return response({ incident: saved, duplicate }, duplicate ? 200 : 201, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin alert ingestion failed");
+      return response({ error: "platform_alert_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "GET" && url.pathname === "/v1/platform/alerts") {
+    const status = url.searchParams.get("status") || "";
+    const severity = url.searchParams.get("severity") || "";
+    const pageRaw = url.searchParams.get("page") || "1";
+    const pageSizeRaw = url.searchParams.get("pageSize") || "25";
+    const page = /^[0-9]+$/.test(pageRaw) ? Number(pageRaw) : 0;
+    const pageSize = /^[0-9]+$/.test(pageSizeRaw) ? Number(pageSizeRaw) : 0;
+    if ((status && !PLATFORM_ALERT_STATUSES.has(status)) ||
+        (severity && !PLATFORM_ALERT_SEVERITIES.has(severity)) ||
+        !Number.isSafeInteger(page) || page < 1 || page > 1000000 ||
+        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) {
+      return response({ error: "invalid_platform_alert_query" }, 400, allowedOrigin);
+    }
+    try {
+      const filter = "workspace_id = ? AND (? = '' OR status = ?) AND (? = '' OR severity = ?)";
+      const count = await env.ADMIN_DB.prepare(
+        `SELECT COUNT(*) AS total FROM admin_platform_incidents WHERE ${filter}`
+      ).bind(workspace, status, status, severity, severity).first();
+      const rows = await env.ADMIN_DB.prepare(
+        `SELECT id, fingerprint, source_id, severity, reason_code, status, first_seen_at,
+          last_seen_at, recurrence_count, evidence_observation_id, acknowledged_at,
+          resolved_at, created_at, updated_at
+         FROM admin_platform_incidents WHERE ${filter}
+         ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END,
+           last_seen_at DESC, id DESC LIMIT ? OFFSET ?`
+      ).bind(workspace, status, status, severity, severity, pageSize, (page - 1) * pageSize).all();
+      const incidents = rows.results || [];
+      const total = Math.max(0, Number(count?.total || 0));
+      await audit(env, workspace, actor, "platform.alerts.listed", "platform_incidents", "list",
+        { status: status || null, severity: severity || null, page, pageSize, returned: incidents.length });
+      return response({ incidents, page, pageSize, total, totalPages: Math.ceil(total / pageSize),
+        hasPrevious: page > 1, hasNext: page * pageSize < total, collectedAt: new Date().toISOString() }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin alert listing failed");
+      return response({ error: "platform_alerts_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  const incidentAction = url.pathname.match(/^\/v1\/platform\/alerts\/([0-9a-f-]{36})\/(acknowledge|resolve)$/i);
+  if (request.method === "POST" && incidentAction) {
+    const incidentId = incidentAction[1];
+    const action = incidentAction[2].toLowerCase();
+    const current = await env.ADMIN_DB.prepare(
+      "SELECT id, status FROM admin_platform_incidents WHERE id = ? AND workspace_id = ?"
+    ).bind(incidentId, workspace).first();
+    if (!current) return response({ error: "platform_incident_not_found" }, 404, allowedOrigin);
+    const targetStatus = action === "acknowledge" ? "acknowledged" : "resolved";
+    if (current.status === targetStatus || (action === "acknowledge" && current.status === "resolved")) {
+      return response({ incident: current, duplicate: true }, 200, allowedOrigin);
+    }
+    if (current.status === "resolved") return response({ error: "platform_incident_already_resolved" }, 409, allowedOrigin);
+    const changed = await env.ADMIN_DB.prepare(
+      `UPDATE admin_platform_incidents SET status = ?,
+        acknowledged_by = CASE WHEN ? = 'acknowledged' THEN ? ELSE acknowledged_by END,
+        acknowledged_at = CASE WHEN ? = 'acknowledged' THEN CURRENT_TIMESTAMP ELSE acknowledged_at END,
+        resolved_by = CASE WHEN ? = 'resolved' THEN ? ELSE resolved_by END,
+        resolved_at = CASE WHEN ? = 'resolved' THEN CURRENT_TIMESTAMP ELSE resolved_at END,
+        updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND workspace_id = ? AND status = ?
+       RETURNING id, fingerprint, source_id, severity, reason_code, status, first_seen_at,
+         last_seen_at, recurrence_count, evidence_observation_id, acknowledged_by,
+         acknowledged_at, resolved_by, resolved_at, created_at, updated_at`
+    ).bind(targetStatus, targetStatus, actor.subject, targetStatus, targetStatus, actor.subject,
+      targetStatus, incidentId, workspace, current.status).first();
+    if (!changed) return response({ error: "platform_incident_transition_conflict" }, 409, allowedOrigin);
+    await env.ADMIN_DB.batch([
+      env.ADMIN_DB.prepare(`INSERT INTO admin_platform_incident_events
+        (id, workspace_id, incident_id, event_type, actor_subject, details_json)
+        VALUES (?, ?, ?, ?, ?, '{}')`).bind(crypto.randomUUID(), workspace, incidentId,
+          action === "acknowledge" ? "incident.acknowledged" : "incident.resolved", actor.subject),
+      env.ADMIN_DB.prepare(`INSERT INTO admin_audit_events
+        (id, workspace_id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json)
+        VALUES (?, ?, ?, ?, ?, 'platform_incident', ?, '{}')`).bind(crypto.randomUUID(), workspace,
+          actor.subject, actor.deviceId, action === "acknowledge" ? "platform.incident.acknowledged" : "platform.incident.resolved", incidentId)
+    ]);
+    return response({ incident: changed, duplicate: false }, 200, allowedOrigin);
+  }
+
 
   return response({ error: "not_found" }, 404, allowedOrigin);
 }
