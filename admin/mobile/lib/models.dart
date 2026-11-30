@@ -202,3 +202,31 @@ List<LaunchReadinessItem> defaultLaunchReadinessItems() => const [
         status: LaunchReadinessStatus.ownerApprovalRequired,
       ),
     ];
+
+
+class CampaignDraft {
+  const CampaignDraft({
+    required this.id,
+    required this.title,
+    required this.language,
+    required this.channel,
+    required this.content,
+    this.status = 'draft',
+  });
+
+  final String id;
+  final String title;
+  final String language;
+  final String channel;
+  final String content;
+  final String status;
+
+  factory CampaignDraft.fromJson(Map<String, dynamic> json) => CampaignDraft(
+        id: (json['id'] ?? '').toString(),
+        title: (json['title'] ?? '').toString(),
+        language: (json['language'] ?? 'ar').toString(),
+        channel: (json['channel'] ?? 'other').toString(),
+        content: (json['content'] ?? '').toString(),
+        status: (json['status'] ?? 'draft').toString(),
+      );
+}
