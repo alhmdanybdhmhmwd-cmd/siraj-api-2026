@@ -112,6 +112,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _incidentsLoading = false;
   String _incidentsError = '';
   int _incidentsRequestVersion = 0;
+  List<LaunchReadinessItem> _launchReadinessItems = [];
+  bool _launchReadinessLoading = false;
+  String _launchReadinessError = '';
+  int _launchReadinessRequestVersion = 0;
   bool _overviewLoading = false;
   String _overviewError = '';
   int _overviewRequestVersion = 0;
@@ -180,6 +184,10 @@ class _AdminHomePageState extends State<AdminHomePage>
     _platformIncidents = [];
     _incidentsLoading = false;
     _incidentsError = '';
+    _launchReadinessItems = [];
+    _launchReadinessLoading = false;
+    _launchReadinessError = '';
+    _launchReadinessRequestVersion++;
     _overviewLoading = false;
     _overviewError = '';
     _platformUsers = [];
@@ -2654,8 +2662,88 @@ class _AdminHomePageState extends State<AdminHomePage>
     );
   }
 
+  Future<void> _loadLaunchReadiness() async {
+    final requestVersion = ++_launchReadinessRequestVersion;
+    if (_token.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _launchReadinessItems = defaultLaunchReadinessItems();
+        _launchReadinessLoading = false;
+        _launchReadinessError = 'سجّل الدخول بحساب المالك لمزامنة لوحة الإطلاق';
+      });
+      return;
+    }
+    setState(() {
+      _launchReadinessLoading = true;
+      _launchReadinessError = '';
+    });
+    try {
+      final data = await _getJson('/v1/launch/readiness');
+      if (!mounted || requestVersion != _launchReadinessRequestVersion) return;
+      final rawItems = data['items'] as List? ?? const [];
+      setState(() {
+        _launchReadinessItems = rawItems
+            .whereType<Map>()
+            .map((item) => LaunchReadinessItem.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _launchReadinessRequestVersion) return;
+      setState(() {
+        _launchReadinessError =
+            error.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted && requestVersion == _launchReadinessRequestVersion) {
+        setState(() => _launchReadinessLoading = false);
+      }
+    }
+  }
+
+  Future<void> _initializeLaunchReadiness() async {
+    if (_token.isEmpty) {
+      await _loadLaunchReadiness();
+      return;
+    }
+    setState(() {
+      _launchReadinessLoading = true;
+      _launchReadinessError = '';
+    });
+    try {
+      final response = await http
+          .post(
+            Uri.parse(_base + '/v1/launch/readiness/initialize'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode != 200) {
+        throw Exception('تعذر تهيئة لوحة الإطلاق؛ تحقق من تطبيق تحديث قاعدة البيانات');
+      }
+      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      final rawItems = data['items'] as List? ?? const [];
+      if (!mounted) return;
+      setState(() {
+        _launchReadinessItems = rawItems
+            .whereType<Map>()
+            .map((item) => LaunchReadinessItem.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _launchReadinessError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _launchReadinessLoading = false);
+    }
+  }
+
   Widget _launchReadinessView() {
-    final items = defaultLaunchReadinessItems();
+    final items = _launchReadinessItems;
     final verified =
         items.where((item) => item.status == LaunchReadinessStatus.verified).length;
     final blocked =
@@ -2693,7 +2781,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             ),
             IconButton(
               tooltip: 'تحديث القائمة',
-              onPressed: () => setState(() {}),
+              onPressed: _launchReadinessLoading ? null : _loadLaunchReadiness,
               icon: const Icon(Icons.refresh),
             ),
           ],
@@ -2703,87 +2791,116 @@ class _AdminHomePageState extends State<AdminHomePage>
           'قائمة متابعة داخل BARQ Admin. الحالات تعكس الأدلة المسجلة فقط؛ لا تعني أن التطبيق جاهز للنشر.',
           style: TextStyle(color: Colors.white70, height: 1.5),
         ),
-        const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _metricCard(
-                    'تم التحقق',
-                    verified.toString() + ' / ' + items.length.toString(),
-                    Icons.verified_outlined,
-                    const Color(0xFF55C99A),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _metricCard(
-                    'عوائق مفتوحة',
-                    blocked.toString(),
-                    Icons.warning_amber_outlined,
-                    _gold,
-                  ),
-                ),
-              ],
+        if (_launchReadinessLoading) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+        ],
+        if (_launchReadinessError.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _emptyState('تعذر مزامنة لوحة الإطلاق', _launchReadinessError),
+          if (_token.isNotEmpty)
+            TextButton(
+              onPressed: _loadLaunchReadiness,
+              child: const Text('إعادة المحاولة'),
             ),
+        ],
+        if (_token.isEmpty) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'المعروض نسخة مرجعية للقراءة فقط. سجّل الدخول لمزامنة القائمة وحفظ تقدمها بين الأجهزة.',
+            style: TextStyle(color: Colors.white60, fontSize: 12),
           ),
-        ),
-        const SizedBox(height: 12),
-        ...items.map((item) => Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.title,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusColor(item.status).withValues(alpha: .14),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            item.status.label,
-                            style: TextStyle(
-                              color: statusColor(item.status),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+        ],
+        if (_token.isNotEmpty && !_launchReadinessLoading && items.isEmpty) ...[
+          const SizedBox(height: 14),
+          _emptyState(
+            'لم تُهيأ لوحة الإطلاق بعد',
+            'أنشئ البنود الافتراضية مرة واحدة لحفظها ضمن مساحة عمل المالك.',
+          ),
+          FilledButton.icon(
+            onPressed: _initializeLaunchReadiness,
+            icon: const Icon(Icons.playlist_add_check),
+            label: const Text('تهيئة لوحة الإطلاق'),
+          ),
+        ],
+        if (items.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _metricCard(
+                  'تم التحقق',
+                  verified.toString() + ' / ' + items.length.toString(),
+                  Icons.verified_outlined,
+                  const Color(0xFF55C99A),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _metricCard(
+                  'عوائق مفتوحة',
+                  blocked.toString(),
+                  Icons.warning_amber_outlined,
+                  _gold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...items.map((item) => Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: statusColor(item.status).withValues(alpha: .14),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              item.status.label,
+                              style: TextStyle(
+                                color: statusColor(item.status),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(item.description,
+                          style: const TextStyle(color: Colors.white70)),
+                      if (item.evidence.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'الدليل / العائق: ' + item.evidence,
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 12,
+                            height: 1.4,
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(item.description,
-                        style: const TextStyle(color: Colors.white70)),
-                    if (item.evidence.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'الدليل / العائق: ' + item.evidence,
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 12,
-                          height: 1.4,
-                        ),
-                      ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            )),
+              )),
+        ],
         const SizedBox(height: 12),
         const Text(
           'حدود الإصدار: لا يتم إنشاء APK أو دمج PR أو النشر أو إطلاق حملة عامة من هذه الشاشة. كل إجراء يحتاج موافقة مستقلة ومحددة من المالك.',
@@ -2821,7 +2938,10 @@ class _AdminHomePageState extends State<AdminHomePage>
                 style: TextStyle(fontWeight: FontWeight.bold)),
             subtitle: const Text('قائمة تحقق وأدلة الإطلاق والنمو'),
             trailing: const Icon(Icons.chevron_left),
-            onTap: () => setState(() => _tab = 7),
+            onTap: () {
+              setState(() => _tab = 7);
+              _loadLaunchReadiness();
+            },
           ),
         ),
         if (_token.isNotEmpty) _activationCodeCard(),
