@@ -49,6 +49,55 @@ test("scheduler safely skips when its database binding is unavailable", async ()
   });
 });
 
+test("scheduled checks execute once per workspace and scheduled slot", async () => {
+  const dueRows = [{
+    workspace_id: "workspace-a",
+    interval_minutes: 60,
+    next_run_at: "2026-12-01 00:00:00"
+  }];
+  const claimedSlots = new Set();
+  const observations = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            all: async () => ({ results: dueRows }),
+            first: async () => ({ ok: 1 }),
+            run: async () => {
+              if (sql.includes("INSERT INTO admin_platform_schedule_runs")) {
+                const key = args[1] + ":" + args[2];
+                if (claimedSlots.has(key)) return { meta: { changes: 0 } };
+                claimedSlots.add(key);
+                return { meta: { changes: 1 } };
+              }
+              if (sql.includes("INSERT INTO admin_platform_observations")) {
+                observations.push(args);
+              }
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    },
+    async batch(statements) {
+      return Promise.all(statements.map(statement => statement.run()));
+    }
+  };
+  const env = { ADMIN_DB: db, ADMIN_TASK_QUEUE: {}, ADMIN_AI: {} };
+  const now = new Date("2026-12-01T00:01:00.000Z");
+
+  const first = await runScheduledPlatformChecks(env, now);
+  const duplicate = await runScheduledPlatformChecks(env, now);
+
+  assert.deepEqual(first, { processed: 1, considered: 1 });
+  assert.deepEqual(duplicate, { processed: 0, considered: 1 });
+  assert.equal(observations.length, 3);
+  assert.equal(observations[0][2], "admin_database");
+  assert.equal(observations[1][3], "unknown");
+  assert.equal(observations[2][3], "unknown");
+});
+
 test("scheduling migration is workspace-scoped, opt-in and duplicate-safe", () => {
   const schema = readFileSync(new URL("./migrations/0016_platform_scheduling.sql", import.meta.url), "utf8");
   assert.match(schema, /enabled INTEGER NOT NULL DEFAULT 0 CHECK \(enabled IN \(0, 1\)\)/);
