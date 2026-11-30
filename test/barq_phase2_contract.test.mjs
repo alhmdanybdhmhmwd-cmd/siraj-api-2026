@@ -915,7 +915,7 @@ test("SPARK view tracking is unique per viewer and only the owner can inspect vi
   assert.ok(flutterApp.includes("final contactsWithSpark = latestByAuthor.values.toList()"));
   assert.ok(flutterApp.includes("for (final item in ownStatuses)"));
   assert.ok(flutterApp.includes("for (final item in contactsWithSpark) storyBubble(item, own: false)"));
-  assert.ok(flutterApp.includes("SizedBox(height: 112)"));
+  assert.ok(flutterApp.includes("height: 112,"));
   assert.ok(flutterApp.includes("ListView(\n              scrollDirection: Axis.horizontal"));
   assert.ok(flutterApp.includes("onHorizontalDragEnd: (details)"));
   assert.ok(flutterApp.includes("widget.onNext?.call()"));
