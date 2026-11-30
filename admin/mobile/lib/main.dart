@@ -4513,7 +4513,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 DropdownButtonFormField<String>(
-                  value: projectKey,
+                  initialValue: projectKey,
                   decoration: const InputDecoration(labelText: 'المشروع'),
                   items: const [
                     DropdownMenuItem(value: 'BARQ', child: Text('BARQ')),
