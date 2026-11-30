@@ -12623,30 +12623,49 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
           setState(() { messages = cached; loading = false; });
         }
       }
-      final pendingBeforeSync = await BarqOfflineQueue.groupConversation(groupId, widget.currentUserId);
-      if (pendingBeforeSync.isNotEmpty && mounted) {
-        setState(() => messages = mergeMessages(messages, pendingBeforeSync));
-      }
+      // Retry queued sends without making the visible server page wait for
+      // secure-storage reads or outbox network requests on older phones.
+      unawaited(BarqOfflineQueue.syncOutbox());
       final page = await Api.groupMessagesPage(groupId);
       _refreshFailureCount = 0;
       _nextRefreshAt = null;
       final data = Api._list(page['messages']);
-      await BarqOfflineQueue.reconcileGroup(groupId, data);
-      final localPending = await BarqOfflineQueue.groupConversation(groupId, widget.currentUserId);
       if (mounted) {
         setState(() {
-        final serverMessages = silent && messages.isNotEmpty ? mergeMessages(messages, data) : data;
-        messages = mergeMessages(serverMessages, localPending);
-        if (!silent || olderMessageCursor == null) {
-          olderMessageCursor = page['nextCursor'] is Map
-              ? Map<String, dynamic>.from(page['nextCursor']) : null;
-        }
-        hasOlderMessages = page['hasMore'] == true || (silent && hasOlderMessages);
-        loading = false;
-      });
+          final serverMessages = silent && messages.isNotEmpty
+              ? mergeMessages(messages, data)
+              : data;
+          messages = serverMessages;
+          if (!silent || olderMessageCursor == null) {
+            olderMessageCursor = page['nextCursor'] is Map
+                ? Map<String, dynamic>.from(page['nextCursor'])
+                : null;
+          }
+          hasOlderMessages = page['hasMore'] == true || (silent && hasOlderMessages);
+          loading = false;
+        });
         unawaited(saveBarqCachedMessages(_messageCacheKey, messages));
         if (BarqFeatures.autoTranslate) _translateMessages(data);
       }
+
+      // Reconcile local queued messages after the server page is already on
+      // screen. This keeps offline sends intact without delaying incoming chat.
+      unawaited(() async {
+        try {
+          await BarqOfflineQueue.reconcileGroup(groupId, data);
+          final localPending = await BarqOfflineQueue.groupConversation(
+            groupId,
+            widget.currentUserId,
+          );
+          if (!mounted) return;
+          setState(() {
+            messages = mergeMessages(messages, localPending);
+          });
+          unawaited(saveBarqCachedMessages(_messageCacheKey, messages));
+        } catch (_) {
+          // Retry queue reconciliation on the next refresh.
+        }
+      }());
     } catch (e) {
       _refreshFailureCount++;
       _nextRefreshAt = DateTime.now().add(
