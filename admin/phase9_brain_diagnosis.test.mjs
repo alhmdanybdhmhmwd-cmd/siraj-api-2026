@@ -64,6 +64,11 @@ test("repair event contract stores only allowlisted test and rollback metadata",
     eventType: "tests.completed", testKey: "arbitrary_workflow", conclusion: "success"
   }).ok, false);
   assert.equal(validateBrainRepairEventInput({ eventType: "rollback.recorded" }).ok, false);
+  assert.equal(validateBrainRepairEventInput({ eventType: "tests.started" }).ok, false);
+  assert.equal(validateBrainRepairEventInput({ eventType: "verification.passed" }).ok, false);
+  assert.equal(validateBrainRepairEventInput({
+    eventType: "verification.passed", commitSha: "c".repeat(40)
+  }).ok, true);
 });
 
 test("diagnosis, repair and evidence APIs require owner authentication before database access", async () => {
