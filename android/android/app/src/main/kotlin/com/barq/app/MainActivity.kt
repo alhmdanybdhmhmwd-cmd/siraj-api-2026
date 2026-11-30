@@ -18,6 +18,7 @@ import java.io.IOException
 
 class MainActivity : FlutterActivity() {
     private val downloadsChannel = "com.barq.app/downloads"
+    private val downloadsSaveLock = Any()
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,11 +39,22 @@ class MainActivity : FlutterActivity() {
                     result.error("invalid_arguments", "Missing file path or name", null)
                     return@setMethodCallHandler
                 }
-                try {
-                    val savedName = saveFileToPublicDownloads(File(path), name)
-                    result.success(savedName)
-                } catch (error: Exception) {
-                    result.error("save_failed", error.message ?: "Unable to save download", null)
+                // File copies may be up to 60 MB. Never run them on the
+                // Android UI thread, especially on older devices such as Galaxy S7.
+                Thread({
+                    try {
+                        val savedName = synchronized(downloadsSaveLock) {
+                            saveFileToPublicDownloads(File(path), name)
+                        }
+                        runOnUiThread { result.success(savedName) }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            result.error("save_failed", error.message ?: "Unable to save download", null)
+                        }
+                    }
+                }, "barq-download-save").apply {
+                    isDaemon = true
+                    start()
                 }
             }
     }
