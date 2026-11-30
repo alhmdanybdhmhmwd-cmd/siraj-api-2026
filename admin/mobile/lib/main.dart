@@ -3005,8 +3005,9 @@ class _AdminHomePageState extends State<AdminHomePage>
             .toList(growable: false);
       });
     } catch (error) {
-      if (mounted) setState(() => _growthFeedbackError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _growthFeedbackError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _growthFeedbackLoading = false);
     }
@@ -3028,8 +3029,9 @@ class _AdminHomePageState extends State<AdminHomePage>
             .toList(growable: false);
       });
     } catch (error) {
-      if (mounted) setState(() => _growthExperimentsError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _growthExperimentsError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _growthExperimentsLoading = false);
     }
@@ -3059,9 +3061,12 @@ class _AdminHomePageState extends State<AdminHomePage>
                   decoration: const InputDecoration(labelText: 'التصنيف'),
                   items: const [
                     DropdownMenuItem(value: 'product', child: Text('المنتج')),
-                    DropdownMenuItem(value: 'usability', child: Text('سهولة الاستخدام')),
-                    DropdownMenuItem(value: 'reliability', child: Text('الاعتمادية')),
-                    DropdownMenuItem(value: 'marketing', child: Text('التسويق')),
+                    DropdownMenuItem(
+                        value: 'usability', child: Text('سهولة الاستخدام')),
+                    DropdownMenuItem(
+                        value: 'reliability', child: Text('الاعتمادية')),
+                    DropdownMenuItem(
+                        value: 'marketing', child: Text('التسويق')),
                     DropdownMenuItem(value: 'other', child: Text('أخرى')),
                   ],
                   onChanged: (value) {
@@ -3102,11 +3107,14 @@ class _AdminHomePageState extends State<AdminHomePage>
     detailsController.dispose();
     if (input == null) return;
     try {
-      await http.post(
-        Uri.parse(_base + '/v1/launch/feedback'),
-        headers: _headers,
-        body: jsonEncode(input),
-      ).timeout(const Duration(seconds: 18)).then((response) {
+      await http
+          .post(
+            Uri.parse(_base + '/v1/launch/feedback'),
+            headers: _headers,
+            body: jsonEncode(input),
+          )
+          .timeout(const Duration(seconds: 18))
+          .then((response) {
         if (response.statusCode != 201) {
           throw Exception('تعذر حفظ الملاحظة');
         }
@@ -3115,7 +3123,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
         );
       }
     }
@@ -3135,20 +3144,31 @@ class _AdminHomePageState extends State<AdminHomePage>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: titleController, maxLength: 160,
-                decoration: const InputDecoration(labelText: 'اسم التجربة')),
-              TextField(controller: hypothesisController, maxLength: 2000,
-                maxLines: 3, decoration: const InputDecoration(labelText: 'الفرضية')),
-              TextField(controller: metricController, maxLength: 200,
-                decoration: const InputDecoration(labelText: 'مقياس النجاح')),
-              TextField(controller: audienceController, maxLength: 500,
-                decoration: const InputDecoration(labelText: 'الجمهور المستهدف (اختياري)')),
+              TextField(
+                  controller: titleController,
+                  maxLength: 160,
+                  decoration: const InputDecoration(labelText: 'اسم التجربة')),
+              TextField(
+                  controller: hypothesisController,
+                  maxLength: 2000,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'الفرضية')),
+              TextField(
+                  controller: metricController,
+                  maxLength: 200,
+                  decoration: const InputDecoration(labelText: 'مقياس النجاح')),
+              TextField(
+                  controller: audienceController,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                      labelText: 'الجمهور المستهدف (اختياري)')),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('إلغاء')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء')),
           FilledButton(
             onPressed: () {
               if (titleController.text.trim().isEmpty ||
@@ -3172,17 +3192,20 @@ class _AdminHomePageState extends State<AdminHomePage>
     audienceController.dispose();
     if (input == null) return;
     try {
-      final response = await http.post(
-        Uri.parse(_base + '/v1/launch/experiments'),
-        headers: _headers,
-        body: jsonEncode(input),
-      ).timeout(const Duration(seconds: 18));
+      final response = await http
+          .post(
+            Uri.parse(_base + '/v1/launch/experiments'),
+            headers: _headers,
+            body: jsonEncode(input),
+          )
+          .timeout(const Duration(seconds: 18));
       if (response.statusCode != 201) throw Exception('تعذر حفظ تجربة النمو');
       await _loadGrowthExperiments();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
         );
       }
     }
@@ -3190,12 +3213,15 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _convertGrowthFeedbackToTask(String feedbackId) async {
     try {
-      final response = await http.post(
-        Uri.parse(_base + '/v1/launch/feedback/convert-task'),
-        headers: _headers,
-        body: jsonEncode({'feedbackId': feedbackId}),
-      ).timeout(const Duration(seconds: 18));
-      if (response.statusCode != 200) throw Exception('تعذر تحويل الملاحظة إلى مهمة');
+      final response = await http
+          .post(
+            Uri.parse(_base + '/v1/launch/feedback/convert-task'),
+            headers: _headers,
+            body: jsonEncode({'feedbackId': feedbackId}),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode != 200)
+        throw Exception('تعذر تحويل الملاحظة إلى مهمة');
       await _loadGrowthFeedback();
       await _load();
     } catch (error) {
