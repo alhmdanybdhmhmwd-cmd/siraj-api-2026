@@ -3191,11 +3191,13 @@ Widget messageReactionBar({
               },
             ),
           ),
-        ActionChip(
+        IconButton.filledTonal(
+          tooltip: 'إضافة تفاعل',
           visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints.tightFor(width: 34, height: 30),
           padding: EdgeInsets.zero,
-          avatar: const Icon(Icons.add_reaction_outlined, size: 16),
-          label: const Text('تفاعل', style: TextStyle(fontSize: 11)),
+          iconSize: 17,
+          icon: const Icon(Icons.add_reaction_outlined),
           onPressed: () async {
             final emoji = await showMessageReactionPicker(context);
             if (emoji == null || !context.mounted) return;
