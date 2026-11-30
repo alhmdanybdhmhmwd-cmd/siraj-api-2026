@@ -1318,6 +1318,47 @@ async function handle(request, env) {
     return response({ health, correlationId, collectedAt: checkedAt }, 200, allowedOrigin);
   }
 
+  if (request.method === "GET" && url.pathname === "/v1/platform/incidents") {
+    const correlationId = crypto.randomUUID();
+    try {
+      const rows = await env.ADMIN_DB.prepare(`
+        SELECT id, event_type, target_id, created_at
+        FROM admin_audit_events
+        WHERE workspace_id = ?
+          AND event_type IN (
+            'task.server_execution.dead_lettered',
+            'task.server_execution.recovered'
+          )
+        ORDER BY created_at DESC, id DESC
+        LIMIT 100
+      `).bind(workspace).all();
+      const latestByTask = new Map();
+      for (const row of rows.results || []) {
+        if (!row.target_id || latestByTask.has(row.target_id)) continue;
+        latestByTask.set(row.target_id, {
+          taskId: row.target_id,
+          status: row.event_type === "task.server_execution.recovered" ? "recovered" : "needs_review",
+          lastEvent: row.event_type,
+          occurredAt: row.created_at
+        });
+      }
+      const incidents = [...latestByTask.values()];
+      await audit(env, workspace, actor, "platform.incidents.listed", "incidents", "dead-letter", {
+        returned: incidents.length, scanned: (rows.results || []).length
+      });
+      return response({
+        incidents,
+        scanned: (rows.results || []).length,
+        truncated: (rows.results || []).length === 100,
+        correlationId,
+        collectedAt: new Date().toISOString()
+      }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin incident listing failed:", correlationId);
+      return response({ error: "platform_incidents_unavailable", correlationId }, 503, allowedOrigin);
+    }
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/platform/users") {
     const parsed = validatePlatformUsersQuery(url);
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
