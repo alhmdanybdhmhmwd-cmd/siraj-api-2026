@@ -84,7 +84,7 @@ test("repair event contract stores only allowlisted test and rollback metadata",
     commitSha: "b".repeat(40)
   }).ok, true);
   assert.equal(validateBrainRepairEventInput({
-    eventType: "rollback.recorded", reasonCode: "verification_failed"
+    eventType: "rollback.recorded", reasonCode: "verification_failed", commitSha: "a".repeat(40)
   }).ok, true);
   assert.equal(validateBrainRepairEventInput({
     eventType: "tests.completed", testKey: "arbitrary_workflow", conclusion: "success"
@@ -92,6 +92,9 @@ test("repair event contract stores only allowlisted test and rollback metadata",
   assert.equal(validateBrainRepairEventInput({ eventType: "rollback.recorded" }).ok, false);
   assert.equal(validateBrainRepairEventInput({ eventType: "tests.started" }).ok, false);
   assert.equal(validateBrainRepairEventInput({ eventType: "verification.passed" }).ok, false);
+  assert.equal(validateBrainRepairEventInput({
+    eventType: "rollback.recorded", reasonCode: "verification_failed"
+  }).ok, false);
   assert.equal(validateBrainRepairEventInput({
     eventType: "verification.passed", commitSha: "c".repeat(40)
   }).ok, true);
