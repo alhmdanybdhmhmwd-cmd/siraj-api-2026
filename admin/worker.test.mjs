@@ -18,7 +18,7 @@ test("platform users and groups endpoints reject unauthenticated requests before
     }
   };
 
-  for (const path of ["/v1/platform/overview", "/v1/platform/configuration", "/v1/platform/health", "/v1/platform/users", "/v1/platform/groups", "/v1/audit"]) {
+  for (const path of ["/v1/platform/overview", "/v1/platform/configuration", "/v1/platform/health", "/v1/platform/incidents", "/v1/platform/users", "/v1/platform/groups", "/v1/audit"]) {
     const result = await worker.fetch(
       new Request("https://admin.example" + path),
       env
