@@ -181,10 +181,10 @@ export function validateBrainRepairBranchInput(value) {
   if (!branchName.startsWith("barq-brain/repair/") ||
       !/^[a-z0-9][a-z0-9-]{2,72}$/.test(branchName.slice("barq-brain/repair/".length)) ||
       !/^[a-f0-9]{40}$/i.test(baseSha) ||
-      (headSha !== null && (typeof headSha !== "string" || !/^[a-f0-9]{40}$/i.test(headSha)))) {
+      (typeof headSha !== "string" || !/^[a-f0-9]{40}$/i.test(headSha))) {
     return { ok: false, error: "invalid_brain_repair_branch" };
   }
-  return { ok: true, value: { branchName, baseSha: baseSha.toLowerCase(), headSha: headSha?.toLowerCase() ?? null } };
+  return { ok: true, value: { branchName, baseSha: baseSha.toLowerCase(), headSha: headSha.toLowerCase() } };
 }
 
 export function validateBrainRepairEventInput(value) {
@@ -1619,7 +1619,17 @@ async function handle(request, env) {
       if (["verified", "blocked", "rolled_back"].includes(plan.status)) {
         return response({ error: "brain_repair_plan_terminal" }, 409, allowedOrigin);
       }
+      if (["tests.started", "tests.completed", "verification.passed", "verification.failed"].includes(item.eventType) &&
+          !["branch_created", "testing"].includes(plan.status)) {
+        return response({ error: "brain_repair_branch_required" }, 409, allowedOrigin);
+      }
       if (item.eventType === "verification.passed") {
+        const branch = await env.ADMIN_DB.prepare(
+          "SELECT head_sha FROM admin_brain_repair_plans WHERE id = ? AND workspace_id = ?"
+        ).bind(planId, workspace).first();
+        if (!branch?.head_sha || branch.head_sha.toLowerCase() !== item.commitSha) {
+          return response({ error: "brain_repair_commit_mismatch" }, 409, allowedOrigin);
+        }
         const testHistory = await env.ADMIN_DB.prepare(`SELECT test_key, conclusion, commit_sha
           FROM admin_brain_repair_events WHERE repair_plan_id = ? AND workspace_id = ?
           AND event_type = 'tests.completed' AND commit_sha = ?`)
@@ -1629,6 +1639,14 @@ async function handle(request, env) {
         if (!requiredTests.every(key => outcomes.some(test => test.test_key === key && test.conclusion === "success")) ||
             outcomes.some(test => test.conclusion !== "success")) {
           return response({ error: "brain_repair_tests_required" }, 409, allowedOrigin);
+        }
+      }
+      if (item.eventType === "tests.completed") {
+        const branch = await env.ADMIN_DB.prepare(
+          "SELECT head_sha FROM admin_brain_repair_plans WHERE id = ? AND workspace_id = ?"
+        ).bind(planId, workspace).first();
+        if (!branch?.head_sha || branch.head_sha.toLowerCase() !== item.commitSha) {
+          return response({ error: "brain_repair_commit_mismatch" }, 409, allowedOrigin);
         }
       }
       let nextStatus = plan.status;
