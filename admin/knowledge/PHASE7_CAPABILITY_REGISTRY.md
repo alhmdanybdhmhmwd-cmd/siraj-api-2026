@@ -28,6 +28,7 @@ A source file or passing unit test is not evidence of live availability. Missing
 | BARQ runtime database and media | existing root `wrangler.toml` declares D1 binding `DB`, AI binding `AI`, and Tigris bucket variable | configuration source present | This inventory does not inspect or reveal secret values and does not establish current binding health |
 | Separate Admin Preview template | `admin/wrangler.toml.example` declares dedicated `ADMIN_DB`, queue bindings, and `ADMIN_AI` placeholders | template present only | It contains placeholders; no Preview resources or credentials are certified as configured |
 | Platform configuration inventory | `GET /v1/platform/configuration` in `admin/worker.js`; Arabic RTL rendering in `admin/mobile/lib/main.dart`; source facts in root `wrangler.toml` and Admin Preview example | source_present; Admin Quality passed on `400a41ee9b51ba9a816fe29ce3a743a633b9c4d7` | Runtime Preview values and physical-device behavior remain unverified; API returns presence flags only, never secret values |
+| Service health diagnostics | `GET /v1/platform/health` in `admin/worker.js`; Arabic RTL diagnostics in `admin/mobile/lib/main.dart` | source_present; new exact-head CI pending | Only Admin D1 is actively probed; AI/queue are configured-only and deployment remains unknown until a trusted provider is connected; live Preview/device unverified |
 | Release and production operations | approval validation exists in Admin Worker | approval gate source present | No deployment, merge, production mutation, or secret rotation is authorized by this registry |
 
 ## Safe configuration facts observed
@@ -57,3 +58,10 @@ The Admin Preview example declares separate placeholder bindings for `ADMIN_DB`,
 - Returns only presence booleans for Admin DB, AI, task queue, media bucket variable, owner identity, and signing-secret configuration, plus runtime mode. It does not expose the values of any secrets or identifiers.
 - The Arabic RTL platform screen loads and displays this inventory and clears it when owner session data is invalidated.
 - Backend/Admin Quality and Worker bundle checks are recorded in `PHASE7_PLATFORM_MANAGEMENT_SCOPE.md`; Flutter verification remains pending after a formatter-only failure was corrected.
+
+
+## Service health diagnostics update
+
+- Added owner-only, audited health diagnostics with a correlation ID.
+- Database status comes from a live `SELECT 1` probe; AI and queue are never marked healthy based on binding presence; deployment remains unknown without provider evidence.
+- New source/test changes are awaiting exact-head CI; no live service health is certified.
