@@ -58,6 +58,7 @@ jobs:
           db.executescript(Path("admin/migrations/0009_launch_readiness.sql").read_text())
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
           db.executescript(Path("admin/migrations/0011_growth_feedback_experiments.sql").read_text())
+          db.executescript(Path("admin/migrations/0012_platform_observations.sql").read_text())
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
           names = {row[0] for row in db.execute(
               "SELECT name FROM sqlite_master WHERE type IN ('table','trigger')"
@@ -67,7 +68,7 @@ jobs:
               "admin_approvals", "admin_audit_events", "admin_project_knowledge",
               "admin_audit_no_update", "admin_audit_no_delete", "admin_owner_devices",
               "admin_owner_sessions", "admin_oidc_nonce_uses", "admin_auth_rate_limits",
-              "admin_owner_refresh_token_history", "admin_brain_conversations", "admin_brain_messages", "admin_owner_activation_codes", "admin_launch_readiness_items", "admin_campaign_drafts", "admin_growth_feedback", "admin_growth_experiments"
+              "admin_owner_refresh_token_history", "admin_brain_conversations", "admin_brain_messages", "admin_owner_activation_codes", "admin_launch_readiness_items", "admin_campaign_drafts", "admin_growth_feedback", "admin_growth_experiments", "admin_platform_observations", "admin_platform_observations_no_update", "admin_platform_observations_no_delete"
           }
           missing = required - names
           assert not missing, f"Missing schema objects: {sorted(missing)}"
@@ -95,6 +96,51 @@ jobs:
                   raise AssertionError("Audit event mutation unexpectedly succeeded")
               except sqlite3.IntegrityError:
                   pass
+          observation = (
+              "obs:1", "preserve-check", "admin_database", "healthy", "service",
+              "2026-11-30T20:00:00.000Z", 30, "high", "probe_ok", "probe-2026-11-30", "ci"
+          )
+          db.execute("""
+              INSERT INTO admin_platform_observations
+                (id, workspace_id, source_id, status, scope, observed_at,
+                 freshness_seconds, confidence, reason_code, correlation_id, created_by)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          """, observation)
+          assert db.execute("""
+              SELECT COUNT(*) FROM admin_platform_observations
+              WHERE workspace_id='preserve-check'
+          """).fetchone()[0] == 1
+          try:
+              db.execute("""
+                  INSERT INTO admin_platform_observations
+                    (id, workspace_id, source_id, status, scope, observed_at,
+                     freshness_seconds, confidence, reason_code, correlation_id, created_by)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              """, ("obs:duplicate", *observation[1:]))
+              raise AssertionError("Duplicate platform observation unexpectedly succeeded")
+          except sqlite3.IntegrityError:
+              pass
+          for statement in (
+              "UPDATE admin_platform_observations SET status='down' WHERE id='obs:1'",
+              "DELETE FROM admin_platform_observations WHERE id='obs:1'"
+          ):
+              try:
+                  db.execute(statement)
+                  raise AssertionError("Platform observation mutation unexpectedly succeeded")
+              except sqlite3.IntegrityError:
+                  pass
+          db.execute("""
+              INSERT INTO admin_platform_observations
+                (id, workspace_id, source_id, status, scope, observed_at,
+                 freshness_seconds, confidence, reason_code, correlation_id, created_by)
+              VALUES ('obs:other', 'owner:test', 'barq_api', 'unknown', 'service',
+                '2026-11-30T20:00:00.000Z', NULL, 'none', '', NULL, 'ci')
+          """)
+          assert db.execute("""
+              SELECT COUNT(*) FROM admin_platform_observations
+              WHERE workspace_id='preserve-check'
+          """).fetchone()[0] == 1, "Workspace observation query leaked another workspace"
+
           db.execute("""
               INSERT INTO admin_owner_devices (id, owner_subject, device_name, platform)
               VALUES ('device:test', 'test', 'CI device', 'android')

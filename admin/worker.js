@@ -13,6 +13,55 @@ const TRANSITIONS = {
 };
 const MAX_JSON_BYTES = 32 * 1024;
 
+
+const PLATFORM_OBSERVATION_SOURCES = new Set([
+  "admin_database", "ai_binding", "task_queue", "deployment", "media_storage", "barq_api"
+]);
+const PLATFORM_OBSERVATION_STATUSES = new Set(["healthy", "degraded", "down", "unknown"]);
+const PLATFORM_OBSERVATION_SCOPES = new Set(["workspace", "service"]);
+const PLATFORM_OBSERVATION_CONFIDENCE = new Set(["high", "medium", "low", "none"]);
+
+export function validatePlatformObservationInput(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { ok: false, error: "invalid_body" };
+  }
+  const sourceId = typeof value.sourceId === "string" ? value.sourceId : "";
+  const status = typeof value.status === "string" ? value.status : "";
+  const scope = typeof value.scope === "string" ? value.scope : "service";
+  const confidence = typeof value.confidence === "string" ? value.confidence : "none";
+  const observedAt = typeof value.observedAt === "string" ? value.observedAt : "";
+  const freshnessSeconds = value.freshnessSeconds === undefined || value.freshnessSeconds === null
+    ? null : value.freshnessSeconds;
+  const reasonCode = typeof value.reasonCode === "string" ? value.reasonCode : "";
+  const correlationId = typeof value.correlationId === "string" ? value.correlationId : "";
+  if (!PLATFORM_OBSERVATION_SOURCES.has(sourceId) ||
+      !PLATFORM_OBSERVATION_STATUSES.has(status) ||
+      !PLATFORM_OBSERVATION_SCOPES.has(scope) ||
+      !PLATFORM_OBSERVATION_CONFIDENCE.has(confidence)) {
+    return { ok: false, error: "invalid_observation_contract" };
+  }
+  const timestamp = Date.parse(observedAt);
+  if (!observedAt || !Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== observedAt ||
+      timestamp > Date.now() + 5 *  60 * 1000) {
+    return { ok: false, error: "invalid_observed_at" };
+  }
+  if (freshnessSeconds !== null &&
+      (!Number.isSafeInteger(freshnessSeconds) || freshnessSeconds < 0 || freshnessSeconds > 31536000)) {
+    return { ok: false, error: "invalid_freshness" };
+  }
+  if (reasonCode.length > 80 || (reasonCode && !/^[a-z0-9][a-z0-9_.-]{0,79}$/.test(reasonCode))) {
+    return { ok: false, error: "invalid_reason_code" };
+  }
+  if (correlationId.length > 64 || (correlationId && !/^[A-Za-z0-9._:-]{8,64}$/.test(correlationId))) {
+    return { ok: false, error: "invalid_correlation_id" };
+  }
+  return {
+    ok: true,
+    value: { sourceId, status, scope, confidence, observedAt,
+      freshnessSeconds, reasonCode, correlationId: correlationId || null }
+  };
+}
+
 export function normalizeAdminActivationCode(value) {
   if (typeof value !== "string") return null;
   const normalized = value.toUpperCase().replace(/[\s-]/g, "");
@@ -1287,6 +1336,75 @@ async function handle(request, env) {
       ownerAccess: configuration.ownerAccess
     });
     return response({ configuration, collectedAt: new Date().toISOString() }, 200, allowedOrigin);
+  }
+
+
+  if (request.method === "POST" && url.pathname === "/v1/platform/observations") {
+    const body = await readJson(request);
+    const parsed = validatePlatformObservationInput(body);
+    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const item = parsed.value;
+    const id = crypto.randomUUID();
+    try {
+      await env.ADMIN_DB.prepare(`
+        INSERT OR IGNORE INTO admin_platform_observations
+          (id, workspace_id, source_id, status, scope, observed_at,
+           freshness_seconds, confidence, reason_code, correlation_id, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(id, workspace, item.sourceId, item.status, item.scope, item.observedAt,
+        item.freshnessSeconds, item.confidence, item.reasonCode, item.correlationId, actor.subject).run();
+      const saved = await env.ADMIN_DB.prepare(`
+        SELECT id, source_id, status, scope, observed_at, freshness_seconds,
+          confidence, reason_code, correlation_id, created_at
+        FROM admin_platform_observations
+        WHERE workspace_id = ? AND source_id = ? AND observed_at = ?
+      `).bind(workspace, item.sourceId, item.observedAt).first();
+      await audit(env, workspace, actor, "platform.observation.recorded", "observation",
+        saved?.id || id, { sourceId: item.sourceId, status: item.status, scope: item.scope });
+      return response({ observation: saved, duplicate: saved?.id !== id }, 201, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin observation write failed");
+      return response({ error: "platform_observation_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "GET" && url.pathname === "/v1/platform/observations") {
+    const sourceId = url.searchParams.get("source") || "";
+    const status = url.searchParams.get("status") || "";
+    const pageRaw = url.searchParams.get("page") || "1";
+    const pageSizeRaw = url.searchParams.get("pageSize") || "25";
+    const page = /^[0-9]+$/.test(pageRaw) ? Number(pageRaw) : 0;
+    const pageSize = /^[0-9]+$/.test(pageSizeRaw) ? Number(pageSizeRaw) : 0;
+    if ((sourceId && !PLATFORM_OBSERVATION_SOURCES.has(sourceId)) ||
+        (status && !PLATFORM_OBSERVATION_STATUSES.has(status)) ||
+        !Number.isSafeInteger(page) || page < 1 || page > 1000000 ||
+        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) {
+      return response({ error: "invalid_observation_query" }, 400, allowedOrigin);
+    }
+    try {
+      const filter = "workspace_id = ? AND (? = '' OR source_id = ?) AND (? = '' OR status = ?)";
+      const count = await env.ADMIN_DB.prepare(`
+        SELECT COUNT(*) AS total FROM admin_platform_observations WHERE ${filter}
+      `).bind(workspace, sourceId, sourceId, status, status).first();
+      const rows = await env.ADMIN_DB.prepare(`
+        SELECT id, source_id, status, scope, observed_at, freshness_seconds,
+          confidence, reason_code, correlation_id, created_at
+        FROM admin_platform_observations WHERE ${filter}
+        ORDER BY observed_at DESC, id DESC LIMIT ? OFFSET ?
+      `).bind(workspace, sourceId, sourceId, status, status, pageSize, (page - 1) * pageSize).all();
+      const observations = rows.results || [];
+      await audit(env, workspace, actor, "platform.observations.listed", "observations", "list", {
+        sourceId: sourceId || null, status: status || null, page, pageSize, returned: observations.length
+      });
+      const total = Math.max(0, Number(count?.total || 0));
+      return response({ observations, page, pageSize, total,
+        totalPages: Math.ceil(total / pageSize), hasPrevious: page > 1,
+        hasNext: page * pageSize < total, collectedAt: new Date().toISOString()
+      }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin observation listing failed");
+      return response({ error: "platform_observations_unavailable" }, 503, allowedOrigin);
+    }
   }
 
   if (request.method === "GET" && url.pathname === "/v1/platform/health") {
