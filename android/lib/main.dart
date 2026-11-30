@@ -3414,10 +3414,7 @@ Future<void> showMessageActions(
       if (context.mounted) showMsg(context, cleanError(error));
     }
   } else if (action == 'copy') {
-    final attachment = _attachmentData(message);
-    final text = field(message, ['body', 'content', 'message']).trim().isNotEmpty
-        ? field(message, ['body', 'content', 'message'])
-        : field(attachment ?? const <String, dynamic>{}, ['caption']);
+    final text = barqMessageTextContent(message);
     if (text.trim().isNotEmpty) {
       await Clipboard.setData(ClipboardData(text: text));
       if (context.mounted) showMsg(context, 'تم نسخ الرسالة');
@@ -3469,7 +3466,7 @@ Future<void> showMessageActions(
   }
 }
 
-String barqForwardMessageCaption(Map<String, dynamic> message) {
+String barqMessageTextContent(Map<String, dynamic> message) {
   final attachment = _attachmentData(message);
   if (attachment != null) return field(attachment, ['caption']).trim();
   return field(message, ['body', 'content', 'message']).trim();
@@ -3477,7 +3474,7 @@ String barqForwardMessageCaption(Map<String, dynamic> message) {
 
 Future<void> forwardBarqMessage(BuildContext context, Map<String, dynamic> message) async {
   final attachment = _attachmentData(message);
-  final forwardedText = barqForwardMessageCaption(message);
+  final forwardedText = barqMessageTextContent(message);
   if (forwardedText.isEmpty && attachment == null) {
     showMsg(context, 'لا يوجد محتوى قابل للتحويل في هذه الرسالة.');
     return;
@@ -11573,9 +11570,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                                 } : null,
                                           onSaveMemory: m['is_ephemeral'] != true && m['is_offline_pending'] != true
                                                ? () async {
-                                                   final caption = field(_attachmentData(m) ?? const <String, dynamic>{}, ['caption']);
-                                                   final content = field(m, ['body', 'content', 'message']).trim().isNotEmpty
-                                                       ? field(m, ['body', 'content', 'message']) : caption;
+                                                   final content = barqMessageTextContent(m);
                                                    if (content.trim().isEmpty) {
                                                      if (context.mounted) showMsg(context, 'لا يوجد نص أو وصف لحفظه في الذكريات.');
                                                      return;
@@ -13303,9 +13298,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                     : null,
                                 onSaveMemory: m['is_ephemeral'] != true && m['is_offline_pending'] != true
                                      ? () async {
-                                         final caption = field(_attachmentData(m) ?? const <String, dynamic>{}, ['caption']);
-                                         final content = field(m, ['body', 'content', 'message']).trim().isNotEmpty
-                                             ? field(m, ['body', 'content', 'message']) : caption;
+                                         final content = barqMessageTextContent(m);
                                          if (content.trim().isEmpty) {
                                            if (context.mounted) showMsg(context, 'لا يوجد نص أو وصف لحفظه في الذكريات.');
                                            return;
