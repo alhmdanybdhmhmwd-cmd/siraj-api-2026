@@ -56,6 +56,24 @@ Added `admin/knowledge/PHASE7_CAPABILITY_REGISTRY.md` as an evidence-based inven
 - Added backend tests for owner-auth gating and the bounded, non-secret, audited response, plus a widget assertion that signed-out users cannot see the inventory.
 - On code head `400a41ee9b51ba9a816fe29ce3a743a633b9c4d7`, Admin Quality passed (run `46482000739`, job `admin-quality`); Worker bundle diagnostics passed (run `46481987128`). Backend tests passed on preceding code SHA `867b7cceb5f76ebfc2f9698b6218e65b17c52f30` (run `46481816764`), which contains the backend route/tests and differs from `400a41e` only by the mobile formatter correction. Flutter quality on `400a41e` remains in progress at the latest poll; the prior attempt failed only the formatter check, which was corrected in `400a41e`. No Flutter pass is claimed yet.
 
+## Service health diagnostics — implementation slice
+
+- Added owner-authenticated `GET /admin/v1/platform/health` (Worker handler `/v1/platform/health`).
+- The Admin D1 status is based on a live `SELECT 1` probe and reports `healthy`, `unavailable`, or `unknown`; probe errors are logged with a correlation ID, not raw exception text in the response.
+- AI and task-queue bindings are explicitly labeled `configured_unverified` when present, or `not_configured`; their presence is not treated as proof of service reachability.
+- Deployment status remains `unknown` until an authorized deployment provider is connected; the endpoint does not invent build/deployment health.
+- Each successful diagnostics response is audited as `platform.health.checked` with status metadata and a correlation ID. No secrets, private records, message content, or user identifiers are returned.
+- Arabic RTL إدارة المنصة now shows the service evidence levels, last-check timestamp, correlation ID, and a manual health-check action. Data is cleared and requests invalidated with owner-session data.
+- Backend route coverage checks owner authentication before DB access and asserts that unknown/configured-only services are not presented as healthy. Widget coverage keeps diagnostics hidden while signed out.
+- This slice is source implementation only until exact-head CI completes. No live Preview, production, or physical-device health is claimed.
+
+## Exact-head CI checkpoint
+
+- Previous verified code head: `a715d88ecca2d0bbd7cada86b86484301dc2cb97`.
+- Backend tests run `46482206130`: success.
+- Admin Quality run `46482205666`: success, including both `admin-quality` and `admin-mobile-quality`; Flutter dependencies, formatter, analyzer, widget tests, AppAuth validation, and Kotlin debug-source compilation passed without packaging an APK.
+- New health-diagnostics changes are later commits and require their own CI evidence before being marked verified.
+
 ## Phase 7 work packages
 
 1. **Platform overview:** aggregate service/account/group indicators, timestamps, availability state, and safe error reporting.
