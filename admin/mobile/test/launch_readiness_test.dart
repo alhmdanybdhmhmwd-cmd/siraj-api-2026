@@ -46,6 +46,29 @@ void main() {
     expect(draft.status, 'draft');
   });
 
+  test('growth metric parser preserves unavailable and source freshness metadata',
+      () {
+    final metric = GrowthMetric.fromJson({
+      'key': 'retention_7d',
+      'label': 'الاحتفاظ خلال 7 أيام',
+      'value': null,
+      'unit': 'percent',
+      'status': 'unavailable',
+      'source': {'id': 'retention', 'status': 'not_configured'},
+      'period': {'key': 'last_30_days'},
+      'scope': 'workspace',
+      'freshness': {'observedAt': null},
+      'confidence': 'none',
+      'reason': 'trusted_analytics_source_not_connected',
+    });
+
+    expect(metric.value, isNull);
+    expect(metric.status, 'unavailable');
+    expect(metric.sourceStatus, 'not_configured');
+    expect(metric.scope, 'workspace');
+    expect(metric.confidence, 'none');
+  });
+
   test('default launch checklist keeps external and approval gates explicit',
       () {
     final items = defaultLaunchReadinessItems();
