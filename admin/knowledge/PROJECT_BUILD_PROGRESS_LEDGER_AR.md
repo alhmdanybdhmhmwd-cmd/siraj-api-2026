@@ -335,3 +335,11 @@
 - أضيف runbook `admin/knowledge/PHASE10_BACKUP_RESTORE_RUNBOOK.md` يحدد حدود الاختبار وخطوات قبول أي استعادة D1 مستقبلية مع إيقاف آمن عند اختلاف الهوية أو السلامة.
 - أضيف job مستقل `phase10-recovery-regressions` إلى BARQ Admin Quality. لم تُعلن نتيجة الاختبار قبل exact-head CI.
 - الاختبار لا يتصل بـCloudflare أو قاعدة مشتركة/إنتاج، ولا ينفذ export أو restore حيًا. لا merge أو deploy أو APK.
+
+
+### المرحلة 10 — دفعة عزل المساحات (2026-12-01)
+
+- أضيف `admin/phase10_isolation.test.py` لتطبيق تسلسل migrations كاملًا في SQLite معزول، ثم اختبار رفض مراجع عابرة لمساحات مختلفة بين observations/incidents وdiagnoses/evidence وrepair plans/events.
+- الاختبار يتحقق كذلك من `integrity_check` و`foreign_key_check` بعد إنشاء العلاقات الصحيحة ورفض العلاقات العابرة.
+- أضيف job مستقل `phase10-isolation-regressions` إلى BARQ Admin Quality. نتيجة الاختبار تنتظر CI على HEAD الجديد؛ لا تُعتبر ناجحة قبل اكتماله.
+- جميع البيانات اصطناعية ومحلية؛ لم يتم الاتصال بقاعدة D1 أو موارد حية.
