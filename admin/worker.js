@@ -1474,9 +1474,15 @@ async function handle(request, env) {
       const [count, rows] = await Promise.all([
         env.ADMIN_DB.prepare("SELECT COUNT(*) AS total FROM admin_brain_diagnoses WHERE workspace_id = ?")
           .bind(workspace).first(),
-        env.ADMIN_DB.prepare(`SELECT id, incident_id, project_key, cause_code, summary, confidence,
-          status, created_at, updated_at FROM admin_brain_diagnoses
-          WHERE workspace_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?`)
+        env.ADMIN_DB.prepare(`SELECT d.id, d.incident_id, d.project_key, d.cause_code, d.summary,
+          d.confidence, d.status, d.created_at, d.updated_at,
+          p.id AS repair_plan_id, p.summary AS repair_summary, p.risk_level,
+          p.status AS repair_status, p.branch_name, p.base_sha,
+          substr(p.head_sha, 1, 12) AS head_commit_short
+          FROM admin_brain_diagnoses d
+          LEFT JOIN admin_brain_repair_plans p
+            ON p.diagnosis_id = d.id AND p.workspace_id = d.workspace_id
+          WHERE d.workspace_id = ? ORDER BY d.updated_at DESC, d.id DESC LIMIT ? OFFSET ?`)
           .bind(workspace, paging.pageSize, (paging.page - 1) * paging.pageSize).all()
       ]);
       const total = Math.max(0, Number(count?.total || 0));
