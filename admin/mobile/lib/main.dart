@@ -408,10 +408,12 @@ class _AdminHomePageState extends State<AdminHomePage>
     try {
       final raw = prefs.getString(_outboxKey);
       if (raw == null) return;
-      final pending = (jsonDecode(raw) as List)
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
+      final pending = normalizeOutboxDrafts(
+        (jsonDecode(raw) as List)
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(),
+      );
       _tasks = mergeOutboxDrafts(_tasks, pending);
     } catch (_) {
       // Ignore malformed local drafts; keep the server/cache snapshot usable.
@@ -1708,7 +1710,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 Uri.parse(_base + '/v1/tasks'),
                 headers: {
                   ..._headers,
-                  'X-Idempotency-Key': item['idempotencyKey'].toString(),
+                  'X-Idempotency-Key': item['idempotencyKey'].toString().trim(),
                 },
                 body: jsonEncode({
                   'title': item['title'],
@@ -1775,12 +1777,14 @@ class _AdminHomePageState extends State<AdminHomePage>
       }
     }
     final raw = prefs.getString(_outboxKey);
-    final pending = raw == null
-        ? <Map<String, dynamic>>[]
-        : (jsonDecode(raw) as List)
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList();
+    final pending = normalizeOutboxDrafts(
+      raw == null
+          ? <Map<String, dynamic>>[]
+          : (jsonDecode(raw) as List)
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList(),
+    );
     pending.add(payload);
     await prefs.setString(_outboxKey, jsonEncode(pending));
     if (mounted) {
