@@ -149,3 +149,13 @@
 - docs/BARQ_PHASE_8_TO_PHASE_9_HANDOFF_AR.md
 
 هذا السجل وثيقة تتبع؛ لا يغيّر runtime أو يمنح صلاحيات نشر أو دمج أو ترحيل.
+
+
+## آخر تحديث للسجل — 2026-11-30
+
+- أضيف توثيق إعادة التحقق على HEAD `f49f69fac2d219e890cf56bc37648d66bbfa43d4`:
+  - Admin Quality run `46502982068`: كلا jobين نجحا، بما فيهما Flutter tests (17/17) وتجميع Kotlin لمصادر Android دون APK.
+  - Backend tests run `46502982066`: success.
+  - Worker Bundle Diagnostics run `46502969446`: success.
+- حدث ملف `PHASE8_LAUNCH_GROWTH_SCOPE.md` لتثبيت هذا الدليل. تحديث التوثيق نفسه أنشأ commit جديداً؛ يجب انتظار CI على HEAD الجديد قبل القول إن كل فحوص exact-head ما زالت خضراء.
+- PR #11 لا يزال Draft/Open وغير مدموج. لا APK، لا migration apply، لا Preview deploy، ولا إنتاج.
