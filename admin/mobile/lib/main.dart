@@ -116,6 +116,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _launchReadinessLoading = false;
   String _launchReadinessError = '';
   int _launchReadinessRequestVersion = 0;
+  List<CampaignDraft> _campaignDrafts = [];
+  bool _campaignDraftsLoading = false;
+  String _campaignDraftsError = '';
+  int _campaignDraftsRequestVersion = 0;
   bool _overviewLoading = false;
   String _overviewError = '';
   int _overviewRequestVersion = 0;
@@ -188,6 +192,10 @@ class _AdminHomePageState extends State<AdminHomePage>
     _launchReadinessLoading = false;
     _launchReadinessError = '';
     _launchReadinessRequestVersion++;
+    _campaignDrafts = [];
+    _campaignDraftsLoading = false;
+    _campaignDraftsError = '';
+    _campaignDraftsRequestVersion++;
     _overviewLoading = false;
     _overviewError = '';
     _platformUsers = [];
@@ -2603,6 +2611,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   _platformGroupsView(),
                   _platformOverviewView(),
                   _launchReadinessView(),
+                  _campaignDraftsView(),
                 ],
               ),
       ),
@@ -2871,6 +2880,257 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Future<void> _loadCampaignDrafts() async {
+    final requestVersion = ++_campaignDraftsRequestVersion;
+    if (_token.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _campaignDrafts = [];
+        _campaignDraftsLoading = false;
+        _campaignDraftsError = 'سجّل الدخول بحساب المالك لعرض مسودات التسويق';
+      });
+      return;
+    }
+    setState(() {
+      _campaignDraftsLoading = true;
+      _campaignDraftsError = '';
+    });
+    try {
+      final data = await _getJson('/v1/launch/campaign-drafts');
+      if (!mounted || requestVersion != _campaignDraftsRequestVersion) return;
+      final rawDrafts = data['drafts'] as List? ?? const [];
+      setState(() {
+        _campaignDrafts = rawDrafts
+            .whereType<Map>()
+            .map((item) => CampaignDraft.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _campaignDraftsRequestVersion) return;
+      setState(() => _campaignDraftsError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _campaignDraftsRequestVersion) {
+        setState(() => _campaignDraftsLoading = false);
+      }
+    }
+  }
+
+  Future<void> _createCampaignDraft() async {
+    if (_token.isEmpty) return;
+    final titleController = TextEditingController();
+    final contentController = TextEditingController();
+    var language = 'ar';
+    var channel = 'social';
+    final draftInput = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('مسودة تسويقية جديدة'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: titleController,
+                  maxLength: 160,
+                  decoration: const InputDecoration(labelText: 'عنوان المسودة'),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: language,
+                  decoration: const InputDecoration(labelText: 'اللغة'),
+                  items: const [
+                    DropdownMenuItem(value: 'ar', child: Text('العربية')),
+                    DropdownMenuItem(value: 'en', child: Text('English')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => language = value);
+                  },
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: channel,
+                  decoration: const InputDecoration(labelText: 'القناة المقترحة'),
+                  items: const [
+                    DropdownMenuItem(value: 'social', child: Text('منصات التواصل')),
+                    DropdownMenuItem(value: 'store_listing', child: Text('وصف المتجر')),
+                    DropdownMenuItem(value: 'community', child: Text('المجتمع')),
+                    DropdownMenuItem(value: 'press', child: Text('بيان إعلامي')),
+                    DropdownMenuItem(value: 'in_app', child: Text('داخل التطبيق')),
+                    DropdownMenuItem(value: 'other', child: Text('أخرى')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => channel = value);
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: contentController,
+                  maxLength: 12000,
+                  maxLines: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'محتوى المسودة',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (titleController.text.trim().isEmpty ||
+                    contentController.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    const SnackBar(content: Text('أدخل العنوان والمحتوى أولًا')),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, {
+                  'title': titleController.text.trim(),
+                  'content': contentController.text.trim(),
+                  'language': language,
+                  'channel': channel,
+                });
+              },
+              child: const Text('حفظ كمسودة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleController.dispose();
+    contentController.dispose();
+    if (draftInput == null) return;
+    try {
+      final response = await http
+          .post(
+            Uri.parse(_base + '/v1/launch/campaign-drafts'),
+            headers: _headers,
+            body: jsonEncode(draftInput),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode != 201) {
+        throw Exception('تعذر حفظ المسودة؛ تحقق من تطبيق تحديث قاعدة البيانات');
+      }
+      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      final draft = CampaignDraft.fromJson(
+        Map<String, dynamic>.from(data['draft'] as Map),
+      );
+      if (!mounted) return;
+      setState(() => _campaignDrafts = [draft, ..._campaignDrafts]);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Widget _campaignDraftsView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'العودة للرئيسية',
+                onPressed: () => setState(() => _tab = 0),
+                icon: const Icon(Icons.arrow_forward),
+              ),
+              const Expanded(
+                child: Text(
+                  'مسودات التسويق',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+              ),
+              IconButton(
+                tooltip: 'تحديث المسودات',
+                onPressed: _campaignDraftsLoading ? null : _loadCampaignDrafts,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          const Text(
+            'مساحة خاصة لإعداد محتوى BARQ بالعربية والإنجليزية. كل العناصر مسودات فقط ولا يوجد نشر أو إرسال خارجي.',
+            style: TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          if (_campaignDraftsLoading) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(),
+          ],
+          if (_campaignDraftsError.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _emptyState('تعذر تحميل المسودات', _campaignDraftsError),
+            if (_token.isNotEmpty)
+              TextButton(
+                onPressed: _loadCampaignDrafts,
+                child: const Text('إعادة المحاولة'),
+              ),
+          ],
+          if (_token.isEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'سجّل الدخول بحساب المالك لعرض المسودات المحفوظة ومزامنتها.',
+              style: TextStyle(color: Colors.white60, fontSize: 12),
+            ),
+          ],
+          if (_token.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: FilledButton.icon(
+                onPressed: _createCampaignDraft,
+                icon: const Icon(Icons.add),
+                label: const Text('إنشاء مسودة'),
+              ),
+            ),
+          if (_token.isNotEmpty && !_campaignDraftsLoading &&
+              _campaignDrafts.isEmpty && _campaignDraftsError.isEmpty)
+            _emptyState('لا توجد مسودات', 'أنشئ أول مسودة تسويقية واحفظها للمراجعة.'),
+          ..._campaignDrafts.map((draft) => Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(draft.title,
+                                style: const TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                          const Text('مسودة',
+                              style: TextStyle(color: _gold, fontSize: 11)),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        (draft.language == 'ar' ? 'العربية' : 'English') +
+                            ' • ' + draft.channel,
+                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                      ),
+                      const SizedBox(height: 10),
+                      SelectableText(draft.content),
+                    ],
+                  ),
+                ),
+              )),
+          const SizedBox(height: 12),
+          const Text(
+            'لا تتوفر في هذه المرحلة أزرار نشر أو إرسال أو حملات مدفوعة. يلزم اعتماد مستقل للمحتوى والجمهور والقناة قبل أي تواصل خارجي.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+          ),
+        ],
+      );
+
   Widget _launchReadinessView() {
     final items = _launchReadinessItems;
     final verified =
@@ -3077,6 +3337,23 @@ class _AdminHomePageState extends State<AdminHomePage>
       children: [
         if (_token.isEmpty) _signInCard(),
         _workspaceCard(),
+        const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x33E8B95B),
+              child: Icon(Icons.campaign_outlined, color: _gold),
+            ),
+            title: const Text('مسودات التسويق',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('كتابة محتوى عربي وإنجليزي دون نشر تلقائي'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              setState(() => _tab = 8);
+              _loadCampaignDrafts();
+            },
+          ),
+        ),
         const SizedBox(height: 12),
         Card(
           child: ListTile(
