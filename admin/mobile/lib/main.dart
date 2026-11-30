@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:io' show Platform;
@@ -159,6 +160,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _online = false;
   bool _syncing = false;
   String? _cacheSavedAt;
+  Timer? _outboxRetryTimer;
+  int _outboxRetryAttempt = 0;
   Map<String, dynamic> _platformSchedule = {
     'enabled': false,
     'intervalMinutes': 60,
@@ -178,6 +181,7 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   @override
   void dispose() {
+    _outboxRetryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _usersSearchController.dispose();
     _groupsSearchController.dispose();
@@ -1645,16 +1649,54 @@ class _AdminHomePageState extends State<AdminHomePage>
     );
   }
 
+  void _cancelOutboxRetry() {
+    _outboxRetryTimer?.cancel();
+    _outboxRetryTimer = null;
+    _outboxRetryAttempt = 0;
+  }
+
+  void _scheduleOutboxRetry(SharedPreferences prefs) {
+    if (!mounted || _token.isEmpty || _apiBase.isEmpty) return;
+    _outboxRetryTimer?.cancel();
+    const delays = [30, 60, 120, 300, 600];
+    final delay = delays[_outboxRetryAttempt.clamp(0, delays.length - 1)];
+    if (_outboxRetryAttempt < delays.length - 1) _outboxRetryAttempt++;
+    _outboxRetryTimer = Timer(Duration(seconds: delay), () async {
+      _outboxRetryTimer = null;
+      if (!mounted || _token.isEmpty || _apiBase.isEmpty) return;
+      final before = prefs.getString(_outboxKey);
+      await _syncOutbox(prefs);
+      final after = prefs.getString(_outboxKey);
+      var cleared = false;
+      try {
+        cleared = before != null &&
+            after != null &&
+            (jsonDecode(before) as List).isNotEmpty &&
+            (jsonDecode(after) as List).isEmpty;
+      } catch (_) {
+        // Keep malformed or uncertain outbox state for the next safe retry.
+      }
+      if (cleared && mounted) await _load();
+    });
+  }
+
   Future<void> _syncOutbox(SharedPreferences prefs) async {
     if (_syncing) return;
     _syncing = true;
     try {
       final raw = prefs.getString(_outboxKey);
-      if (raw == null) return;
+      if (raw == null) {
+        _cancelOutboxRetry();
+        return;
+      }
       final pending = (jsonDecode(raw) as List)
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
+      if (pending.isEmpty) {
+        _cancelOutboxRetry();
+        return;
+      }
       final remaining = <Map<String, dynamic>>[];
       for (final item in pending) {
         try {
@@ -1684,6 +1726,11 @@ class _AdminHomePageState extends State<AdminHomePage>
         }
       }
       await prefs.setString(_outboxKey, jsonEncode(remaining));
+      if (remaining.isEmpty) {
+        _cancelOutboxRetry();
+      } else {
+        _scheduleOutboxRetry(prefs);
+      }
     } finally {
       _syncing = false;
     }
@@ -1775,6 +1822,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   Future<void> _logout() async {
+    _cancelOutboxRetry();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
