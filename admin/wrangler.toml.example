@@ -44,3 +44,7 @@ binding = "ADMIN_AI"
 
 [observability]
 enabled = true
+
+# Opt-in owner monitoring checks run at most every 15 minutes.
+[triggers]
+crons = ["*/15 * * * *"]
