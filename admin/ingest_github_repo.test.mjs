@@ -163,7 +163,6 @@ test("repository reconciliation fetches every indexed page and reports stale and
     assert.deepEqual(report.repositorySnapshot, {
       commitSha: revision,
       treeSha: "ffffffffffffffffffffffffffffffffffffffff",
-      commitTreeSha: "ffffffffffffffffffffffffffffffffffffffff",
       truncated: false
     });
     assert.equal(report.staleRevisions.length, 1);
