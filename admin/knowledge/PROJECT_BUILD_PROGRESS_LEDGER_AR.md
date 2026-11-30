@@ -265,3 +265,15 @@
 - استُكمل البند 9.5 بإضافة عدّاد الإخفاقات المتتالية وتأخير تصاعدي bounded exponential backoff حتى 24 ساعة؛ النجاح يعيد العداد إلى الصفر، والشاشة تعرض عدد الإخفاقات. هذه التغييرات ما زالت بانتظار CI على HEAD النهائي.
 
 - أضيفت إعادة مزامنة تلقائية لصندوق المهام المحلي عند بقاء مهام معلقة: 30 ثانية ثم 60 و120 و300 و600 ثانية كحد أقصى، مع مزامنة فورية عند استئناف التطبيق. لا توجد مراقبة اتصال مستمرة، وتظل مفاتيح idempotency محفوظة حتى نجاح الخادم.
+
+
+### إغلاق التحقق البرمجي للبند 9.4 — 2026-12-01
+
+- PR #22، HEAD النهائي المفحوص: `36bcdeb1152b383f7fb5cbe73d86d7cb180729c9`.
+- Backend tests run `46524303989`: success.
+- BARQ Admin Quality run `46524303784`: job `admin-quality` success وjob `admin-mobile-quality` success.
+- فحوص الهاتف البرمجية شملت Flutter format/analyze/tests، Android SDK/NDK/Gradle، AppAuth manifest processing، وتجميع Kotlin دون إنتاج APK.
+- **الحالة: 9.4 مكتمل برمجياً واجتاز exact-head CI.** لم يحدث merge أو APK أو نشر.
+- فحص Cloudflare Workers Builds الخارجي على PR #22 بقي failure، وهو check منفصل عن GitHub Actions ولا توجد تفاصيل تشخيصية كافية لربطه بفشل كود 9.4. يُتابع كعائق Cloudflare مستقل؛ لا يتم تغيير الإنتاج أو إعدادات Cloudflare دون موافقة.
+- تبقى Preview، واختبار Galaxy S7 الحقيقي، واختبارات Crash Recovery، والتكامل الفعلي لإنشاء/تشغيل فروع الإصلاح مهام قبول تشغيلية مؤجلة.
+
