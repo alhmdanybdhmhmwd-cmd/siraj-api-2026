@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:io' show Platform;
@@ -79,6 +80,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   static const _cacheApprovals = 'barq_admin_approvals_cache';
   static const _cacheAudit = 'barq_admin_audit_cache';
   static const _outboxKey = 'barq_admin_task_outbox';
+  static const _cacheSavedAtKey = 'barq_admin_cache_saved_at';
 
   String _apiBase = '';
   String _token = '';
@@ -157,6 +159,18 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _loading = true;
   bool _online = false;
   bool _syncing = false;
+  String? _cacheSavedAt;
+  Timer? _outboxRetryTimer;
+  int _outboxRetryAttempt = 0;
+  Map<String, dynamic> _platformSchedule = {
+    'enabled': false,
+    'intervalMinutes': 60,
+    'lastStatus': 'unknown',
+  };
+  bool _platformScheduleLoading = false;
+  String _platformScheduleError = '';
+  int _platformScheduleRequestVersion = 0;
+
 
   @override
   void initState() {
@@ -167,6 +181,7 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   @override
   void dispose() {
+    _outboxRetryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _usersSearchController.dispose();
     _groupsSearchController.dispose();
@@ -345,6 +360,8 @@ class _AdminHomePageState extends State<AdminHomePage>
         jsonEncode(approvalData['approvals'] ?? []),
       );
       await prefs.setString(_cacheAudit, jsonEncode(_auditEvents));
+      _cacheSavedAt = DateTime.now().toUtc().toIso8601String();
+      await prefs.setString(_cacheSavedAtKey, _cacheSavedAt!);
       _online = true;
       _connectionMessage = 'متصل ومتزامن';
     } catch (error) {
@@ -356,6 +373,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   void _readCache(SharedPreferences prefs) {
+    _cacheSavedAt = prefs.getString(_cacheSavedAtKey);
     try {
       final workspace = prefs.getString(_cacheWorkspace);
       if (workspace != null)
@@ -417,6 +435,169 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
+
+  Future<void> _loadPlatformSchedule() async {
+    final requestVersion = ++_platformScheduleRequestVersion;
+    if (_token.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _platformScheduleLoading = false;
+        _platformScheduleError = 'سجّل الدخول بحساب المالك لإعداد الجدولة';
+      });
+      return;
+    }
+    setState(() {
+      _platformScheduleLoading = true;
+      _platformScheduleError = '';
+    });
+    try {
+      final data = await _getJson('/v1/platform/schedule');
+      if (!mounted || requestVersion != _platformScheduleRequestVersion) return;
+      setState(() {
+        _platformSchedule = Map<String, dynamic>.from(
+          data['schedule'] as Map? ?? const {},
+        );
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _platformScheduleRequestVersion) return;
+      setState(() => _platformScheduleError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _platformScheduleRequestVersion) {
+        setState(() => _platformScheduleLoading = false);
+      }
+    }
+  }
+
+  Future<void> _savePlatformSchedule({bool? enabled, int? intervalMinutes}) async {
+    final nextEnabled = enabled ?? (_platformSchedule['enabled'] == true);
+    final nextInterval =
+        intervalMinutes ?? (_platformSchedule['intervalMinutes'] as int? ?? 60);
+    setState(() {
+      _platformScheduleLoading = true;
+      _platformScheduleError = '';
+    });
+    try {
+      final result = await http
+          .put(
+            Uri.parse(_base + '/v1/platform/schedule'),
+            headers: _headers,
+            body: jsonEncode({
+              'enabled': nextEnabled,
+              'intervalMinutes': nextInterval,
+            }),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (result.statusCode == 401 && await _refreshSession()) {
+        return _savePlatformSchedule(
+          enabled: nextEnabled,
+          intervalMinutes: nextInterval,
+        );
+      }
+      if (result.statusCode != 200) {
+        throw Exception('تعذر حفظ إعدادات الجدولة');
+      }
+      final data = jsonDecode(result.body) as Map<String, dynamic>;
+      if (!mounted) return;
+      setState(() {
+        _platformSchedule = {
+          ..._platformSchedule,
+          ...Map<String, dynamic>.from(data['schedule'] as Map? ?? const {}),
+          'enabled': nextEnabled,
+          'intervalMinutes': nextInterval,
+        };
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _platformScheduleError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _platformScheduleLoading = false);
+    }
+  }
+
+  Widget _platformScheduleView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          const Text(
+            'جدولة المراقبة والمزامنة',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'تعمل الفحوص السحابية أثناء إغلاق الهاتف إذا كانت خدمة الخادم والجدولة متاحة. الهاتف غير المتصل يعرض آخر نسخة محفوظة ولا يتلقى تحديثات لحظية.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+          ),
+          const SizedBox(height: 12),
+          if (_platformScheduleLoading) const LinearProgressIndicator(),
+          if (_platformScheduleError.isNotEmpty)
+            _emptyState('تعذر تحميل إعدادات الجدولة', _platformScheduleError),
+          Card(
+            child: SwitchListTile(
+              title: const Text('تشغيل الفحوص الدورية'),
+              subtitle: const Text('متوقفة افتراضيًا، ويمكن إيقافها في أي وقت'),
+              value: _platformSchedule['enabled'] == true,
+              onChanged: _platformScheduleLoading || _token.isEmpty
+                  ? null
+                  : (value) => _savePlatformSchedule(enabled: value),
+            ),
+          ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: DropdownButtonFormField<int>(
+                value: (_platformSchedule['intervalMinutes'] as int?) ?? 60,
+                decoration: const InputDecoration(
+                  labelText: 'الفاصل بين الفحوص',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 15, child: Text('كل 15 دقيقة')),
+                  DropdownMenuItem(value: 30, child: Text('كل 30 دقيقة')),
+                  DropdownMenuItem(value: 60, child: Text('كل ساعة')),
+                  DropdownMenuItem(value: 240, child: Text('كل 4 ساعات')),
+                  DropdownMenuItem(value: 1440, child: Text('كل 24 ساعة')),
+                ],
+                onChanged: _platformScheduleLoading || _token.isEmpty
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          _savePlatformSchedule(intervalMinutes: value);
+                        }
+                      },
+              ),
+            ),
+          ),
+          ListTile(
+            title: const Text('آخر نتيجة'),
+            subtitle: Text(
+              (_platformSchedule['lastStatus'] ?? 'unknown').toString(),
+            ),
+          ),
+          ListTile(
+            title: const Text('آخر اكتمال'),
+            subtitle: Text(
+              (_platformSchedule['lastCompletedAt'] ?? 'لم يبدأ بعد').toString(),
+            ),
+          ),
+          ListTile(
+            title: const Text('الإخفاقات المتتالية'),
+            subtitle: Text(
+              (_platformSchedule['consecutiveFailures'] ?? 0).toString(),
+            ),
+          ),
+          const Text(
+            'حالة ربط الطابور والذكاء الاصطناعي ستظل «غير معروفة» ما لم ينجح فحص فعلي لهما؛ وجود الإعداد وحده لا يثبت الاستجابة.',
+            style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
+          ),
+          OutlinedButton.icon(
+            onPressed: _platformScheduleLoading ? null : _loadPlatformSchedule,
+            icon: const Icon(Icons.refresh),
+            label: const Text('تحديث الإعدادات'),
+          ),
+        ],
+      );
 
   Future<void> _loadPlatformGroups({int page = 1}) async {
     final requestVersion = ++_groupsRequestVersion;
@@ -1468,16 +1649,54 @@ class _AdminHomePageState extends State<AdminHomePage>
     );
   }
 
+  void _cancelOutboxRetry() {
+    _outboxRetryTimer?.cancel();
+    _outboxRetryTimer = null;
+    _outboxRetryAttempt = 0;
+  }
+
+  void _scheduleOutboxRetry(SharedPreferences prefs) {
+    if (!mounted || _token.isEmpty || _apiBase.isEmpty) return;
+    _outboxRetryTimer?.cancel();
+    const delays = [30, 60, 120, 300, 600];
+    final delay = delays[_outboxRetryAttempt.clamp(0, delays.length - 1).toInt()];
+    if (_outboxRetryAttempt < delays.length - 1) _outboxRetryAttempt++;
+    _outboxRetryTimer = Timer(Duration(seconds: delay), () async {
+      _outboxRetryTimer = null;
+      if (!mounted || _token.isEmpty || _apiBase.isEmpty) return;
+      final before = prefs.getString(_outboxKey);
+      await _syncOutbox(prefs);
+      final after = prefs.getString(_outboxKey);
+      var cleared = false;
+      try {
+        cleared = before != null &&
+            after != null &&
+            (jsonDecode(before) as List).isNotEmpty &&
+            (jsonDecode(after) as List).isEmpty;
+      } catch (_) {
+        // Keep malformed or uncertain outbox state for the next safe retry.
+      }
+      if (cleared && mounted) await _load();
+    });
+  }
+
   Future<void> _syncOutbox(SharedPreferences prefs) async {
     if (_syncing) return;
     _syncing = true;
     try {
       final raw = prefs.getString(_outboxKey);
-      if (raw == null) return;
+      if (raw == null) {
+        _cancelOutboxRetry();
+        return;
+      }
       final pending = (jsonDecode(raw) as List)
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
+      if (pending.isEmpty) {
+        _cancelOutboxRetry();
+        return;
+      }
       final remaining = <Map<String, dynamic>>[];
       for (final item in pending) {
         try {
@@ -1507,6 +1726,11 @@ class _AdminHomePageState extends State<AdminHomePage>
         }
       }
       await prefs.setString(_outboxKey, jsonEncode(remaining));
+      if (remaining.isEmpty) {
+        _cancelOutboxRetry();
+      } else {
+        _scheduleOutboxRetry(prefs);
+      }
     } finally {
       _syncing = false;
     }
@@ -1618,6 +1842,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       ),
     );
     if (confirmed != true) return;
+    _cancelOutboxRetry();
     _clearPlatformData();
     final prefs = await SharedPreferences.getInstance();
     if (_sessionId.isNotEmpty &&
@@ -1646,6 +1871,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _cacheApprovals,
       _cacheAudit,
       _outboxKey,
+      _cacheSavedAtKey,
     ]) {
       await prefs.remove(key);
     }
@@ -1656,6 +1882,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _refreshToken = '';
       _sessionId = '';
       _activationCode = '';
+      _cacheSavedAt = null;
       _workspace = {};
       _tasks = [];
       _approvals = [];
@@ -2687,6 +2914,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   _campaignDraftsView(),
                   _growthMetricsView(),
                   _brainDiagnosisView(),
+                  _platformScheduleView(),
                 ],
               ),
       ),
@@ -3853,6 +4081,14 @@ class _AdminHomePageState extends State<AdminHomePage>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
       children: [
+        if (!_online && _cacheSavedAt != null)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.cloud_off_outlined, color: Colors.orange),
+              title: const Text('تعرض نسخة محفوظة — البيانات قديمة'),
+              subtitle: Text('آخر مزامنة ناجحة: ${_cacheSavedAt!} بالتوقيت العالمي. ستُحدّث البيانات عند عودة الاتصال.'),
+            ),
+          ),
         if (_token.isEmpty) _signInCard(),
         _workspaceCard(),
         const SizedBox(height: 8),
@@ -3919,6 +4155,22 @@ class _AdminHomePageState extends State<AdminHomePage>
             onTap: () {
               setState(() => _tab = 10);
               _loadBrainDiagnoses();
+            },
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x332785FF),
+              child: Icon(Icons.schedule_outlined, color: _blue),
+            ),
+            title: const Text('جدولة المراقبة والمزامنة',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('فحوص سحابية اختيارية ونسخ محفوظة عند انقطاع الاتصال'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              setState(() => _tab = 11);
+              _loadPlatformSchedule();
             },
           ),
         ),

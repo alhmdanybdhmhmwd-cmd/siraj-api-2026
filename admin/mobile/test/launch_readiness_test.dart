@@ -31,6 +31,40 @@ void main() {
     expect(item.status, LaunchReadinessStatus.notStarted);
   });
 
+  test('offline outbox drafts remain stable and deduplicate by idempotency key', () {
+    final server = [
+      const AdminTask(id: 'server-1', title: 'Already synced', status: 'queued'),
+    ];
+    final pending = [
+      {'idempotencyKey': 'stable-1', 'title': 'Offline task', 'description': 'Saved locally'},
+      {'idempotencyKey': 'stable-1', 'title': 'Duplicate local copy'},
+      {'idempotencyKey': '', 'title': 'Invalid without key'},
+      {'idempotencyKey': 'stable-2', 'title': '   '},
+    ];
+
+    final merged = mergeOutboxDrafts(server, pending);
+
+    expect(merged.map((task) => task.id).toList(), [
+      'local-stable-1',
+      'server-1',
+    ]);
+    expect(merged.first.status, 'draft_offline');
+    expect(merged.first.nextAction, 'سيتم الإرسال عند عودة الاتصال');
+    expect(merged.first.description, 'Saved locally');
+  });
+
+  test('synced server task list is not duplicated by pending outbox replay', () {
+    const server = [
+      AdminTask(id: 'local-stable-1', title: 'Synced task', status: 'queued'),
+    ];
+    final merged = mergeOutboxDrafts(server, [
+      {'idempotencyKey': 'stable-1', 'title': 'Synced task'},
+    ]);
+
+    expect(merged, hasLength(1));
+    expect(merged.single.status, 'queued');
+  });
+
   test('campaign draft model preserves content and always defaults to draft',
       () {
     final draft = CampaignDraft.fromJson({
