@@ -7,7 +7,7 @@ const valid = {
   sourceId: "admin_database",
   status: "healthy",
   scope: "service",
-  observedAt: "2026-11-30T10:00:00.000Z",
+  observedAt: new Date(Date.now() - 1000).toISOString(),
   freshnessSeconds: 30,
   confidence: "high",
   reasonCode: "probe_ok",
