@@ -324,6 +324,23 @@ Future<FilePickerResult?> showBarqMediaPicker(
   }
   if (!context.mounted) return null;
 
+  // Android's legacy gallery provider can open AssetPicker as a blank grey
+  // surface on older devices (notably Android 8). Use the system document
+  // picker instead: it grants temporary access to selected media through the
+  // Storage Access Framework and does not depend on broad gallery permission.
+  if (Platform.isAndroid) {
+    final fileType = requestType == RequestType.image
+        ? FileType.image
+        : requestType == RequestType.video
+            ? FileType.video
+            : FileType.media;
+    return FilePicker.platform.pickFiles(
+      type: fileType,
+      allowMultiple: allowMultiple,
+      withData: withData,
+    );
+  }
+
   final barqColor = Theme.of(context).colorScheme.primary;
   // Use the picker's own ThemeData type to avoid mixing it with material_ui.
   final pickerTheme = AssetPicker.themeData(
