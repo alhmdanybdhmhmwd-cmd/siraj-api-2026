@@ -20,7 +20,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
-import 'package:photo_manager/photo_manager.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:google_mlkit_translation/google_mlkit_translation.dart';
@@ -456,7 +455,11 @@ class _BarqGalleryPickerPageState extends State<BarqGalleryPickerPage> {
       final batch = await album.getAssetListPaged(page: _page, size: _pageSize);
       if (!mounted) return;
       setState(() {
-        if (reset) _assets = batch; else _assets.addAll(batch);
+        if (reset) {
+          _assets = batch;
+        } else {
+          _assets.addAll(batch);
+        }
         _page++; _loading = false; _loadingMore = false;
       });
     } catch (_) {
@@ -541,7 +544,9 @@ class _BarqGalleryPickerPageState extends State<BarqGalleryPickerPage> {
                     : NotificationListener<ScrollNotification>(
                         onNotification: (notification) {
                           if (notification.metrics.pixels >= notification.metrics.maxScrollExtent - 240 &&
-                              !_loadingMore && !_loading) _loadPage(reset: false);
+                              !_loadingMore && !_loading) {
+                            _loadPage(reset: false);
+                          }
                           return false;
                         },
                         child: GridView.builder(
