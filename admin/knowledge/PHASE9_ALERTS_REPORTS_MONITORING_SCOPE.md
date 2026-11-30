@@ -122,3 +122,5 @@ Start with typed contracts, privacy-safe health observation storage/read APIs, a
 - Exact-HEAD CI is pending. Migration 0016 is source-only; no migration, Preview, shared database, production service, or real scheduled trigger has been changed.
 
 - Scheduling retries use bounded exponential backoff (capped at 24 hours); success resets the consecutive-failure counter. The schedule screen displays that counter and allows the owner to disable future checks.
+
+- Mobile outbox reconciliation retries only while pending tasks exist, with a bounded 30-second to 10-minute backoff and an immediate retry on app resume; no constant polling or extra connectivity plugin is required.
