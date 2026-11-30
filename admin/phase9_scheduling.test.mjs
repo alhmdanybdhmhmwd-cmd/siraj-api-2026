@@ -53,6 +53,7 @@ test("scheduled checks execute once per workspace and scheduled slot", async () 
   const dueRows = [{
     workspace_id: "workspace-a",
     interval_minutes: 60,
+    failure_count: 0,
     next_run_at: "2026-12-01 00:00:00"
   }];
   const claimedSlots = new Set();
@@ -104,6 +105,7 @@ test("scheduling migration is workspace-scoped, opt-in and duplicate-safe", () =
   const schema = readFileSync(new URL("./migrations/0016_platform_scheduling.sql", import.meta.url), "utf8");
   assert.match(schema, /enabled INTEGER NOT NULL DEFAULT 0 CHECK \(enabled IN \(0, 1\)\)/);
   assert.match(schema, /interval_minutes BETWEEN 15 AND 1440/);
+  assert.match(schema, /failure_count INTEGER NOT NULL DEFAULT 0/);
   assert.match(schema, /FOREIGN KEY \(workspace_id\) REFERENCES admin_workspaces/);
   assert.match(schema, /UNIQUE \(workspace_id, slot_key\)/);
   assert.match(schema, /admin_platform_schedule_runs_no_delete/);
@@ -114,4 +116,6 @@ test("scheduling migration is workspace-scoped, opt-in and duplicate-safe", () =
   assert.match(source, /WHERE enabled = 1 AND next_run_at IS NOT NULL/);
   assert.match(source, /queue_binding_configured_unverified/);
   assert.match(source, /ai_binding_configured_unverified/);
+  assert.match(source, /failure_count = failure_count \+ 1/);
+  assert.match(source, /retryDelay = Math.min\(1440/);
 });
