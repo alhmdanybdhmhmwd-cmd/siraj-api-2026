@@ -149,7 +149,8 @@ export function validateBrainRepairBranchInput(value) {
   const branchName = typeof value.branchName === "string" ? value.branchName : "";
   const baseSha = typeof value.baseSha === "string" ? value.baseSha : "";
   const headSha = value.headSha == null ? null : value.headSha;
-  if (!/^barq-brain\\/repair\\/[a-z0-9][a-z0-9-]{2,72}$/.test(branchName) ||
+  if (!branchName.startsWith("barq-brain/repair/") ||
+      !/^[a-z0-9][a-z0-9-]{2,72}$/.test(branchName.slice("barq-brain/repair/".length)) ||
       !/^[a-f0-9]{40}$/i.test(baseSha) ||
       (headSha !== null && (typeof headSha !== "string" || !/^[a-f0-9]{40}$/i.test(headSha)))) {
     return { ok: false, error: "invalid_brain_repair_branch" };
@@ -1277,6 +1278,188 @@ async function handle(request, env) {
   if (!actor) return response({ error: "unauthorized" }, 401, allowedOrigin);
   const workspace = await ensureWorkspace(env, actor);
 
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/diagnoses") {
+    const parsed = validateBrainDiagnosisInput(await readJson(request));
+    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const item = parsed.value;
+    try {
+      if (item.incidentId) {
+        const incident = await env.ADMIN_DB.prepare(
+          "SELECT id FROM admin_platform_incidents WHERE id = ? AND workspace_id = ?"
+        ).bind(item.incidentId, workspace).first();
+        if (!incident) return response({ error: "brain_evidence_not_found" }, 404, allowedOrigin);
+      }
+      for (const evidence of item.evidence) {
+        let found;
+        if (evidence.type === "observation") {
+          found = await env.ADMIN_DB.prepare(
+            "SELECT id FROM admin_platform_observations WHERE id = ? AND workspace_id = ?"
+          ).bind(evidence.id, workspace).first();
+        } else if (evidence.type === "incident") {
+          found = await env.ADMIN_DB.prepare(
+            "SELECT id FROM admin_platform_incidents WHERE id = ? AND workspace_id = ?"
+          ).bind(evidence.id, workspace).first();
+        } else {
+          found = await env.ADMIN_DB.prepare(
+            "SELECT run_id FROM admin_platform_ci_runs WHERE run_id = ? AND workspace_id = ?"
+          ).bind(Number(evidence.id), workspace).first();
+        }
+        if (!found) return response({ error: "brain_evidence_not_found" }, 404, allowedOrigin);
+      }
+      const diagnosisId = crypto.randomUUID();
+      const statements = [
+        env.ADMIN_DB.prepare(`INSERT INTO admin_brain_diagnoses
+          (id, workspace_id, incident_id, project_key, cause_code, summary, confidence, status, created_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'diagnosed', ?)`)
+          .bind(diagnosisId, workspace, item.incidentId, item.projectKey, item.causeCode,
+            item.summary, item.confidence, actor.subject),
+        ...item.evidence.map(evidence => env.ADMIN_DB.prepare(`INSERT INTO admin_brain_diagnosis_evidence
+          (id, workspace_id, diagnosis_id, evidence_type, evidence_id)
+          VALUES (?, ?, ?, ?, ?)`).bind(crypto.randomUUID(), workspace, diagnosisId, evidence.type, evidence.id))
+      ];
+      await env.ADMIN_DB.batch(statements);
+      await audit(env, workspace, actor, "brain.diagnosis.created", "brain_diagnosis", diagnosisId,
+        { projectKey: item.projectKey, causeCode: item.causeCode, confidence: item.confidence, evidenceCount: item.evidence.length });
+      return response({ diagnosis: { id: diagnosisId, projectKey: item.projectKey,
+        causeCode: item.causeCode, summary: item.summary, confidence: item.confidence,
+        status: "diagnosed", evidence: item.evidence } }, 201, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Brain diagnosis persistence failed");
+      return response({ error: "brain_diagnosis_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "GET" && url.pathname === "/v1/brain/diagnoses") {
+    const paging = parseReportPagination(url);
+    if (!paging.ok) return response({ error: "invalid_brain_pagination" }, 400, allowedOrigin);
+    try {
+      const [count, rows] = await Promise.all([
+        env.ADMIN_DB.prepare("SELECT COUNT(*) AS total FROM admin_brain_diagnoses WHERE workspace_id = ?")
+          .bind(workspace).first(),
+        env.ADMIN_DB.prepare(`SELECT id, incident_id, project_key, cause_code, summary, confidence,
+          status, created_at, updated_at FROM admin_brain_diagnoses
+          WHERE workspace_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?`)
+          .bind(workspace, paging.pageSize, (paging.page - 1) * paging.pageSize).all()
+      ]);
+      const total = Math.max(0, Number(count?.total || 0));
+      await audit(env, workspace, actor, "brain.diagnoses.listed", "brain_diagnosis", "list",
+        { page: paging.page, pageSize: paging.pageSize, returned: (rows.results || []).length });
+      return response({ diagnoses: rows.results || [], page: paging.page, pageSize: paging.pageSize,
+        total, totalPages: Math.ceil(total / paging.pageSize) }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Brain diagnosis listing failed");
+      return response({ error: "brain_diagnoses_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/repairs") {
+    const parsed = validateBrainRepairPlanInput(await readJson(request));
+    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const item = parsed.value;
+    try {
+      const diagnosis = await env.ADMIN_DB.prepare(
+        "SELECT id, status FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
+      ).bind(item.diagnosisId, workspace).first();
+      if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
+      if (diagnosis.status !== "diagnosed") return response({ error: "brain_diagnosis_not_ready" }, 409, allowedOrigin);
+      const planId = crypto.randomUUID();
+      await env.ADMIN_DB.batch([
+        env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_plans
+          (id, workspace_id, diagnosis_id, summary, risk_level, status, created_by)
+          VALUES (?, ?, ?, ?, ?, 'proposed', ?)`)
+          .bind(planId, workspace, item.diagnosisId, item.summary, item.riskLevel, actor.subject),
+        env.ADMIN_DB.prepare(`UPDATE admin_brain_diagnoses SET status = 'repair_proposed',
+          updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ? AND status = 'diagnosed'`)
+          .bind(item.diagnosisId, workspace),
+        env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
+          (id, workspace_id, repair_plan_id, event_type, created_by)
+          VALUES (?, ?, ?, 'repair.proposed', ?)`).bind(crypto.randomUUID(), workspace, planId, actor.subject)
+      ]);
+      await audit(env, workspace, actor, "brain.repair.proposed", "brain_repair_plan", planId,
+        { diagnosisId: item.diagnosisId, riskLevel: item.riskLevel });
+      return response({ repairPlan: { id: planId, diagnosisId: item.diagnosisId,
+        summary: item.summary, riskLevel: item.riskLevel, status: "proposed" } }, 201, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Brain repair plan persistence failed");
+      return response({ error: "brain_repair_plan_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  const brainBranchMatch = url.pathname.match(/^\/v1\/brain\/repairs\/([0-9a-f-]{36})\/branch$/i);
+  if (request.method === "POST" && brainBranchMatch) {
+    const parsed = validateBrainRepairBranchInput(await readJson(request));
+    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const planId = brainBranchMatch[1], item = parsed.value;
+    try {
+      const changed = await env.ADMIN_DB.prepare(`UPDATE admin_brain_repair_plans
+        SET status = 'branch_created', branch_name = ?, base_sha = ?, head_sha = ?,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND workspace_id = ? AND status = 'proposed'
+        RETURNING id, diagnosis_id, branch_name, base_sha, head_sha, status`)
+        .bind(item.branchName, item.baseSha, item.headSha, planId, workspace).first();
+      if (!changed) return response({ error: "brain_repair_plan_not_ready" }, 409, allowedOrigin);
+      await env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
+        (id, workspace_id, repair_plan_id, event_type, commit_sha, created_by)
+        VALUES (?, ?, ?, 'branch.created', ?, ?)`)
+        .bind(crypto.randomUUID(), workspace, planId, item.headSha || item.baseSha, actor.subject).run();
+      await audit(env, workspace, actor, "brain.repair.branch_recorded", "brain_repair_plan", planId,
+        { branchName: item.branchName, baseSha: item.baseSha.slice(0, 12) });
+      return response({ repairPlan: changed }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Brain branch record failed");
+      return response({ error: "brain_repair_branch_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  const brainRepairEventMatch = url.pathname.match(/^\/v1\/brain\/repairs\/([0-9a-f-]{36})\/events$/i);
+  if (request.method === "POST" && brainRepairEventMatch) {
+    const parsed = validateBrainRepairEventInput(await readJson(request));
+    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const planId = brainRepairEventMatch[1], item = parsed.value;
+    try {
+      const plan = await env.ADMIN_DB.prepare(
+        "SELECT id, diagnosis_id, status FROM admin_brain_repair_plans WHERE id = ? AND workspace_id = ?"
+      ).bind(planId, workspace).first();
+      if (!plan) return response({ error: "brain_repair_plan_not_found" }, 404, allowedOrigin);
+      if (["verified", "blocked", "rolled_back"].includes(plan.status)) {
+        return response({ error: "brain_repair_plan_terminal" }, 409, allowedOrigin);
+      }
+      if (item.eventType === "verification.passed") {
+        const successfulTests = await env.ADMIN_DB.prepare(`SELECT COUNT(*) AS total
+          FROM admin_brain_repair_events WHERE repair_plan_id = ? AND workspace_id = ?
+          AND event_type = 'tests.completed' AND conclusion = 'success'`)
+          .bind(planId, workspace).first();
+        if (!Number(successfulTests?.total || 0)) {
+          return response({ error: "brain_repair_tests_required" }, 409, allowedOrigin);
+        }
+      }
+      let nextStatus = plan.status;
+      if (item.eventType === "branch.created") return response({ error: "use_branch_registration" }, 400, allowedOrigin);
+      if (item.eventType === "tests.started" || item.eventType === "tests.completed") nextStatus = "testing";
+      if (item.eventType === "verification.passed") nextStatus = "verified";
+      if (item.eventType === "verification.failed" || item.eventType === "repair.blocked") nextStatus = "blocked";
+      if (item.eventType === "rollback.recorded") nextStatus = "rolled_back";
+      await env.ADMIN_DB.batch([
+        env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
+          (id, workspace_id, repair_plan_id, event_type, test_key, conclusion, commit_sha, reason_code, created_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .bind(crypto.randomUUID(), workspace, planId, item.eventType, item.testKey,
+            item.conclusion, item.commitSha, item.reasonCode, actor.subject),
+        env.ADMIN_DB.prepare(`UPDATE admin_brain_repair_plans SET status = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND workspace_id = ?`).bind(nextStatus, planId, workspace),
+        ...(nextStatus === "verified" || nextStatus === "blocked" || nextStatus === "rolled_back"
+          ? [env.ADMIN_DB.prepare(`UPDATE admin_brain_diagnoses SET status = ?, updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND workspace_id = ?`).bind(nextStatus, plan.diagnosis_id, workspace)] : [])
+      ]);
+      await audit(env, workspace, actor, "brain.repair.event_recorded", "brain_repair_plan", planId,
+        { eventType: item.eventType, testKey: item.testKey, conclusion: item.conclusion, reasonCode: item.reasonCode });
+      return response({ repairPlan: { id: planId, status: nextStatus }, event: item }, 201, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Brain repair event persistence failed");
+      return response({ error: "brain_repair_event_unavailable" }, 503, allowedOrigin);
+    }
+  }
 
   if (request.method === "POST" && url.pathname === "/v1/auth/activation-code/rotate") {
     const code = createAdminActivationCode();
