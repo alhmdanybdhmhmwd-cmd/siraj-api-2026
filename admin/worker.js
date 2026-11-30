@@ -1313,6 +1313,56 @@ async function handle(request, env) {
   const workspace = await ensureWorkspace(env, actor);
 
 
+  if (url.pathname === "/v1/platform/schedule" && request.method === "GET") {
+    const settings = await env.ADMIN_DB.prepare(`
+      SELECT enabled, interval_minutes, next_run_at, last_started_at,
+        last_completed_at, last_status, updated_at
+      FROM admin_platform_schedule_settings WHERE workspace_id = ?
+    `).bind(workspace).first();
+    return response({ schedule: settings ? {
+      enabled: settings.enabled === 1,
+      intervalMinutes: settings.interval_minutes,
+      nextRunAt: settings.next_run_at,
+      lastStartedAt: settings.last_started_at,
+      lastCompletedAt: settings.last_completed_at,
+      lastStatus: settings.last_status,
+      updatedAt: settings.updated_at
+    } : {
+      enabled: false, intervalMinutes: 60, nextRunAt: null,
+      lastStartedAt: null, lastCompletedAt: null, lastStatus: "unknown",
+      updatedAt: null
+    } }, 200, allowedOrigin);
+  }
+
+  if (url.pathname === "/v1/platform/schedule" && request.method === "PUT") {
+    const body = await readJson(request);
+    if (!body || typeof body.enabled !== "boolean" ||
+        !Number.isSafeInteger(body.intervalMinutes) ||
+        body.intervalMinutes < 15 || body.intervalMinutes > 1440) {
+      return response({ error: "invalid_schedule_settings" }, 400, allowedOrigin);
+    }
+    await env.ADMIN_DB.prepare(`
+      INSERT INTO admin_platform_schedule_settings
+        (workspace_id, enabled, interval_minutes, next_run_at, last_status, updated_by, updated_at)
+      VALUES (?, ?, ?, CASE WHEN ? = 1 THEN datetime('now', '+' || ? || ' minutes') ELSE NULL END,
+        'unknown', ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(workspace_id) DO UPDATE SET
+        enabled = excluded.enabled,
+        interval_minutes = excluded.interval_minutes,
+        next_run_at = CASE WHEN excluded.enabled = 1
+          THEN datetime('now', '+' || excluded.interval_minutes || ' minutes') ELSE NULL END,
+        updated_by = excluded.updated_by,
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(workspace, body.enabled ? 1 : 0, body.intervalMinutes,
+      body.enabled ? 1 : 0, body.intervalMinutes, actor.subject).run();
+    await audit(env, workspace, actor, "platform.schedule.updated", "platform_schedule",
+      workspace, { enabled: body.enabled, intervalMinutes: body.intervalMinutes });
+    return response({ schedule: {
+      enabled: body.enabled, intervalMinutes: body.intervalMinutes,
+      nextRunAt: body.enabled ? "scheduled" : null
+    } }, 200, allowedOrigin);
+  }
+
   if (request.method === "POST" && url.pathname === "/v1/brain/diagnose") {
     const parsed = validateBrainDiagnosisRequest(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
@@ -3352,6 +3402,84 @@ export async function processAdminDeadLetterMessage(message, env) {
   }
 }
 
+export async function runScheduledPlatformChecks(env, now = new Date()) {
+  if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
+  const due = await env.ADMIN_DB.prepare(`
+    SELECT workspace_id, interval_minutes, next_run_at
+    FROM admin_platform_schedule_settings
+    WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= CURRENT_TIMESTAMP
+    ORDER BY next_run_at ASC LIMIT 20
+  `).all();
+  let processed = 0;
+  for (const item of due.results || []) {
+    const scheduledAt = Date.parse(String(item.next_run_at).replace(" ", "T") + "Z");
+    if (!Number.isFinite(scheduledAt)) continue;
+    const slotKey = String(Math.floor(scheduledAt / 60000));
+    const runId = crypto.randomUUID();
+    const claimed = await env.ADMIN_DB.prepare(`
+      INSERT INTO admin_platform_schedule_runs
+        (id, workspace_id, slot_key, status, started_at)
+      VALUES (?, ?, ?, 'running', CURRENT_TIMESTAMP)
+      ON CONFLICT(workspace_id, slot_key) DO NOTHING
+    `).bind(runId, item.workspace_id, slotKey).run();
+    if (!claimed?.meta?.changes) continue;
+    const nextRun = Math.max(15, Math.min(1440, Number(item.interval_minutes) || 60));
+    try {
+      await env.ADMIN_DB.prepare("SELECT 1 AS ok").first();
+      const observedAt = now.toISOString();
+      const observations = [
+        { source: "admin_database", status: "healthy", reason: "scheduled_database_probe_ok", confidence: "high" },
+        { source: "task_queue", status: "unknown", reason: env.ADMIN_TASK_QUEUE ? "queue_binding_configured_unverified" : "queue_binding_not_configured", confidence: "none" },
+        { source: "ai_binding", status: "unknown", reason: env.ADMIN_AI ? "ai_binding_configured_unverified" : "ai_binding_not_configured", confidence: "none" }
+      ];
+      await env.ADMIN_DB.batch(observations.map(observation => env.ADMIN_DB.prepare(`
+        INSERT INTO admin_platform_observations
+          (id, workspace_id, source_id, status, scope, observed_at, freshness_seconds,
+           confidence, reason_code, correlation_id, created_by)
+        VALUES (?, ?, ?, ?, 'service', ?, 900, ?, ?, ?, 'barq-admin-scheduler')
+        ON CONFLICT(workspace_id, correlation_id, source_id) DO NOTHING
+      `).bind(crypto.randomUUID(), item.workspace_id, observation.source,
+        observation.status, observedAt, observation.confidence, observation.reason, runId)));
+      await env.ADMIN_DB.batch([
+        env.ADMIN_DB.prepare(`
+          UPDATE admin_platform_schedule_runs
+          SET status = 'success', reason_code = 'scheduled_checks_completed',
+            completed_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND workspace_id = ? AND status = 'running'
+        `).bind(runId, item.workspace_id),
+        env.ADMIN_DB.prepare(`
+          UPDATE admin_platform_schedule_settings
+          SET last_started_at = CURRENT_TIMESTAMP, last_completed_at = CURRENT_TIMESTAMP,
+            last_status = 'success',
+            next_run_at = datetime('now', '+' || ? || ' minutes'),
+            updated_at = CURRENT_TIMESTAMP
+          WHERE workspace_id = ? AND enabled = 1
+        `).bind(nextRun, item.workspace_id)
+      ]);
+      processed++;
+    } catch (error) {
+      console.error("BARQ Admin scheduled check failed:", String(error?.message || error));
+      await env.ADMIN_DB.batch([
+        env.ADMIN_DB.prepare(`
+          UPDATE admin_platform_schedule_runs
+          SET status = 'failure', reason_code = 'scheduled_check_failed',
+            completed_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND workspace_id = ? AND status = 'running'
+        `).bind(runId, item.workspace_id),
+        env.ADMIN_DB.prepare(`
+          UPDATE admin_platform_schedule_settings
+          SET last_started_at = CURRENT_TIMESTAMP, last_completed_at = CURRENT_TIMESTAMP,
+            last_status = 'failure',
+            next_run_at = datetime('now', '+' || ? || ' minutes'),
+            updated_at = CURRENT_TIMESTAMP
+          WHERE workspace_id = ? AND enabled = 1
+        `).bind(nextRun, item.workspace_id)
+      ]);
+    }
+  }
+  return { processed, considered: (due.results || []).length };
+}
+
 export default {
   async fetch(request, env) {
     try {
@@ -3370,5 +3498,8 @@ export default {
         await processAdminTaskMessage(message, env);
       }
     }
+  },
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runScheduledPlatformChecks(env, new Date(controller.scheduledTime)));
   }
 };
