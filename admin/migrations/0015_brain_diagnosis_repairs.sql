@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS admin_brain_diagnoses (
   workspace_id TEXT NOT NULL,
   incident_id TEXT,
   project_key TEXT NOT NULL CHECK (project_key IN ('BARQ','BARQ Admin')),
-  cause_code TEXT NOT NULL CHECK (cause_code GLOB '[a-z0-9]*' AND length(cause_code) BETWEEN 1 AND 80),
+  cause_code TEXT NOT NULL CHECK (length(cause_code) BETWEEN 1 AND 80 AND cause_code NOT GLOB '*[^a-z0-9_.-]*'),
   summary TEXT NOT NULL CHECK (length(summary) BETWEEN 1 AND 2400),
   confidence TEXT NOT NULL CHECK (confidence IN ('high','medium','low')),
   status TEXT NOT NULL CHECK (status IN ('diagnosed','repair_proposed','verified','blocked','rolled_back')),
