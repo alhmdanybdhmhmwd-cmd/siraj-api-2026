@@ -3234,6 +3234,76 @@ class _AdminHomePageState extends State<AdminHomePage>
             'تعرض هذه الصفحة مؤشرات الاستحواذ والتفعيل والتفاعل والاحتفاظ والإحالات والحملات. لا تُعرض أرقام تقديرية؛ كل قيمة تحتاج مصدرًا موثوقًا وتاريخ تحديث ونطاقًا واضحًا.',
             style: TextStyle(color: Colors.white70, height: 1.5),
           ),
+          if (_token.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: _createGrowthFeedback,
+                  icon: const Icon(Icons.feedback_outlined),
+                  label: const Text('تسجيل ملاحظة'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _createGrowthExperiment,
+                  icon: const Icon(Icons.science_outlined),
+                  label: const Text('إنشاء تجربة نمو'),
+                ),
+              ],
+            ),
+          ],
+          if (_growthFeedbackError.isNotEmpty)
+            _emptyState('تعذر تحميل الملاحظات', _growthFeedbackError),
+          if (_growthFeedbackLoading) const LinearProgressIndicator(),
+          if (_growthFeedback.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Text('ملاحظات المستخدمين والتحسين',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          ],
+          for (final item in _growthFeedback)
+            Card(
+              child: ListTile(
+                title: Text((item['title'] ?? '').toString()),
+                subtitle: Text(
+                  '${item['category']} • ${item['status']}\n${item['details']}',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                isThreeLine: true,
+                trailing: item['status'] == 'converted_to_task'
+                    ? const Icon(Icons.task_alt, color: _gold)
+                    : IconButton(
+                        tooltip: 'تحويل إلى مهمة',
+                        onPressed: () => _convertGrowthFeedbackToTask(
+                          (item['id'] ?? '').toString(),
+                        ),
+                        icon: const Icon(Icons.add_task),
+                      ),
+              ),
+            ),
+          if (_growthExperimentsError.isNotEmpty)
+            _emptyState('تعذر تحميل التجارب', _growthExperimentsError),
+          if (_growthExperimentsLoading) const LinearProgressIndicator(),
+          if (_growthExperiments.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Text('تجارب النمو المحفوظة كمسودات',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          ],
+          for (final experiment in _growthExperiments)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.science_outlined, color: _blue),
+                title: Text((experiment['title'] ?? '').toString()),
+                subtitle: Text(
+                  '${experiment['hypothesis']}\nمقياس النجاح: ${experiment['successMetric']}',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                isThreeLine: true,
+                trailing: const Text('مسودة'),
+              ),
+            ),
           if (_growthMetricsLoading) ...[
             const SizedBox(height: 12),
             const LinearProgressIndicator(),
