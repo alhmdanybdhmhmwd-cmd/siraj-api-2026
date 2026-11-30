@@ -261,7 +261,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           .toList();
       _auditPage = (auditData['page'] as num?)?.toInt() ?? 1;
       _auditTotalPages = (auditData['totalPages'] as num?)?.toInt() ?? 1;
-      _auditTotal = (auditData['total'] as num?)?.toInt() ?? _auditEvents.length;
+      _auditTotal =
+          (auditData['total'] as num?)?.toInt() ?? _auditEvents.length;
       await prefs.setString(_cacheWorkspace, jsonEncode(_workspace));
       await prefs.setString(
         _cacheTasks,
@@ -2921,9 +2922,10 @@ class _AdminHomePageState extends State<AdminHomePage>
       _auditError = '';
     });
     try {
-      final query = Uri.encodeQueryComponent(_auditSearchController.text.trim());
-      final data = await _getJson('/v1/audit?q=' + query +
-          '&page=' + page.toString() + '&pageSize=25');
+      final query =
+          Uri.encodeQueryComponent(_auditSearchController.text.trim());
+      final data = await _getJson(
+          '/v1/audit?q=' + query + '&page=' + page.toString() + '&pageSize=25');
       if (!mounted) return;
       setState(() {
         _auditEvents = (data['events'] as List? ?? [])
@@ -2936,8 +2938,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _auditError =
-          error.toString().replaceFirst('Exception: ', ''));
+      setState(
+          () => _auditError = error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _auditLoading = false);
     }
@@ -2977,7 +2979,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             const Spacer(),
             IconButton(
               tooltip: 'تحديث السجل',
-              onPressed: _auditLoading ? null : () => _loadAudit(page: _auditPage),
+              onPressed:
+                  _auditLoading ? null : () => _loadAudit(page: _auditPage),
               icon: const Icon(Icons.refresh),
             ),
           ]),
