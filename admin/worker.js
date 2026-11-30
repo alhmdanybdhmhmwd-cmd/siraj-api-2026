@@ -97,6 +97,8 @@ export function validatePlatformCiRunInput(value) {
 }
 
 const BRAIN_DIAGNOSIS_PROJECTS = new Set(["BARQ", "BARQ Admin"]);
+const BRAIN_SENSITIVE_TEXT = /(?:\\+?\\d[\\d\\s().-]{7,}\\d|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|(?:bearer\\s+|api[_-]?key|access[_-]?token|password\\s*[:=]))/i;
+
 const BRAIN_DIAGNOSIS_CONFIDENCE = new Set(["high", "medium", "low"]);
 const BRAIN_EVIDENCE_TYPES = new Set(["observation", "incident", "ci_run"]);
 
@@ -110,7 +112,7 @@ export function validateBrainDiagnosisInput(value) {
   const evidence = value.evidence;
   if (!BRAIN_DIAGNOSIS_PROJECTS.has(projectKey) ||
       !/^[a-z0-9][a-z0-9_.-]{0,79}$/.test(causeCode) ||
-      !summary || summary.length > 2400 ||
+      !summary || summary.length > 2400 || BRAIN_SENSITIVE_TEXT.test(summary) ||
       !BRAIN_DIAGNOSIS_CONFIDENCE.has(confidence) ||
       (incidentId !== null && (typeof incidentId !== "string" || !/^[0-9a-f-]{36}$/i.test(incidentId))) ||
       !Array.isArray(evidence) || evidence.length < 1 || evidence.length > 10) {
