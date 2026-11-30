@@ -1329,7 +1329,7 @@ async function handle(request, env) {
   if (url.pathname === "/v1/platform/schedule" && request.method === "GET") {
     const settings = await env.ADMIN_DB.prepare(`
       SELECT enabled, interval_minutes, next_run_at, last_started_at,
-        last_completed_at, last_status, updated_at
+        last_completed_at, last_status, failure_count, updated_at
       FROM admin_platform_schedule_settings WHERE workspace_id = ?
     `).bind(workspace).first();
     return response({ schedule: settings ? {
@@ -1339,10 +1339,11 @@ async function handle(request, env) {
       lastStartedAt: settings.last_started_at,
       lastCompletedAt: settings.last_completed_at,
       lastStatus: settings.last_status,
+      consecutiveFailures: settings.failure_count,
       updatedAt: settings.updated_at
     } : {
       enabled: false, intervalMinutes: 60, nextRunAt: null,
-      lastStartedAt: null, lastCompletedAt: null, lastStatus: "unknown",
+      lastStartedAt: null, lastCompletedAt: null, lastStatus: "unknown", consecutiveFailures: 0,
       updatedAt: null
     } }, 200, allowedOrigin);
   }
@@ -1361,6 +1362,7 @@ async function handle(request, env) {
         interval_minutes = excluded.interval_minutes,
         next_run_at = CASE WHEN excluded.enabled = 1
           THEN datetime('now', '+' || excluded.interval_minutes || ' minutes') ELSE NULL END,
+        failure_count = 0,
         updated_by = excluded.updated_by,
         updated_at = CURRENT_TIMESTAMP
     `).bind(workspace, body.enabled ? 1 : 0, body.intervalMinutes,
@@ -3415,7 +3417,7 @@ export async function processAdminDeadLetterMessage(message, env) {
 export async function runScheduledPlatformChecks(env, now = new Date()) {
   if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
   const due = await env.ADMIN_DB.prepare(`
-    SELECT workspace_id, interval_minutes, next_run_at
+    SELECT workspace_id, interval_minutes, next_run_at, failure_count
     FROM admin_platform_schedule_settings
     WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= CURRENT_TIMESTAMP
     ORDER BY next_run_at ASC LIMIT 20
@@ -3434,6 +3436,8 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
     `).bind(runId, item.workspace_id, slotKey).run();
     if (!claimed?.meta?.changes) continue;
     const nextRun = Math.max(15, Math.min(1440, Number(item.interval_minutes) || 60));
+    const failureCount = Math.max(0, Number(item.failure_count) || 0);
+    const retryDelay = Math.min(1440, nextRun * (2 ** Math.min(failureCount, 4)));
     try {
       await env.ADMIN_DB.prepare("SELECT 1 AS ok").first();
       const observedAt = now.toISOString();
@@ -3460,7 +3464,7 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
         env.ADMIN_DB.prepare(`
           UPDATE admin_platform_schedule_settings
           SET last_started_at = CURRENT_TIMESTAMP, last_completed_at = CURRENT_TIMESTAMP,
-            last_status = 'success',
+            last_status = 'success', failure_count = 0,
             next_run_at = datetime('now', '+' || ? || ' minutes'),
             updated_at = CURRENT_TIMESTAMP
           WHERE workspace_id = ? AND enabled = 1
@@ -3479,11 +3483,11 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
         env.ADMIN_DB.prepare(`
           UPDATE admin_platform_schedule_settings
           SET last_started_at = CURRENT_TIMESTAMP, last_completed_at = CURRENT_TIMESTAMP,
-            last_status = 'failure',
+            last_status = 'failure', failure_count = failure_count + 1,
             next_run_at = datetime('now', '+' || ? || ' minutes'),
             updated_at = CURRENT_TIMESTAMP
           WHERE workspace_id = ? AND enabled = 1
-        `).bind(nextRun, item.workspace_id)
+        `).bind(retryDelay, item.workspace_id)
       ]);
     }
   }
