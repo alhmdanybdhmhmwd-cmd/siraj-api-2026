@@ -3431,9 +3431,12 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
     const claimed = await env.ADMIN_DB.prepare(`
       INSERT INTO admin_platform_schedule_runs
         (id, workspace_id, slot_key, status, started_at)
-      VALUES (?, ?, ?, 'running', CURRENT_TIMESTAMP)
+      SELECT ?, workspace_id, ?, 'running', CURRENT_TIMESTAMP
+      FROM admin_platform_schedule_settings
+      WHERE workspace_id = ? AND enabled = 1
+        AND next_run_at = ? AND next_run_at <= CURRENT_TIMESTAMP
       ON CONFLICT(workspace_id, slot_key) DO NOTHING
-    `).bind(runId, item.workspace_id, slotKey).run();
+    `).bind(runId, slotKey, item.workspace_id, item.next_run_at).run();
     if (!claimed?.meta?.changes) continue;
     const nextRun = Math.max(15, Math.min(1440, Number(item.interval_minutes) || 60));
     const failureCount = Math.max(0, Number(item.failure_count) || 0);
@@ -3467,8 +3470,8 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
             last_status = 'success', failure_count = 0,
             next_run_at = datetime('now', '+' || ? || ' minutes'),
             updated_at = CURRENT_TIMESTAMP
-          WHERE workspace_id = ? AND enabled = 1
-        `).bind(nextRun, item.workspace_id)
+          WHERE workspace_id = ? AND enabled = 1 AND next_run_at = ?
+        `).bind(nextRun, item.workspace_id, item.next_run_at)
       ]);
       processed++;
     } catch (error) {
@@ -3486,8 +3489,8 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
             last_status = 'failure', failure_count = failure_count + 1,
             next_run_at = datetime('now', '+' || ? || ' minutes'),
             updated_at = CURRENT_TIMESTAMP
-          WHERE workspace_id = ? AND enabled = 1
-        `).bind(retryDelay, item.workspace_id)
+          WHERE workspace_id = ? AND enabled = 1 AND next_run_at = ?
+        `).bind(retryDelay, item.workspace_id, item.next_run_at)
       ]);
     }
   }
