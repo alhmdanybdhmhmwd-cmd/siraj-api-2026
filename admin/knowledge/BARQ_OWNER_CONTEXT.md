@@ -394,3 +394,11 @@ This section supersedes any wording in earlier sections (including sections 9, 1
 - These are CI/offline results only. They do not prove live Preview deployment, shared D1 migration, live Google OIDC, live BARQ Brain retrieval/indexing, production availability, or physical-device behavior.
 - Stage 6 remains IN PROGRESS. Outstanding gates include Cloudflare build-log diagnosis, isolated Preview verification for Users/Groups and Brain knowledge, the Stage 5 knowledge freshness/citation/conflict/injection/isolation acceptance carried into this stage, and an isolated end-to-end automatic incident repair demonstration.
 - PR #11 remains Draft/open. No merge, production deployment, D1 migration, production data change, APK packaging, paid resource creation, or account mutation was performed.
+
+
+## 12. Unified project progress ledger — 2026-11-30
+
+- The current cross-project build/status ledger is admin/knowledge/PROJECT_BUILD_PROGRESS_LEDGER_AR.md.
+- It tracks BARQ and BARQ Admin separately, including phase status, exact PR/branch/commit references, CI evidence, external blockers, deferred tests, and the next resume point.
+- The ledger does not replace this owner-decision context, the BARQ master plan, or the phase-specific scope/handoff files. If a status conflicts, verify the current GitHub head and exact workflow evidence before updating it.
+- BARQ's existing master-plan file is named BARQ_12_PHASE_MASTER_PLAN_AR.md but its current content explicitly lists 14 stages; do not silently renumber or merge stages. BARQ Admin retains its separate 12-stage roadmap.
