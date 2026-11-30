@@ -65,6 +65,7 @@ void main() {
 
     expect(metric.value, isNull);
     expect(metric.status, 'unavailable');
+    expect(metric.sourceId, 'retention');
     expect(metric.sourceStatus, 'not_configured');
     expect(metric.scope, 'workspace');
     expect(metric.confidence, 'none');
