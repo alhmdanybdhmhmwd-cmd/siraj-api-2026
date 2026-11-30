@@ -28,6 +28,8 @@ test("BARQ Brain diagnosis rejects arbitrary project, text, confidence and unsaf
     { ...validDiagnosis, causeCode: "phone:+967123456789" },
     { ...validDiagnosis, summary: "x".repeat(2401) },
     { ...validDiagnosis, confidence: "certain" },
+    { ...validDiagnosis, summary: "User called from +967 777 123 456" },
+    { ...validDiagnosis, summary: "Credential: access_token=abc123" },
     { ...validDiagnosis, evidence: [] },
     { ...validDiagnosis, evidence: Array(11).fill({ type: "observation", id: uuid }) },
     { ...validDiagnosis, evidence: [{ type: "observation", id: "not-a-uuid" }] },
@@ -43,6 +45,9 @@ test("repair plan and isolated branch contracts reject production-shaped or malf
   }).ok, true);
   assert.equal(validateBrainRepairPlanInput({
     diagnosisId: uuid, summary: "x".repeat(2401), riskLevel: "low"
+  }).ok, false);
+  assert.equal(validateBrainRepairPlanInput({
+    diagnosisId: uuid, summary: "Owner email owner@example.com", riskLevel: "low"
   }).ok, false);
   assert.equal(validateBrainRepairBranchInput({
     branchName: "barq-brain/repair/queue-lease-guard", baseSha: "a".repeat(40)
