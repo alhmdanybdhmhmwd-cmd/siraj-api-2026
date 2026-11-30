@@ -1659,7 +1659,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (!mounted || _token.isEmpty || _apiBase.isEmpty) return;
     _outboxRetryTimer?.cancel();
     const delays = [30, 60, 120, 300, 600];
-    final delay = delays[_outboxRetryAttempt.clamp(0, delays.length - 1)];
+    final delay = delays[_outboxRetryAttempt.clamp(0, delays.length - 1).toInt()];
     if (_outboxRetryAttempt < delays.length - 1) _outboxRetryAttempt++;
     _outboxRetryTimer = Timer(Duration(seconds: delay), () async {
       _outboxRetryTimer = null;
