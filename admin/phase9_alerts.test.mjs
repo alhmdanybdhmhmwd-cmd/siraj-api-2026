@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import worker, { validatePlatformAlertInput } from "./worker.js";
+import worker, { validatePlatformAlertInput, validatePlatformReportQuery } from "./worker.js";
 
 const validAlert = {
   sourceId: "admin_database",
@@ -61,4 +61,35 @@ test("incident schema deduplicates active fingerprints and preserves immutable l
   assert.match(workerSource, /ON CONFLICT\(workspace_id, fingerprint\) WHERE status IN \('open','acknowledged'\)/);
   assert.match(workerSource, /WHERE id = \? AND workspace_id = \? AND status = \?/);
   assert.doesNotMatch(schema, /phone|message_body|media_url|private_messages|group_messages/i);
+});
+
+test("platform report query enforces bounded windows and pagination", () => {
+  const from = new Date(Date.now() - 7 * 86400000).toISOString();
+  const to = new Date().toISOString();
+  const params = new URLSearchParams({ kind: "all", from, to, page: "2", pageSize: "20" });
+  assert.deepEqual(validatePlatformReportQuery(params), {
+    ok: true, value: { kind: "all", from, to, page: 2, pageSize: 20, offset: 20 }
+  });
+  for (const invalid of [
+    new URLSearchParams({ kind: "messages", from, to }),
+    new URLSearchParams({ kind: "all", from: "yesterday", to }),
+    new URLSearchParams({ kind: "all", from: new Date(Date.now() - 40 * 86400000).toISOString(), to }),
+    new URLSearchParams({ kind: "all", from, to, pageSize: "500" }),
+    new URLSearchParams({ kind: "all", from, to, page: "0" })
+  ]) assert.equal(validatePlatformReportQuery(invalid).ok, false);
+});
+
+test("platform report route requires owner authentication before database access", async () => {
+  let databaseCalls = 0;
+  const env = { ADMIN_DB: { prepare() {
+    databaseCalls += 1;
+    throw new Error("unauthenticated_report_request_must_not_query_database");
+  } } };
+  const from = new Date(Date.now() - 86400000).toISOString();
+  const to = new Date().toISOString();
+  const request = new Request(`https://admin.example/v1/platform/reports?kind=all&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+  const result = await worker.fetch(request, env);
+  assert.equal(result.status, 401);
+  assert.deepEqual(await result.json(), { error: "unauthorized" });
+  assert.equal(databaseCalls, 0);
 });
