@@ -240,3 +240,19 @@ For commit `6fec4f629c0ff2857d4c9d997c72895b11b97579`:
 - Earlier exact-head verification on `bffaf14...` passed both workflows, including the full Admin mobile job. This does not substitute for the latest SHA.
 - Remaining Phase 5/6 gaps: authoritative freshness reconciliation against the exact repository tree/revision, semantic/immutable rename confirmation, requirement-vs-code-vs-test evidence reconciliation, isolated live Preview, end-to-end incident repair, and physical-device acceptance.
 - PR #11 remains Draft/open and unmerged. No APK, Preview deployment, production deployment, migration, or production data mutation was performed.
+
+## Exact-head continuation — 2026-11-30, freshness reconciliation
+
+- Current code head: `edf34b8ff2ab4ed31654409fd138f43a7330d80d`.
+- Added an explicit reconciliation result: `freshness` is `unknown` without a verified exact repository snapshot, `incomplete` when any current file/chunk is not fully indexed, and `fresh` only when the exact commit/tree snapshot is complete and all eligible current paths have complete chunk coverage.
+- Added `authoritativeFreshnessVerified` so consumers can distinguish authoritative freshness from ordinary chunk completeness.
+- Added tests for no snapshot, exact complete commit/tree, mixed-revision chunks, and missing/unknown source revisions. Unknown or stale chunks remain visible in `notYetIndexed`; they cannot make the repository appear fresh.
+- Exact-head evidence on `edf34b8ff2ab4ed31654409fd138f43a7330d80d`:
+  - Backend tests: **passed** — run `46446471152`.
+  - BARQ Worker Bundle Diagnostics: **passed** — run `46446457935`.
+  - Admin Quality job: **passed** in runs `46446471053` and `46446457951`.
+  - Admin Mobile Quality: **still running** in both runs at the latest check; Android setup/test steps had not completed. Do not claim full mobile CI yet.
+- Phase 5 still needs full conflict reconciliation and exact retrieval/citation acceptance across both project scopes.
+- Phase 6 still needs isolated live Preview and an end-to-end synthetic incident repair demonstration. Physical-device acceptance remains pending.
+- Phase 7 preparation remains limited to the existing read-only platform overview and health indicators; formal phase transition is not declared.
+- PR #11 remains Draft/open and unmerged. No APK, deployment, migration, production data mutation, or destructive action was performed.
