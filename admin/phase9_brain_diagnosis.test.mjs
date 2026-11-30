@@ -65,8 +65,12 @@ test("repair plan and isolated branch contracts reject production-shaped or malf
     diagnosisId: uuid, summary: "Owner email owner@example.com", riskLevel: "low"
   }).ok, false);
   assert.equal(validateBrainRepairBranchInput({
-    branchName: "barq-brain/repair/queue-lease-guard", baseSha: "a".repeat(40)
+    branchName: "barq-brain/repair/queue-lease-guard", baseSha: "a".repeat(40),
+    headSha: "b".repeat(40)
   }).ok, true);
+  assert.equal(validateBrainRepairBranchInput({
+    branchName: "barq-brain/repair/queue-lease-guard", baseSha: "a".repeat(40)
+  }).ok, false);
   for (const branchName of ["main", "production", "barq-brain/repair/x", "barq-brain/repair/../../prod"]) {
     assert.equal(validateBrainRepairBranchInput({ branchName, baseSha: "a".repeat(40) }).ok, false);
   }
