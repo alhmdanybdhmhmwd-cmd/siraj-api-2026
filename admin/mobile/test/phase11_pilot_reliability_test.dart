@@ -74,3 +74,4 @@ void main() {
     expect(normalized.single['priority'], 'high');
   });
 }
+
