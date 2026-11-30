@@ -3761,7 +3761,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           Expanded(
                             child: Text(
                               item.title,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -4656,8 +4657,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                           ),
                           Text(
                             (incident['severity'] ?? 'unknown').toString(),
-                            style:
-                                const TextStyle(color: _gold, fontSize: 12),
+                            style: const TextStyle(color: _gold, fontSize: 12),
                           ),
                         ]),
                         const SizedBox(height: 5),
