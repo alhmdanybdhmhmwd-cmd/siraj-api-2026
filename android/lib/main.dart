@@ -12153,6 +12153,7 @@ class SparkMediaViewer extends StatefulWidget {
 
 class _SparkMediaViewerState extends State<SparkMediaViewer> {
   final TextEditingController _replyController = TextEditingController();
+  final PageController _mediaPageController = PageController();
   bool _sendingReply = false;
   late int _viewCount;
   int _currentMediaIndex = 0;
@@ -12177,10 +12178,10 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
   void _startStoryTimer() {
     _storyTimer?.cancel();
     _storyProgress = 0;
-    if (widget.sequenceLength <= 1 || _recordingAudioReply || _uploadingAudioReply) return;
-    final hasVideo = widget.media.isNotEmpty && widget.media.any((item) =>
-      (item['contentType'] ?? '').toString().startsWith('video/'));
-    if (hasVideo) return; // Videos advance when the viewer explicitly moves on.
+    if ((widget.sequenceLength <= 1 && widget.media.length <= 1) || _recordingAudioReply || _uploadingAudioReply) return;
+    final currentIsVideo = widget.media.isNotEmpty && _currentMediaIndex < widget.media.length &&
+      (widget.media[_currentMediaIndex]['contentType'] ?? '').toString().startsWith('video/');
+    if (currentIsVideo) return; // Video playback is controlled by its player.
     const tick = Duration(milliseconds: 100);
     _storyTimer = Timer.periodic(tick, (timer) {
       if (!mounted || _recordingAudioReply || _uploadingAudioReply) {
@@ -12190,7 +12191,7 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
       setState(() => _storyProgress = (_storyProgress + tick.inMilliseconds / _storyDuration.inMilliseconds).clamp(0.0, 1.0));
       if (_storyProgress >= 1) {
         timer.cancel();
-        widget.onNext?.call();
+        _moveStory(true);
       }
     });
   }
@@ -12199,15 +12200,25 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
     if (_recordingAudioReply || _uploadingAudioReply) return;
     _storyTimer?.cancel();
     if (forward) {
-      if (widget.onNext != null) widget.onNext!.call();
-      else if (_currentMediaIndex + 1 < widget.media.length) {
-        setState(() => _currentMediaIndex++);
+      if (_currentMediaIndex + 1 < widget.media.length) {
+        _mediaPageController.nextPage(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        );
+      } else if (widget.onNext != null) {
+        widget.onNext!.call();
       } else {
         Navigator.pop(context);
       }
     } else {
-      if (widget.onPrevious != null) widget.onPrevious!.call();
-      else if (_currentMediaIndex > 0) setState(() => _currentMediaIndex--);
+      if (_currentMediaIndex > 0) {
+        _mediaPageController.previousPage(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        );
+      } else {
+        widget.onPrevious?.call();
+      }
     }
   }
 
@@ -12337,6 +12348,7 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
   @override
   void dispose() {
     _storyTimer?.cancel();
+    _mediaPageController.dispose();
     _audioRecordingTimer?.cancel();
     if (_recordingAudioReply) _audioRecorder.stop();
     _audioRecorder.dispose();
@@ -12448,8 +12460,12 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                     ),
                   )
                 : PageView.builder(
+                    controller: _mediaPageController,
                     itemCount: widget.media.length,
-                    onPageChanged: (index) => setState(() => _currentMediaIndex = index),
+                    onPageChanged: (index) {
+                      setState(() => _currentMediaIndex = index);
+                      _startStoryTimer();
+                    },
                     itemBuilder: (context, index) {
                       final item = widget.media[index];
                       final attachmentId = (item['attachmentId'] ?? '').toString();
