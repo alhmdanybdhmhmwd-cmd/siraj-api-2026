@@ -57,6 +57,7 @@ jobs:
           db.executescript(Path("admin/migrations/0008_owner_activation_codes.sql").read_text())
           db.executescript(Path("admin/migrations/0009_launch_readiness.sql").read_text())
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
+          db.executescript(Path("admin/migrations/0011_growth_feedback_experiments.sql").read_text())
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
           names = {row[0] for row in db.execute(
               "SELECT name FROM sqlite_master WHERE type IN ('table','trigger')"
@@ -66,7 +67,7 @@ jobs:
               "admin_approvals", "admin_audit_events", "admin_project_knowledge",
               "admin_audit_no_update", "admin_audit_no_delete", "admin_owner_devices",
               "admin_owner_sessions", "admin_oidc_nonce_uses", "admin_auth_rate_limits",
-              "admin_owner_refresh_token_history", "admin_brain_conversations", "admin_brain_messages", "admin_owner_activation_codes", "admin_launch_readiness_items", "admin_campaign_drafts", "admin_campaign_drafts"
+              "admin_owner_refresh_token_history", "admin_brain_conversations", "admin_brain_messages", "admin_owner_activation_codes", "admin_launch_readiness_items", "admin_campaign_drafts", "admin_growth_feedback", "admin_growth_experiments"
           }
           missing = required - names
           assert not missing, f"Missing schema objects: {sorted(missing)}"
@@ -157,6 +158,14 @@ jobs:
           assert db.execute("SELECT code_hash FROM admin_owner_activation_codes WHERE owner_subject='test-owner'").fetchone()[0] == "hash-v2"
           db.execute("INSERT INTO admin_launch_readiness_items (id, workspace_id, item_key, title, updated_by) VALUES ('launch:a', 'owner:test', 'preview', 'Preview isolation', 'test')")
           assert db.execute("SELECT item_key FROM admin_launch_readiness_items WHERE workspace_id='owner:test'").fetchone()[0] == "preview"
+          db.execute("INSERT INTO admin_growth_feedback (id, workspace_id, category, title, details, created_by, updated_by) VALUES ('feedback:a', 'owner:test', 'usability', 'Slow onboarding', 'Users report too many steps', 'test', 'test')")
+          db.execute("INSERT INTO admin_growth_experiments (id, workspace_id, feedback_id, title, hypothesis, success_metric, created_by, updated_by) VALUES ('experiment:a', 'owner:test', 'feedback:a', 'Simplify onboarding', 'Fewer steps improve activation', 'activation rate', 'test', 'test')")
+          assert db.execute("SELECT status FROM admin_growth_experiments WHERE id='experiment:a'").fetchone()[0] == "draft"
+          try:
+              db.execute("UPDATE admin_growth_experiments SET status='running' WHERE id='experiment:a'")
+              raise AssertionError("Growth experiment unexpectedly left draft state")
+          except sqlite3.IntegrityError:
+              pass
           assert db.execute("SELECT id FROM admin_launch_readiness_items WHERE workspace_id='owner:other'").fetchone() is None
           try:
               db.execute("UPDATE admin_launch_readiness_items SET status='invented' WHERE id='launch:a'")
