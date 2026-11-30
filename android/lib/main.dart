@@ -2986,6 +2986,7 @@ Future<void> showMessageActions(
   Future<void> Function(Map<String, dynamic> message)? onReply,
   Future<void> Function(String body)? onEdit,
   Future<void> Function(String emoji, bool remove)? onReact,
+  Future<void> Function()? onTranslate,
   Future<void> Function()? onPin,
   Future<void> Function()? onSaveMemory,
   Future<void> Function()? onForward,
@@ -3098,6 +3099,8 @@ Future<void> showMessageActions(
               Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.5)),
               if (onReply != null)
                 item(value: 'reply', icon: Icons.reply_rounded, label: 'الرد على الرسالة'),
+              if (onTranslate != null)
+                item(value: 'translate', icon: Icons.translate_rounded, label: 'ترجمة الرسالة'),
               item(value: 'copy', icon: Icons.copy_all_outlined, label: 'نسخ الرسالة'),
               if (onForward != null)
                 item(value: 'forward', icon: Icons.forward_rounded, label: 'تحويل الرسالة'),
@@ -3145,6 +3148,12 @@ Future<void> showMessageActions(
       } catch (error) {
         if (context.mounted) showMsg(context, cleanError(error));
       }
+    }
+  } else if (action == 'translate' && onTranslate != null) {
+    try {
+      await onTranslate();
+    } catch (error) {
+      if (context.mounted) showMsg(context, cleanError(error));
     }
   } else if (action == 'pin' && onPin != null) {
     try {
@@ -8497,8 +8506,8 @@ class _AttachmentTileState extends State<_AttachmentTile> {
                 onTap: () => _openImage(snapshot.data!),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.memory(snapshot.data!, width: 244, height: 176, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox(width: 244, height: 176, child: Icon(Icons.broken_image_outlined))),
+                  child: Image.memory(snapshot.data!, width: 224, height: 156, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(width: 224, height: 156, child: Icon(Icons.broken_image_outlined))),
                 ),
               );
             }
@@ -8520,7 +8529,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
               onPressed: () => setState(() => _loadPreview()),
               icon: const Icon(Icons.refresh));
           }
-          return SizedBox(width: _isImage ? 244 : 76, height: _isImage ? 176 : 76,
+          return SizedBox(width: _isImage ? 224 : 76, height: _isImage ? 156 : 76,
             child: const Center(child: CircularProgressIndicator(strokeWidth: 2)));
         },
       );
@@ -8586,9 +8595,9 @@ class _AttachmentTileState extends State<_AttachmentTile> {
     }
 
     return Container(
-      constraints: BoxConstraints(maxWidth: _isImage ? 250 : 260),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+      constraints: const BoxConstraints(maxWidth: 224),
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14), border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: .16))),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -8770,8 +8779,8 @@ class _BarqRemoteVideoThumbnailState extends State<_BarqRemoteVideoThumbnail> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox(
-          width: 76,
-          height: 76,
+          width: 224,
+          height: 156,
           child: Stack(
             fit: StackFit.expand,
             alignment: Alignment.center,
@@ -10171,9 +10180,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                             return Align(
                               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                               child: Container(
-                                constraints: const BoxConstraints(maxWidth: 280),
+                                constraints: const BoxConstraints(maxWidth: 240),
                                 margin: const EdgeInsets.symmetric(vertical: 4),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     begin: Alignment.topRight,
@@ -10209,9 +10218,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                     ),
                                   ],
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  mainAxisSize: MainAxisSize.min,
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  widthFactor: 1.0,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    mainAxisSize: MainAxisSize.min,
                                   children: [
                                     if (m['is_pinned'] == true)
                                       Padding(
@@ -10250,7 +10262,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                         padding: const EdgeInsets.all(8),
                                         decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(8),
                                           border: Border(right: BorderSide(color: Theme.of(context).colorScheme.primary, width: 3))),
-                                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        child: Align(
+                           alignment: AlignmentDirectional.centerStart,
+                           widthFactor: 1.0,
+                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                           Text(field(m, ['reply_to_sender_id']) == widget.currentUserId ? 'رد على رسالتك' : 'رد على رسالة',
                                             style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 10, fontWeight: FontWeight.bold)),
                                           Text(messageReplyPreview(m), maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -10259,6 +10274,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                       ),
                                     if (_attachmentData(m) case final attachment?) ...[
                                       GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
                                         onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                                         onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                                         onHorizontalDragEnd: (details) {
@@ -10310,6 +10326,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                             await Api.reactPrivateMessage(field(m, ['id', 'message_id']), emoji, remove: remove);
                                             if (mounted) await loadMessages(silent: true);
                                           },
+                                          onTranslate: () async {
+                                            final original = field(m, ['body', 'content', 'message']).trim();
+                                            if (original.isEmpty) return;
+                                            final translated = await BarqTranslator.translateArabicEnglish(original);
+                                            if (!context.mounted) return;
+                                            if (translated.isEmpty) {
+                                              showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
+                                            } else {
+                                              setState(() => translatedMessages[field(m, ['id', 'message_id'])] = translated);
+                                            }
+                                          },
                                           onPin: m['is_ephemeral'] != true && m['is_offline_pending'] != true
                                               ? () async {
                                                   await Api.pinPrivateMessage(field(m, ['id', 'message_id']), pinned: m['is_pinned'] != true);
@@ -10341,6 +10368,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                         ),
                                     ] else ...[
                                       GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
                                         onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                                         onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                                         onHorizontalDragEnd: (details) {
@@ -10391,6 +10419,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                                   if (mounted) await loadMessages(silent: true);
                                                 }
                                               : null,
+                                          onTranslate: () async {
+                                            final original = field(m, ['body', 'content', 'message']).trim();
+                                            if (original.isEmpty) return;
+                                            final translated = await BarqTranslator.translateArabicEnglish(original);
+                                            if (!context.mounted) return;
+                                            if (translated.isEmpty) {
+                                              showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
+                                            } else {
+                                              setState(() => translatedMessages[field(m, ['id', 'message_id'])] = translated);
+                                            }
+                                          },
                                           onPin: m['is_ephemeral'] != true && m['is_offline_pending'] != true
                                               ? () async {
                                                   await Api.pinPrivateMessage(field(m, ['id', 'message_id']), pinned: m['is_pinned'] != true);
@@ -10500,6 +10539,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                         },
                                       ),
                                   ],
+                                  ),
                                 ),
                               ),
                             );
@@ -11782,9 +11822,9 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                     return Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                       child: Container(
-                        constraints: const BoxConstraints(maxWidth: 280),
+                        constraints: const BoxConstraints(maxWidth: 240),
                         margin: const EdgeInsets.symmetric(vertical: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topRight,
@@ -11855,6 +11895,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                             ),
                           if (_attachmentData(m) case final attachment?) ...[
                             GestureDetector(
+                              behavior: HitTestBehavior.opaque,
                               onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                               onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                               onHorizontalDragEnd: (details) {
@@ -11904,6 +11945,17 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                         if (mounted) await loadMessages(silent: true);
                                       }
                                     : null,
+                                onTranslate: () async {
+                                  final original = field(m, ['body', 'content', 'message']).trim();
+                                  if (original.isEmpty) return;
+                                  final translated = await BarqTranslator.translateArabicEnglish(original);
+                                  if (!context.mounted) return;
+                                  if (translated.isEmpty) {
+                                    showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
+                                  } else {
+                                    setState(() => translatedMessages[field(m, ['id', 'message_id'])] = translated);
+                                  }
+                                },
                                 onPin: m['is_ephemeral'] != true && m['is_offline_pending'] != true
                                     ? () async {
                                         await Api.pinGroupMessage(groupId, field(m, ['id', 'message_id']), pinned: m['is_pinned'] != true);
@@ -11936,6 +11988,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                               ),
                           ] else ...[
                             GestureDetector(
+                              behavior: HitTestBehavior.opaque,
                               onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                               onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                               onHorizontalDragEnd: (details) {
@@ -11986,6 +12039,17 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                         if (mounted) await loadMessages(silent: true);
                                       }
                                     : null,
+                                onTranslate: () async {
+                                  final original = field(m, ['body', 'content', 'message']).trim();
+                                  if (original.isEmpty) return;
+                                  final translated = await BarqTranslator.translateArabicEnglish(original);
+                                  if (!context.mounted) return;
+                                  if (translated.isEmpty) {
+                                    showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
+                                  } else {
+                                    setState(() => translatedMessages[field(m, ['id', 'message_id'])] = translated);
+                                  }
+                                },
                                 onPin: m['is_ephemeral'] != true && m['is_offline_pending'] != true
                                     ? () async {
                                         await Api.pinGroupMessage(groupId, field(m, ['id', 'message_id']), pinned: m['is_pinned'] != true);
@@ -12071,6 +12135,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                             },
                           ),
                         ]),
+                           ),
                       ),
                     );
                   },
