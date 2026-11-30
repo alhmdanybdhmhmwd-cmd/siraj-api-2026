@@ -1396,7 +1396,16 @@ async function handle(request, env) {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(crypto.randomUUID(), workspace, key, title, description, status, evidence, actor.subject)
       );
-      if (statements.length) await env.ADMIN_DB.batch(statements);
+      statements.push(env.ADMIN_DB.prepare(`
+        INSERT INTO admin_audit_events
+          (id, workspace_id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        crypto.randomUUID(), workspace, actor.subject, actor.deviceId,
+        "launch.readiness.initialized", "launch_readiness", "board",
+        JSON.stringify({ defaults: launchReadinessDefaults.length })
+      ));
+      await env.ADMIN_DB.batch(statements);
       const result = await env.ADMIN_DB.prepare(`
         SELECT id, item_key AS itemKey, title, description, status, evidence,
           created_at AS createdAt, updated_at AS updatedAt
@@ -1404,10 +1413,6 @@ async function handle(request, env) {
         WHERE workspace_id = ?
         ORDER BY created_at ASC, item_key ASC
       `).bind(workspace).all();
-      await audit(env, workspace, actor, "launch.readiness.initialized", "launch_readiness", "board", {
-        defaults: launchReadinessDefaults.length,
-        returned: (result.results || []).length
-      });
       return response({ items: result.results || [], collectedAt: new Date().toISOString() }, 200, allowedOrigin);
     } catch (error) {
       console.error("BARQ Admin launch readiness initialization failed");
@@ -1434,14 +1439,22 @@ async function handle(request, env) {
       if (existing.item_key === "release_approval") {
         return response({ error: "owner_release_approval_is_separate" }, 409, allowedOrigin);
       }
-      await env.ADMIN_DB.prepare(`
-        UPDATE admin_launch_readiness_items
-        SET status = ?, evidence = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND workspace_id = ?
-      `).bind(status, evidence, actor.subject, existing.id, workspace).run();
-      await audit(env, workspace, actor, "launch.readiness.updated", "launch_readiness", existing.item_key, {
-        status, evidenceLength: evidence.length
-      });
+      await env.ADMIN_DB.batch([
+        env.ADMIN_DB.prepare(`
+          UPDATE admin_launch_readiness_items
+          SET status = ?, evidence = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND workspace_id = ?
+        `).bind(status, evidence, actor.subject, existing.id, workspace),
+        env.ADMIN_DB.prepare(`
+          INSERT INTO admin_audit_events
+            (id, workspace_id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          crypto.randomUUID(), workspace, actor.subject, actor.deviceId,
+          "launch.readiness.updated", "launch_readiness", existing.item_key,
+          JSON.stringify({ status, evidenceLength: evidence.length })
+        )
+      ]);
       const item = await env.ADMIN_DB.prepare(`
         SELECT id, item_key AS itemKey, title, description, status, evidence,
           created_at AS createdAt, updated_at AS updatedAt
