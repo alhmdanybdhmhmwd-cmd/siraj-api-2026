@@ -130,6 +130,16 @@ Give the owner a practical, evidence-based launch and growth workspace inside BA
 - Android Preview APK run 46501753150 was skipped; no APK was produced.
 - CI proves source-level checks only. Isolated Preview migrations/runtime, real Galaxy S7 acceptance, and owner release approval remain open.
 
+### Exact-head revalidation after ledger documentation (2026-11-30)
+
+- PR #11 HEAD: `f49f69fac2d219e890cf56bc37648d66bbfa43d4`.
+- BARQ Admin Quality run `46502982068`: `admin-quality` and `admin-mobile-quality` both succeeded.
+- The mobile job completed Dart formatter, `flutter analyze`, all 17 Flutter tests, Android SDK/NDK setup, AppAuth wiring validation, and Kotlin debug-source compilation without packaging an APK.
+- Backend tests run `46502982066`: success on the same HEAD.
+- Worker Bundle Diagnostics run `46502969446`: success on the same HEAD.
+- The PR remains Draft/Open and unmerged. The APK workflow was not invoked for this HEAD; no APK was built.
+- The unified stage ledger is `admin/knowledge/PROJECT_BUILD_PROGRESS_LEDGER_AR.md`; owner context links to it.
+
 ### Phase 8 current status
 
-8.1–8.5 are implemented in source and passed the exact-head CI checkpoint above. 8.6 automated CI checks passed on that HEAD, but Phase 8 is **not accepted/closed**: isolated Preview and physical-device acceptance remain outstanding, and prior Phase 5/6/7 acceptance work remains independently open. No merge, APK, Preview migration, production deployment, or production mutation was performed.
+8.1–8.5 are implemented in source. Automated 8.6 CI checks passed on exact HEAD `f49f69f` (Admin Quality, backend tests, Worker Bundle Diagnostics). Phase 8 is **not accepted/closed**: isolated Preview and physical-device acceptance remain outstanding, and prior Phase 5/6/7 acceptance work remains independently open. No merge, APK, Preview migration, production deployment, or production mutation was performed.
