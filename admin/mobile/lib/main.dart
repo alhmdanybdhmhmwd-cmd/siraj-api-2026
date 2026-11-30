@@ -2702,6 +2702,135 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Future<void> _editLaunchReadiness(LaunchReadinessItem item) async {
+    if (_token.isEmpty || item.id.isEmpty || item.id == 'release_approval') return;
+    final evidenceController = TextEditingController(text: item.evidence);
+    var selectedStatus = item.status == LaunchReadinessStatus.ownerApprovalRequired
+        ? LaunchReadinessStatus.notStarted.wireValue
+        : item.status.wireValue;
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('تحديث بند جاهزية الإطلاق'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(item.title,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedStatus,
+                  decoration: const InputDecoration(labelText: 'الحالة'),
+                  items: [
+                    DropdownMenuItem(
+                      value: LaunchReadinessStatus.notStarted.wireValue,
+                      child: Text(LaunchReadinessStatus.notStarted.label),
+                    ),
+                    DropdownMenuItem(
+                      value: LaunchReadinessStatus.inProgress.wireValue,
+                      child: Text(LaunchReadinessStatus.inProgress.label),
+                    ),
+                    DropdownMenuItem(
+                      value: LaunchReadinessStatus.blocked.wireValue,
+                      child: Text(LaunchReadinessStatus.blocked.label),
+                    ),
+                    DropdownMenuItem(
+                      value: LaunchReadinessStatus.verified.wireValue,
+                      child: Text(LaunchReadinessStatus.verified.label),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => selectedStatus = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: evidenceController,
+                  maxLines: 3,
+                  maxLength: 1000,
+                  decoration: const InputDecoration(
+                    labelText: 'الدليل أو سبب العائق',
+                    hintText: 'اكتب مرجع الاختبار أو وصف العائق',
+                  ),
+                ),
+                const Text(
+                  'عند اختيار «تم التحقق» يجب إرفاق دليل واضح. هذا لا يوافق على النشر.',
+                  style: TextStyle(color: Colors.white60, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final evidence = evidenceController.text.trim();
+                if (selectedStatus == LaunchReadinessStatus.verified.wireValue &&
+                    evidence.length < 8) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('أرفق دليلًا لا يقل عن 8 أحرف قبل التحقق'),
+                    ),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, {
+                  'status': selectedStatus,
+                  'evidence': evidence,
+                });
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    evidenceController.dispose();
+    if (result == null) return;
+    try {
+      final response = await http
+          .patch(
+            Uri.parse(_base + '/v1/launch/readiness/' + Uri.encodeComponent(item.id)),
+            headers: _headers,
+            body: jsonEncode(result),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode != 200) {
+        final data = jsonDecode(response.body);
+        final error = data is Map ? data['error']?.toString() : null;
+        throw Exception(error == 'owner_release_approval_is_separate'
+            ? 'اعتماد الإصدار النهائي يحتاج موافقة مستقلة خارج قائمة المتابعة'
+            : 'تعذر حفظ بند الجاهزية');
+      }
+      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      final updatedItem = LaunchReadinessItem.fromJson(
+        Map<String, dynamic>.from(data['item'] as Map),
+      );
+      if (!mounted) return;
+      setState(() {
+        _launchReadinessItems = _launchReadinessItems
+            .map((current) => current.id == updatedItem.id ? updatedItem : current)
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _initializeLaunchReadiness() async {
     if (_token.isEmpty) {
       await _loadLaunchReadiness();
@@ -2896,6 +3025,27 @@ class _AdminHomePageState extends State<AdminHomePage>
                           ),
                         ),
                       ],
+                      if (_token.isNotEmpty && item.id != 'release_approval') ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _launchReadinessLoading
+                                ? null
+                                : () => _editLaunchReadiness(item),
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('تحديث البند'),
+                          ),
+                        ),
+                      ],
+                      if (item.id == 'release_approval')
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'هذا البند محمي: لا يمكن اعتماده من لوحة المتابعة.',
+                            style: TextStyle(color: Colors.white60, fontSize: 11),
+                          ),
+                        ),
                     ],
                   ),
                 ),
