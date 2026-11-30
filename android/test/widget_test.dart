@@ -1414,14 +1414,14 @@ void main() {
         'caption': 'صورة من الرحلة',
       }),
     };
-    expect(barqForwardMessageCaption(attachmentMessage), 'صورة من الرحلة');
+    expect(barqMessageTextContent(attachmentMessage), 'صورة من الرحلة');
 
     expect(
-      barqForwardMessageCaption({'body': 'رسالة نصية عادية'}),
+      barqMessageTextContent({'body': 'رسالة نصية عادية'}),
       'رسالة نصية عادية',
     );
     expect(
-      barqForwardMessageCaption({
+      barqMessageTextContent({
         'local_attachment': {'caption': 'تعليق محلي أثناء الإرسال'},
       }),
       'تعليق محلي أثناء الإرسال',
