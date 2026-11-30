@@ -138,6 +138,23 @@ test("campaign drafts remain owner/workspace-scoped and draft-only with atomic a
   assert.doesNotMatch(route, /publish|send_email|external_message|campaign\.sent/i);
 });
 
+test("campaign drafts remain owner/workspace-scoped and draft-only with atomic audit", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/launch/campaign-drafts")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /FROM admin_campaign_drafts/);
+  assert.match(route, /workspace_id = \?/);
+  assert.match(route, /LIMIT 100/);
+  assert.match(route, /invalid_campaign_draft/);
+  assert.match(route, /content\.length > 12000/);
+  assert.match(route, /status, created_by, updated_by/);
+  assert.match(route, /launch\.campaign_draft\.created/);
+  assert.match(route, /await env\.ADMIN_DB\.batch\(\[/);
+  assert.doesNotMatch(route, /publish|send_email|external_message|campaign\.sent/i);
+});
+
 test("BARQ platform user routes are owner-scoped read-only and expose only allowlisted fields", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const listStart = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
