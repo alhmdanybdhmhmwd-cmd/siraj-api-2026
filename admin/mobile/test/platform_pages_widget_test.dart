@@ -176,4 +176,26 @@ void main() {
     expect(find.text('مجموعة برق'), findsNothing);
     expect(find.textContaining('محتوى الرسائل'), findsNothing);
   });
+  testWidgets('BARQ Brain diagnosis screen is owner-gated and privacy-aware', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const BarqAdminApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تشخيص BARQ Brain').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('تشخيص BARQ Brain'), findsWidgets);
+    expect(find.text('يلزم تسجيل الدخول'), findsOneWidget);
+    expect(
+      find.text('سجّل الدخول بحساب المالك لعرض التشخيصات'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('لا يقرأ الرسائل أو الوسائط أو أرقام الهواتف'),
+      findsOneWidget,
+    );
+    expect(find.text('حلّل بالأدلة'), findsNothing);
+  });
+
+
 }
