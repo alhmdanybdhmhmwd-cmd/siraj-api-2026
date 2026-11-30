@@ -2986,6 +2986,7 @@ Future<void> showMessageActions(
   Future<void> Function(Map<String, dynamic> message)? onReply,
   Future<void> Function(String body)? onEdit,
   Future<void> Function(String emoji, bool remove)? onReact,
+  Future<void> Function()? onTranslate,
   Future<void> Function()? onPin,
   Future<void> Function()? onSaveMemory,
   Future<void> Function()? onForward,
@@ -3098,6 +3099,8 @@ Future<void> showMessageActions(
               Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.5)),
               if (onReply != null)
                 item(value: 'reply', icon: Icons.reply_rounded, label: 'الرد على الرسالة'),
+              if (onTranslate != null)
+                item(value: 'translate', icon: Icons.translate_rounded, label: 'ترجمة الرسالة'),
               item(value: 'copy', icon: Icons.copy_all_outlined, label: 'نسخ الرسالة'),
               if (onForward != null)
                 item(value: 'forward', icon: Icons.forward_rounded, label: 'تحويل الرسالة'),
@@ -3145,6 +3148,12 @@ Future<void> showMessageActions(
       } catch (error) {
         if (context.mounted) showMsg(context, cleanError(error));
       }
+    }
+  } else if (action == 'translate' && onTranslate != null) {
+    try {
+      await onTranslate();
+    } catch (error) {
+      if (context.mounted) showMsg(context, cleanError(error));
     }
   } else if (action == 'pin' && onPin != null) {
     try {
@@ -10259,6 +10268,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                       ),
                                     if (_attachmentData(m) case final attachment?) ...[
                                       GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
                                         onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                                         onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                                         onHorizontalDragEnd: (details) {
@@ -10310,6 +10320,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                             await Api.reactPrivateMessage(field(m, ['id', 'message_id']), emoji, remove: remove);
                                             if (mounted) await loadMessages(silent: true);
                                           },
+                                          onTranslate: () async {
+                                            final original = field(m, ['body', 'content', 'message']).trim();
+                                            if (original.isEmpty) return;
+                                            final translated = await BarqTranslator.translateArabicEnglish(original);
+                                            if (!mounted) return;
+                                            if (translated.isEmpty) {
+                                              showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
+                                            } else {
+                                              setState(() => translatedMessages[field(m, ['id', 'message_id'])] = translated);
+                                            }
+                                          },
                                           onPin: m['is_ephemeral'] != true && m['is_offline_pending'] != true
                                               ? () async {
                                                   await Api.pinPrivateMessage(field(m, ['id', 'message_id']), pinned: m['is_pinned'] != true);
@@ -10341,6 +10362,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                         ),
                                     ] else ...[
                                       GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
                                         onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                                         onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                                         onHorizontalDragEnd: (details) {
@@ -10391,6 +10413,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                                   if (mounted) await loadMessages(silent: true);
                                                 }
                                               : null,
+                                          onTranslate: () async {
+                                            final original = field(m, ['body', 'content', 'message']).trim();
+                                            if (original.isEmpty) return;
+                                            final translated = await BarqTranslator.translateArabicEnglish(original);
+                                            if (!mounted) return;
+                                            if (translated.isEmpty) {
+                                              showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
+                                            } else {
+                                              setState(() => translatedMessages[field(m, ['id', 'message_id'])] = translated);
+                                            }
+                                          },
                                           onPin: m['is_ephemeral'] != true && m['is_offline_pending'] != true
                                               ? () async {
                                                   await Api.pinPrivateMessage(field(m, ['id', 'message_id']), pinned: m['is_pinned'] != true);
@@ -11855,6 +11888,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                             ),
                           if (_attachmentData(m) case final attachment?) ...[
                             GestureDetector(
+                              behavior: HitTestBehavior.opaque,
                               onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                               onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                               onHorizontalDragEnd: (details) {
@@ -11904,6 +11938,17 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                         if (mounted) await loadMessages(silent: true);
                                       }
                                     : null,
+                                onTranslate: () async {
+                                  final original = field(m, ['body', 'content', 'message']).trim();
+                                  if (original.isEmpty) return;
+                                  final translated = await BarqTranslator.translateArabicEnglish(original);
+                                  if (!mounted) return;
+                                  if (translated.isEmpty) {
+                                    showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
+                                  } else {
+                                    setState(() => translatedMessages[field(m, ['id', 'message_id'])] = translated);
+                                  }
+                                },
                                 onPin: m['is_ephemeral'] != true && m['is_offline_pending'] != true
                                     ? () async {
                                         await Api.pinGroupMessage(groupId, field(m, ['id', 'message_id']), pinned: m['is_pinned'] != true);
@@ -11936,6 +11981,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                               ),
                           ] else ...[
                             GestureDetector(
+                              behavior: HitTestBehavior.opaque,
                               onHorizontalDragStart: (_) => _replySwipeDistance = 0,
                               onHorizontalDragUpdate: (details) => _replySwipeDistance += details.delta.dx,
                               onHorizontalDragEnd: (details) {
@@ -11986,6 +12032,17 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                         if (mounted) await loadMessages(silent: true);
                                       }
                                     : null,
+                                onTranslate: () async {
+                                  final original = field(m, ['body', 'content', 'message']).trim();
+                                  if (original.isEmpty) return;
+                                  final translated = await BarqTranslator.translateArabicEnglish(original);
+                                  if (!mounted) return;
+                                  if (translated.isEmpty) {
+                                    showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
+                                  } else {
+                                    setState(() => translatedMessages[field(m, ['id', 'message_id'])] = translated);
+                                  }
+                                },
                                 onPin: m['is_ephemeral'] != true && m['is_offline_pending'] != true
                                     ? () async {
                                         await Api.pinGroupMessage(groupId, field(m, ['id', 'message_id']), pinned: m['is_pinned'] != true);
