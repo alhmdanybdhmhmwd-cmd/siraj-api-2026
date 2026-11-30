@@ -81,7 +81,7 @@ jobs:
           from pathlib import Path
           files = sorted(Path("admin/migrations").glob("*.sql"))
           if len(files) != 9:
-              raise SystemExit(f"Expected 7 reviewed Admin migrations, found {len(files)}.")
+              raise SystemExit(f"Expected 9 reviewed Admin migrations, found {len(files)}.")
           for path in files:
               sql = re.sub(r"--[^\n]*", "", path.read_text())
               statements = [s.strip() for s in sql.split(";") if s.strip()]
