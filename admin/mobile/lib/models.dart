@@ -90,3 +90,115 @@ List<AdminTask> mergeOutboxDrafts(
   }
   return [...drafts, ...serverTasks];
 }
+
+
+enum LaunchReadinessStatus {
+  notStarted,
+  inProgress,
+  blocked,
+  verified,
+  ownerApprovalRequired,
+}
+
+extension LaunchReadinessStatusLabel on LaunchReadinessStatus {
+  String get label {
+    switch (this) {
+      case LaunchReadinessStatus.notStarted:
+        return 'لم يبدأ';
+      case LaunchReadinessStatus.inProgress:
+        return 'قيد التنفيذ';
+      case LaunchReadinessStatus.blocked:
+        return 'متوقف بعائق';
+      case LaunchReadinessStatus.verified:
+        return 'تم التحقق';
+      case LaunchReadinessStatus.ownerApprovalRequired:
+        return 'يتطلب موافقة المالك';
+    }
+  }
+
+  String get wireValue => name.replaceAllMapped(
+        RegExp(r'[A-Z]'),
+        (match) => '_' + match.group(0)!.toLowerCase(),
+      );
+}
+
+class LaunchReadinessItem {
+  const LaunchReadinessItem({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.status,
+    this.evidence = '',
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final LaunchReadinessStatus status;
+  final String evidence;
+
+  factory LaunchReadinessItem.fromJson(Map<String, dynamic> json) {
+    final rawStatus = (json['status'] ?? '').toString();
+    final status = LaunchReadinessStatus.values.firstWhere(
+      (value) => value.wireValue == rawStatus,
+      orElse: () => LaunchReadinessStatus.notStarted,
+    );
+    return LaunchReadinessItem(
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      status: status,
+      evidence: (json['evidence'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'description': description,
+        'status': status.wireValue,
+        'evidence': evidence,
+      };
+}
+
+List<LaunchReadinessItem> defaultLaunchReadinessItems() => const [
+      LaunchReadinessItem(
+        id: 'source_ci',
+        title: 'اكتمال الكود واختبارات CI',
+        description: 'تحقق من نجاح الاختبارات على آخر commit بالضبط.',
+        status: LaunchReadinessStatus.inProgress,
+        evidence: 'نجاح الاختبارات السابقة لا يثبت نجاح التعديلات الجديدة.',
+      ),
+      LaunchReadinessItem(
+        id: 'preview',
+        title: 'اختبار Preview المعزول',
+        description: 'تحقق من فصل Worker وقاعدة البيانات والصفوف عن الإنتاج.',
+        status: LaunchReadinessStatus.blocked,
+        evidence: 'بانتظار صلاحيات Cloudflare وموارد Preview المنفصلة.',
+      ),
+      LaunchReadinessItem(
+        id: 'device',
+        title: 'اختبار الهاتف الحقيقي',
+        description: 'تحقق من الدخول والتنقل والاستعادة والأداء على الجهاز المستهدف.',
+        status: LaunchReadinessStatus.blocked,
+        evidence: 'يتطلب موافقة المالك على نسخة اختبار محددة.',
+      ),
+      LaunchReadinessItem(
+        id: 'security_privacy',
+        title: 'مراجعة الأمان والخصوصية',
+        description: 'راجع الصلاحيات والبيانات وسجل التدقيق وعزل مساحات العمل.',
+        status: LaunchReadinessStatus.inProgress,
+      ),
+      LaunchReadinessItem(
+        id: 'recovery',
+        title: 'خطة الاستعادة والتراجع',
+        description: 'وثّق طريقة إيقاف التغيير واستعادة الخدمة دون فقد السجلات.',
+        status: LaunchReadinessStatus.notStarted,
+      ),
+      LaunchReadinessItem(
+        id: 'release_approval',
+        title: 'اعتماد الإصدار النهائي',
+        description: 'لا نشر ولا توزيع قبل مراجعة تفاصيل الإصدار والموافقة عليه.',
+        status: LaunchReadinessStatus.ownerApprovalRequired,
+      ),
+    ];
