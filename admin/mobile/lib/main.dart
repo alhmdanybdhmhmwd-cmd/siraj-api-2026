@@ -684,11 +684,12 @@ class _AdminHomePageState extends State<AdminHomePage>
               Icons.lock_outline),
         ],
         const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _healthLoading ? null : _loadPlatformHealth,
-          icon: const Icon(Icons.health_and_safety_outlined),
-          label: const Text('فحص الخدمات الآن'),
-        ),
+        if (_token.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: _healthLoading ? null : _loadPlatformHealth,
+            icon: const Icon(Icons.health_and_safety_outlined),
+            label: const Text('فحص الخدمات الآن'),
+          ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: _overviewLoading ? null : _loadPlatformOverview,
