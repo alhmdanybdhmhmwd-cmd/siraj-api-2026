@@ -62,7 +62,7 @@ jobs:
       - name: Publish test APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BARQ-1.3.7-22-Android8-ARM64-test
+          name: BARQ-1.3.8-23-Android8-ARM64-test
           path: android/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
@@ -70,7 +70,7 @@ jobs:
       - name: Publish Dart symbol files for crash diagnosis
         uses: actions/upload-artifact@v4
         with:
-          name: BARQ-1.3.7-22-debug-symbols
+          name: BARQ-1.3.8-23-debug-symbols
           path: android/build/barq-symbols/**
           if-no-files-found: warn
           retention-days: 14
