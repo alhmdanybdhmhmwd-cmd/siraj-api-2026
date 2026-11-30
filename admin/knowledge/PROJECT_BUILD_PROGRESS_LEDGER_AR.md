@@ -359,3 +359,13 @@
 
 
 - تحديث متابعة CI: أُضيفت مصفوفة الأدلة ثم تحديث السجل في التزامين متتاليين؛ التشغيلان اللذان ظهرا (`46535645940` و`46535646077`) سجلا event SHA أقدم من HEAD النهائي الحالي `80da857`. لذلك لا يُحتسبان كتحقق exact-head للوثائق الأخيرة. يلزم انتظار تشغيل PR جديد على HEAD النهائي قبل اعتماد التوثيق.
+
+
+### المرحلة 10 — تحديث التحقق النهائي للدفعة الحالية (2026-12-01)
+
+- HEAD المفحوص: `4ed6a285639fe90d75f1fa83205d076c06e5a191` على PR #27.
+- BARQ Admin Quality run `46535714605`: completed/success على HEAD نفسه؛ جميع الوظائف الخمس ناجحة: security regressions، recovery regressions، isolation regressions، admin quality، وadmin mobile quality.
+- وظيفة الهاتف شملت Flutter format/analyze/tests، AppAuth wiring، وتجميع Kotlin debug sources دون إنشاء APK.
+- Backend tests run `46535714649`: completed/success على HEAD نفسه.
+- فحص GitHub check-runs أظهر أيضًا فشل check باسم `Workers Builds: siraj-api` على HEAD نفسه. لم يتوفر تفسير موثوق لسبب الفشل في البيانات المقروءة؛ لذلك يبقى سبب الفشل قيد التحقيق ولا يُنسب إلى كود المرحلة أو يُعتبر محلولًا.
+- لم يحدث Preview deploy أو crash rehearsal أو D1 backup/restore حي أو APK أو merge. لا تُغلق المرحلة 10 حتى تُستكمل هذه البوابات ويوافق المالك.
