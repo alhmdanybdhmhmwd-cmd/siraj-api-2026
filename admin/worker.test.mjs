@@ -1183,6 +1183,8 @@ test("platform audit listing is searchable, bounded, paginated, and omits actor 
   const route = source.slice(start, end);
   assert.match(route, /query\.length > 80/);
   assert.match(route, /pageSize > 50/);
+  assert.match(route, /page > 1000000/);
+  assert.match(route, /\\^\\[0-9\\]\\+\\$/);
   assert.match(route, /COUNT\(\*\) AS total/);
   assert.match(route, /ORDER BY created_at DESC, id DESC LIMIT \? OFFSET \?/);
   assert.match(route, /platform\.audit\.listed/);
