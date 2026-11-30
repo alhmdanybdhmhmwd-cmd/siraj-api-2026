@@ -1,0 +1,62 @@
+# BARQ Admin — Phase 9: Alerts, Reports, and Monitoring
+
+Status: implementation started; acceptance is open.
+Branch: barq-admin-phase9-monitoring-2026-11-30
+Base: c4aea1fb43c0d4f53f36a4c0d4800bb72f07b53e
+Owner approval: Phase 9 implementation in an isolated branch and CI is authorized. Production changes, merge, APK, paid resources, secrets, DNS, migrations against shared/production databases, and external notifications are not authorized.
+
+## Goals
+
+Build a lightweight, owner-only monitoring and incident workflow for BARQ and BARQ Admin without mixing their data, credentials, or permissions.
+
+1. Health inventory: report service/runtime availability, database connectivity, queue state where observable, storage configuration/availability where observable, and AI binding configuration separately from actual model reachability.
+2. Alerts: classify events by severity, source, first/last observed time, recurrence, and evidence. Avoid fabricated health or usage values; unknown must remain unknown.
+3. Reports: bounded time-window summaries of incidents, availability observations, CI results, and operational trends with freshness and source attribution.
+4. Incident history: append-only, workspace-scoped records with lifecycle transitions, evidence references, and audit events.
+5. BARQ Brain assistance: correlate evidence, explain likely causes with confidence, suggest bounded repairs, and record verification outcomes.
+6. Mobile UX: Arabic RTL, concise, low-memory, paginated, and resilient on Android 8 / Galaxy S7. No constant polling; use backoff and manual refresh where appropriate.
+
+## Autonomy and offline behavior
+
+- Cloud-side scheduled work may continue while the owner's phone is closed, provided the hosted service, network, credentials, and scheduler are available. The phone itself cannot receive fresh remote monitoring or issue remote commands while it is offline.
+- Offline on the phone: show the last synchronized snapshot with its timestamp, queue permitted local notes/actions, and synchronize safely when connectivity returns. Never label stale data as live.
+- Autonomous actions allowed without per-action approval: read-only checks; log/correlate incidents; retry idempotent read-only checks; create a repair branch; edit code in that branch; run local/CI tests; produce a proposed patch and report. Every action must be bounded, auditable, and reversible.
+- Automatic repair may run only in isolated local/test/Preview resources explicitly designated for automation, with scoped credentials and rollback evidence. If no isolated target or reliable rollback exists, stop at diagnosis and proposal.
+- Owner approval remains required before merge, production deployment, production database/schema/data changes, DNS/routing/secrets/permissions changes, paid-resource creation, account/user-impacting actions, destructive operations, and external messages/notifications.
+- No unattended access to BARQ user messages, media contents, phone numbers, or private group content for monitoring. Prefer aggregate health metadata and redact identifiers.
+
+## Delivery slices
+
+### 9.1 Monitoring contracts and source registry
+Typed health/observation contract; explicit healthy/degraded/down/unknown states; source, timestamp, freshness, scope, and confidence.
+
+### 9.2 Incident and alert lifecycle
+Deduplication, severity, acknowledgement, resolution, recurrence, append-only audit, workspace isolation.
+
+### 9.3 Reports
+Owner-only bounded reports for health, incidents, and CI with pagination and export-safe redaction.
+
+### 9.4 BARQ Brain diagnosis and bounded repair
+Evidence-linked diagnosis, confidence, repair plan, isolated branch/test workflow, verification and rollback record.
+
+### 9.5 Background scheduling and offline synchronization
+Cloud-side scheduled checks, backoff/rate limits, stale snapshot labels, local queue reconciliation, and no duplicate execution.
+
+### 9.6 Security, performance, and acceptance
+Authorization/privacy tests, injection-resistant evidence handling, concurrency/idempotency, low-memory UI tests, and exact-HEAD CI.
+
+## Acceptance gates
+
+- No invented metrics; unknown/unavailable states are explicit.
+- Owner authentication and workspace isolation on every private endpoint.
+- All state-changing incident actions are audited and idempotent where possible.
+- Monitoring cannot read consumer message/media content.
+- Scheduled jobs are bounded, rate-limited, observable, and safe under duplicate delivery.
+- Offline UI clearly distinguishes cached/stale data from current observations.
+- Automated repair never crosses the autonomy boundary above.
+- Exact-HEAD CI passes. Preview and physical-device tests remain separate gates.
+- Phase 8 Preview/migration and Galaxy S7 checks remain deferred carryover tasks for BARQ Brain; this phase does not mark them complete.
+
+## Initial implementation order
+
+Start with typed contracts, privacy-safe health observation storage/read APIs, and unit/schema tests. Do not add production bindings, deploy, or apply migrations as part of this initial slice.
