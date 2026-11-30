@@ -69,7 +69,7 @@ test("scheduled checks execute once per workspace and scheduled slot", async () 
             first: async () => ({ ok: 1 }),
             run: async () => {
               if (sql.includes("INSERT INTO admin_platform_schedule_runs")) {
-                const key = args[1] + ":" + args[2];
+                const key = args[2] + ":" + args[1];
                 if (claimedSlots.has(key)) return { meta: { changes: 0 } };
                 claimedSlots.add(key);
                 return { meta: { changes: 1 } };
