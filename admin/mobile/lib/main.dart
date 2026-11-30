@@ -79,6 +79,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   static const _cacheApprovals = 'barq_admin_approvals_cache';
   static const _cacheAudit = 'barq_admin_audit_cache';
   static const _outboxKey = 'barq_admin_task_outbox';
+  static const _cacheSavedAtKey = 'barq_admin_cache_saved_at';
 
   String _apiBase = '';
   String _token = '';
@@ -157,6 +158,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _loading = true;
   bool _online = false;
   bool _syncing = false;
+  String? _cacheSavedAt;
 
   @override
   void initState() {
@@ -345,6 +347,8 @@ class _AdminHomePageState extends State<AdminHomePage>
         jsonEncode(approvalData['approvals'] ?? []),
       );
       await prefs.setString(_cacheAudit, jsonEncode(_auditEvents));
+      _cacheSavedAt = DateTime.now().toUtc().toIso8601String();
+      await prefs.setString(_cacheSavedAtKey, _cacheSavedAt!);
       _online = true;
       _connectionMessage = 'متصل ومتزامن';
     } catch (error) {
@@ -356,6 +360,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   void _readCache(SharedPreferences prefs) {
+    _cacheSavedAt = prefs.getString(_cacheSavedAtKey);
     try {
       final workspace = prefs.getString(_cacheWorkspace);
       if (workspace != null)
@@ -1646,6 +1651,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _cacheApprovals,
       _cacheAudit,
       _outboxKey,
+      _cacheSavedAtKey,
     ]) {
       await prefs.remove(key);
     }
@@ -1656,6 +1662,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _refreshToken = '';
       _sessionId = '';
       _activationCode = '';
+      _cacheSavedAt = null;
       _workspace = {};
       _tasks = [];
       _approvals = [];
@@ -3853,6 +3860,14 @@ class _AdminHomePageState extends State<AdminHomePage>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
       children: [
+        if (!_online && _cacheSavedAt != null)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.cloud_off_outlined, color: Colors.orange),
+              title: const Text('تعرض نسخة محفوظة — البيانات قديمة'),
+              subtitle: Text('آخر مزامنة ناجحة: ${_cacheSavedAt!} بالتوقيت العالمي. ستُحدّث البيانات عند عودة الاتصال.'),
+            ),
+          ),
         if (_token.isEmpty) _signInCard(),
         _workspaceCard(),
         const SizedBox(height: 8),
