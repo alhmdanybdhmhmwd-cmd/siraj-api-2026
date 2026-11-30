@@ -12167,11 +12167,17 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                     },
                   ),
           ),
-          Container(
-            width: double.infinity, padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-            decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, border: Border(top: BorderSide(color: Theme.of(context).colorScheme.primary.withValues(alpha: .2)))),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (canReply) ...[
+          if (canReply)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                border: Border(top: BorderSide(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: .2),
+                )),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
@@ -12196,8 +12202,10 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                     alignment: Alignment.centerRight,
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 7),
-                      child: Text('جارٍ التسجيل ${_recordingClock(_recordingSeconds)} / 01:00',
-                        style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      child: Text(
+                        'جارٍ التسجيل ${_recordingClock(_recordingSeconds)} / 01:00',
+                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
                     ),
                   ),
                 Container(
@@ -12206,25 +12214,8 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                     color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: .58),
                     borderRadius: BorderRadius.circular(30),
                     border: Border.all(color: gold.withValues(alpha: .72), width: 1.15),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Theme.of(context).colorScheme.primary.withValues(alpha: .13),
-                        blurRadius: 15,
-                        spreadRadius: 1,
-                      ),
-                    ],
                   ),
                   child: Row(children: [
-                    Container(
-                      width: 36, height: 36,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Theme.of(context).colorScheme.primary.withValues(alpha: .13),
-                      ),
-                      child: Icon(Icons.bolt_rounded,
-                        color: Theme.of(context).colorScheme.primary, size: 21),
-                    ),
-                    const SizedBox(width: 7),
                     Expanded(
                       child: TextField(
                         controller: _replyController,
@@ -12239,7 +12230,7 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                           hintStyle: TextStyle(color: Colors.white.withValues(alpha: .58), fontSize: 13),
                           border: InputBorder.none,
                           isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+                          contentPadding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
                         ),
                         style: const TextStyle(color: Colors.white, fontSize: 14),
                         onSubmitted: (_) => _sendReply(),
@@ -12251,39 +12242,25 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                       onPressed: _uploadingAudioReply ? null : _toggleAudioReplyRecording,
                       icon: _uploadingAudioReply
                           ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
-                          : Icon(_recordingAudioReply ? Icons.stop_circle_rounded : Icons.mic_none_rounded,
+                          : Icon(
+                              _recordingAudioReply ? Icons.stop_circle_rounded : Icons.mic_none_rounded,
                               color: _recordingAudioReply ? Colors.redAccent : Theme.of(context).colorScheme.primary,
-                              size: 21),
+                              size: 21,
+                            ),
                     ),
-                    Material(
-                      color: Theme.of(context).colorScheme.primary,
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: _sendingReply ? null : _sendReply,
-                        child: SizedBox(
-                          width: 42, height: 42,
-                          child: Center(
-                            child: _sendingReply
-                                ? const SizedBox(width: 18, height: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
-                          ),
-                        ),
-                      ),
+                    IconButton(
+                      tooltip: 'إرسال الرد الخاص',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _sendingReply ? null : _sendReply,
+                      icon: _sendingReply
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Icon(Icons.send_rounded, color: Theme.of(context).colorScheme.primary),
                     ),
                   ]),
                 ),
-              ],
-              if (!canReply && !widget.showViewCount)
-                const SizedBox(height: 4),
-            ]),
-          ),
-        ),
-      ]),
-    ),
-  ),
-);
+              ]),
+            ),
+        ]),
   }
 }
 
