@@ -1697,14 +1697,42 @@ async function handle(request, env) {
   }
 
   if (request.method === "GET" && url.pathname === "/v1/audit") {
+    const query = (url.searchParams.get("q") || "").trim();
+    const pageRaw = url.searchParams.get("page") || "1";
+    const pageSizeRaw = url.searchParams.get("pageSize") || "25";
+    const page = /^\\d+$/.test(pageRaw) ? Number(pageRaw) : 0;
+    const pageSize = /^\\d+$/.test(pageSizeRaw) ? Number(pageSizeRaw) : 0;
+    if (query.length > 80 || !Number.isSafeInteger(page) || page < 1 ||
+        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) {
+      return response({ error: "invalid_audit_query" }, 400, allowedOrigin);
+    }
+    const pattern = "%" + query.toLowerCase() + "%";
+    const filter = `workspace_id = ? AND (
+      ? = '' OR instr(lower(event_type), lower(?)) > 0
+      OR instr(lower(target_type), lower(?)) > 0
+      OR instr(lower(coalesce(target_id, '')), lower(?)) > 0
+    )`;
+    const count = await env.ADMIN_DB.prepare(`
+      SELECT COUNT(*) AS total FROM admin_audit_events WHERE ${filter}
+    `).bind(workspace, query, query, query, query).first();
+    const total = Math.max(0, Number(count?.total || 0));
     const rows = await env.ADMIN_DB.prepare(`
-      SELECT id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json, created_at
-      FROM admin_audit_events WHERE workspace_id = ?
-      ORDER BY created_at DESC, id DESC LIMIT 100
-    `).bind(workspace).all();
-    return response({ events: (rows.results || []).map(row => ({
+      SELECT id, event_type, target_type, target_id, details_json, created_at
+      FROM admin_audit_events WHERE ${filter}
+      ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
+    `).bind(workspace, query, query, query, query, pageSize, (page - 1) * pageSize).all();
+    const events = (rows.results || []).map(row => ({
       ...row, details: parseAuditDetails(row.details_json), details_json: undefined
-    })) }, 200, allowedOrigin);
+    }));
+    await audit(env, workspace, actor, "platform.audit.listed", "audit", "list", {
+      queryLength: query.length, page, pageSize, returned: events.length
+    });
+    return response({
+      events, query, page, pageSize, total,
+      totalPages: Math.ceil(total / pageSize),
+      hasPrevious: page > 1,
+      hasNext: page * pageSize < total
+    }, 200, allowedOrigin);
   }
 
   const checkpointMatch = url.pathname.match(/^\/v1\/tasks\/([0-9a-f-]{36})\/checkpoints$/i);
