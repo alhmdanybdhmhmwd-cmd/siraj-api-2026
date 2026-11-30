@@ -117,3 +117,16 @@ Added `admin/knowledge/PHASE7_CAPABILITY_REGISTRY.md` as an evidence-based inven
 - Capability registry added in commit `52cb911d276dfd4a8f55bae61377bee7113bd50f`.
 - This is documentation/inventory work only; it does not change runtime behavior or grant mutation permissions.
 - Phase 7 remains in progress. Isolated Preview and supported physical-device acceptance remain open, along with completion of the Android AppAuth/Kotlin CI steps.
+
+
+## Owner + BARQ Brain blocker assignment — 2026-11-30
+
+The owner requested that any Phase 7 work requiring external account access, protected credentials, provider dashboards, or physical-device actions be assigned to the owner and BARQ Brain rather than left as an unowned blocker. The detailed task list is in `admin/knowledge/PHASE6_OWNER_HANDOFF.md`.
+
+- Cloudflare account/zone visibility and exact provider build-log diagnosis: owner reconnects the protected integration; BARQ Brain verifies least-privilege access and obtains the real build log.
+- Dedicated isolated Preview prerequisites: owner configures the protected `barq-admin-preview` GitHub Environment; BARQ Brain verifies the dedicated Preview D1 and queues. Required names are recorded in the handoff; secret values must never be pasted into chat.
+- Vercel rate-limit investigation: owner/BARQ Brain inspect only after the provider cooldown if the limit recurs.
+- Physical-device acceptance: owner supplies/approves the specific test build later; BARQ Brain supports the test and evidence capture.
+- ChatGPT continues independent code/tests and does not wait for those external tasks.
+
+Latest mobile CI run `46483958621` failed at Dart formatting only; analyzer, widget tests, AppAuth and Kotlin steps were skipped. The formatter was corrected in `a1f53f08b6dd1de3d9b7e280382cbd9b11bbf03a`. Backend tests passed on `1918399467be4f51c21c6950f1d5c86a112f8465` (run `46483958640`), and Admin Worker quality passed on the same SHA; the new audit-failure assertion and formatter correction still require fresh exact-head CI. No Preview or device acceptance is claimed.
