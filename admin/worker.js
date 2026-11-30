@@ -1415,7 +1415,7 @@ async function handle(request, env) {
     }
   }
 
-  const launchReadinessMatch = url.pathname.match(/^\\/v1\\/launch\\/readiness\\/([A-Za-z0-9_-]{1,80})$/);
+  const launchReadinessMatch = url.pathname.match(/^\/v1\/launch\/readiness\/([A-Za-z0-9_-]{1,80})$/);
   if (request.method === "PATCH" && launchReadinessMatch) {
     const body = await readJson(request);
     const allowedStatuses = new Set(["not_started", "in_progress", "blocked", "verified"]);
