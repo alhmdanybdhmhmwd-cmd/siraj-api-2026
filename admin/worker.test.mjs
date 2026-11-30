@@ -18,7 +18,7 @@ test("platform users and groups endpoints reject unauthenticated requests before
     }
   };
 
-  for (const path of ["/v1/platform/overview", "/v1/platform/configuration", "/v1/platform/health", "/v1/platform/incidents", "/v1/launch/readiness", "/v1/launch/readiness/initialize", "/v1/platform/users", "/v1/platform/groups", "/v1/audit"]) {
+  for (const path of ["/v1/platform/overview", "/v1/platform/configuration", "/v1/platform/health", "/v1/platform/incidents", "/v1/launch/readiness", "/v1/launch/readiness/initialize", "/v1/launch/campaign-drafts", "/v1/platform/users", "/v1/platform/groups", "/v1/audit"]) {
     const result = await worker.fetch(
       new Request("https://admin.example" + path),
       env
@@ -119,6 +119,23 @@ test("launch readiness board is workspace-scoped, audited, bounded, and keeps fi
   assert.match(route, /owner_release_approval_is_separate/);
   assert.match(route, /evidenceLength: evidence\.length/);
   assert.doesNotMatch(route, /password_hash|password_salt|private_messages|group_messages|secret_value|token_value/);
+});
+
+test("campaign drafts remain owner/workspace-scoped and draft-only with atomic audit", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/launch/campaign-drafts")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /FROM admin_campaign_drafts/);
+  assert.match(route, /workspace_id = \?/);
+  assert.match(route, /LIMIT 100/);
+  assert.match(route, /invalid_campaign_draft/);
+  assert.match(route, /length > 12000/);
+  assert.match(route, /status, created_by, updated_by/);
+  assert.match(route, /launch\.campaign_draft\.created/);
+  assert.match(route, /await env\.ADMIN_DB\.batch\(\[/);
+  assert.doesNotMatch(route, /publish|send_email|external_message|campaign\.sent/i);
 });
 
 test("BARQ platform user routes are owner-scoped read-only and expose only allowlisted fields", () => {
