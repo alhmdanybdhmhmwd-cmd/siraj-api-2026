@@ -51,7 +51,8 @@ void main() {
     expect(find.text('فحص الخدمات الآن'), findsNothing);
     expect(find.text('سجل الحوادث التشغيلية'), findsOneWidget);
     expect(find.text('تحديث سجل الحوادث'), findsNothing);
-    expect(find.text('سجّل الدخول بحساب المالك لعرض سجل الحوادث'), findsOneWidget);
+    expect(
+        find.text('سجّل الدخول بحساب المالك لعرض سجل الحوادث'), findsOneWidget);
     expect(find.text('سر التوقيع'), findsNothing);
     expect(
       find.textContaining('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
@@ -67,16 +68,21 @@ void main() {
     await tester.tap(find.text('جاهزية الإطلاق').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('قائمة متابعة داخل BARQ Admin. الحالات تعكس الأدلة المسجلة فقط؛ لا تعني أن التطبيق جاهز للنشر.'), findsOneWidget);
+    expect(
+        find.text(
+            'قائمة متابعة داخل BARQ Admin. الحالات تعكس الأدلة المسجلة فقط؛ لا تعني أن التطبيق جاهز للنشر.'),
+        findsOneWidget);
     expect(find.text('اكتمال الكود واختبارات CI'), findsOneWidget);
     expect(find.text('اختبار Preview المعزول'), findsOneWidget);
     expect(find.text('اختبار الهاتف الحقيقي'), findsOneWidget);
     expect(find.text('يتطلب موافقة المالك'), findsOneWidget);
     expect(find.text('جاهز للإطلاق'), findsNothing);
-    expect(find.textContaining('لا يتم إنشاء APK أو دمج PR أو النشر'), findsOneWidget);
+    expect(find.textContaining('لا يتم إنشاء APK أو دمج PR أو النشر'),
+        findsOneWidget);
   });
 
-  testWidgets('Campaign drafts are owner-gated and never show publish controls', (
+  testWidgets('Campaign drafts are owner-gated and never show publish controls',
+      (
     tester,
   ) async {
     await tester.pumpWidget(const BarqAdminApp());
@@ -85,7 +91,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('مسودات التسويق'), findsWidgets);
-    expect(find.text('سجّل الدخول بحساب المالك لعرض مسودات التسويق'), findsOneWidget);
+    expect(find.text('سجّل الدخول بحساب المالك لعرض مسودات التسويق'),
+        findsOneWidget);
     expect(find.text('نشر الآن'), findsNothing);
     expect(find.text('إرسال الحملة'), findsNothing);
     expect(find.text('إنشاء مسودة'), findsNothing);
