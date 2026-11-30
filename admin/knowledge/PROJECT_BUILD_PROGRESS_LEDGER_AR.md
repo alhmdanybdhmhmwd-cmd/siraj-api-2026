@@ -301,3 +301,28 @@
 - **الحالة: 9.6 قيد التنفيذ والتحقق؛ لم تصدر نتائج CI على HEAD النهائي بعد.** لا نعلن نجاحًا قبل تشغيل الاختبارات على نفس الالتزام.
 - تحقق 9.5 على HEAD `ebd9e6b` لم يظهر له تشغيل GitHub Actions عند بدء 9.6؛ لذلك يبقى التحقق الدقيق لـ9.5 مفتوحًا ولا يُسجل مكتملًا بمجرد الانتقال إلى العمل التالي.
 - لا merge، لا APK، لا Preview، لا تطبيق migrations، ولا تغيير إنتاج أو جدولة حية.
+
+
+## تحديث موثق — إغلاق 9.6 وبدء المرحلة 10 (2026-12-01)
+
+### 9.6 — تحقق نهائي على HEAD الوثائق
+
+- PR #26، الفرع `barq-admin-phase9-6-security-performance-acceptance-2026-12-01`، HEAD النهائي المفحوص `454286e5620bc306f08f28e909d10bf4e22c1d20`، Draft/Open وغير مدموج.
+- Backend tests run `46530938735`: success على HEAD نفسه.
+- BARQ Admin Quality run `46530938745`: completed/success على HEAD نفسه؛ job `admin-quality` وjob `admin-mobile-quality` اكتمل كلاهما بنجاح.
+- job الهاتف `142244360307`: Flutter formatter/analyze/tests، Android SDK/NDK/Gradle، AppAuth manifest wiring، وKotlin debug-source compilation دون APK — كلها success.
+- هذا يصحح نقطة الانتظار السابقة: فحص AppAuth وتجميع Kotlin اكتملَا بنجاح؛ لا توجد خطوة معلقة في هذا run.
+- PR #26 يبقى مفتوحًا وغير مدموج. لا Preview أو APK أو deploy أو migration apply أو cron حي. بوابات Preview/Crash Recovery/Galaxy S7 ما زالت منفصلة ومؤجلة.
+
+### المرحلة 10 — أول دفعة تنفيذ
+
+- بدأ فرع مستقل: `barq-admin-phase10-security-recovery-2026-12-01` من HEAD 9.6 النهائي `454286e5620bc306f08f28e909d10bf4e22c1d20`.
+- أضيفت وثيقة `admin/knowledge/PHASE10_SCOPE.md` وفيها جرد لما هو موجود بالفعل، وحدود الإثبات، وحزم الأمان والاستعادة والاعتمادية وبوابات القبول.
+- الجرد أكد وجود OIDC/JWT وrefresh rotation/replay detection، إلغاء الأجهزة، audit append-only، leases/checkpoints، retries/DLQ، وscheduler CAS. لا يعاد تنفيذ هذه الأسس؛ تُستهدف فجوات الإثبات والضمانات الإضافية.
+- فجوة أولى محددة: مخطط الجلسات يربط session بـdevice_id عبر FK لكنه لا يفرض في قاعدة البيانات أن owner_subject في الجلسة يساوي مالك الجهاز.
+- أضيفت migration مصدرية `admin/migrations/0017_owner_session_device_integrity.sql` لمنع الجلسات ذات المالك المخالف، ومنع تغيير ملكية الجهاز بما يخالف سجل الجلسات.
+- أضيف اختبار SQLite معزول `admin/phase10_security.test.py` للتحقق من الإدخال الصحيح ورفض cross-owner insert/update ومنع نقل ملكية جهاز لديه جلسات.
+- أضيف job `phase10-security-regressions` إلى `.github/workflows/barq-admin-quality.yml` لتشغيل الاختبار في CI.
+- **الحالة: أول دفعة مصدرية أضيفت؛ CI على HEAD المرحلة 10 لم يصدر بعد.** لا ندعي نجاح الإصلاح قبل ذلك.
+- migration مصدر فقط ولم تطبق على أي قاعدة حقيقية. لا merge ولا deploy ولا APK ولا تعديل إنتاج.
+- التالي: تشغيل exact-head CI وإصلاح أي فشل مثبت؛ ثم مواصلة تدقيق صلاحيات المساحات واستعادة البيانات على بيئة اصطناعية فقط. لا تنفيذ backup/restore على بيانات إنتاج.
