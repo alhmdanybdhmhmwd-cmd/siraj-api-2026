@@ -33,7 +33,7 @@ test("platform users and groups endpoints reject unauthenticated requests before
 test("platform overview is aggregate-only, owner-audited, and tolerates unavailable group tables", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/overview")');
-  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/configuration")');
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
   assert.match(route, /SELECT COUNT\(\*\) AS total FROM users/);
@@ -50,7 +50,7 @@ test("platform overview is aggregate-only, owner-audited, and tolerates unavaila
 test("platform configuration inventory exposes presence flags only and is owner-audited", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/configuration")');
-  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/health")');
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
   assert.match(route, /adminDatabaseConfigured: Boolean\(env\.ADMIN_DB\)/);
@@ -67,7 +67,7 @@ test("platform configuration inventory exposes presence flags only and is owner-
 test("platform health diagnostics report evidence levels, audit reads, and never claim unknown services are healthy", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/health")');
-  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/incidents")');
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
   assert.match(route, /SELECT 1 AS ok/);
@@ -84,7 +84,7 @@ test("platform health diagnostics report evidence levels, audit reads, and never
 test("platform incident feed is owner-scoped, read-only, bounded, and derives recovery from audit events", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/incidents")');
-  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
+  const end = source.indexOf('const launchReadinessDefaults = [');
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
   assert.match(route, /FROM admin_audit_events/);
