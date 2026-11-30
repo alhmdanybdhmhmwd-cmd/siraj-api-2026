@@ -542,6 +542,27 @@ jobs:
           print("Admin Preview Wrangler template is valid TOML and isolated from production identifiers.")
           PY
 
+  phase10-security-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify owner-session and device ownership integrity
+        run: python3 admin/phase10_security.test.py
+
+  phase10-recovery-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify isolated synthetic backup and restore integrity
+        run: python3 admin/phase10_recovery.test.py
+
+  phase10-isolation-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify cross-workspace data reference isolation
+        run: python3 admin/phase10_isolation.test.py
+
   admin-mobile-quality:
     runs-on: ubuntu-latest
     defaults:

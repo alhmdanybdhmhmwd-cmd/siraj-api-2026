@@ -301,3 +301,83 @@
 - **الحالة: 9.6 قيد التنفيذ والتحقق؛ لم تصدر نتائج CI على HEAD النهائي بعد.** لا نعلن نجاحًا قبل تشغيل الاختبارات على نفس الالتزام.
 - تحقق 9.5 على HEAD `ebd9e6b` لم يظهر له تشغيل GitHub Actions عند بدء 9.6؛ لذلك يبقى التحقق الدقيق لـ9.5 مفتوحًا ولا يُسجل مكتملًا بمجرد الانتقال إلى العمل التالي.
 - لا merge، لا APK، لا Preview، لا تطبيق migrations، ولا تغيير إنتاج أو جدولة حية.
+
+
+## تحديث موثق — إغلاق 9.6 وبدء المرحلة 10 (2026-12-01)
+
+### 9.6 — تحقق نهائي على HEAD الوثائق
+
+- PR #26، الفرع `barq-admin-phase9-6-security-performance-acceptance-2026-12-01`، HEAD النهائي المفحوص `454286e5620bc306f08f28e909d10bf4e22c1d20`، Draft/Open وغير مدموج.
+- Backend tests run `46530938735`: success على HEAD نفسه.
+- BARQ Admin Quality run `46530938745`: completed/success على HEAD نفسه؛ job `admin-quality` وjob `admin-mobile-quality` اكتمل كلاهما بنجاح.
+- job الهاتف `142244360307`: Flutter formatter/analyze/tests، Android SDK/NDK/Gradle، AppAuth manifest wiring، وKotlin debug-source compilation دون APK — كلها success.
+- هذا يصحح نقطة الانتظار السابقة: فحص AppAuth وتجميع Kotlin اكتملَا بنجاح؛ لا توجد خطوة معلقة في هذا run.
+- PR #26 يبقى مفتوحًا وغير مدموج. لا Preview أو APK أو deploy أو migration apply أو cron حي. بوابات Preview/Crash Recovery/Galaxy S7 ما زالت منفصلة ومؤجلة.
+
+### المرحلة 10 — أول دفعة تنفيذ
+
+- بدأ فرع مستقل: `barq-admin-phase10-security-recovery-2026-12-01` من HEAD 9.6 النهائي `454286e5620bc306f08f28e909d10bf4e22c1d20`.
+- أضيفت وثيقة `admin/knowledge/PHASE10_SCOPE.md` وفيها جرد لما هو موجود بالفعل، وحدود الإثبات، وحزم الأمان والاستعادة والاعتمادية وبوابات القبول.
+- الجرد أكد وجود OIDC/JWT وrefresh rotation/replay detection، إلغاء الأجهزة، audit append-only، leases/checkpoints، retries/DLQ، وscheduler CAS. لا يعاد تنفيذ هذه الأسس؛ تُستهدف فجوات الإثبات والضمانات الإضافية.
+- فجوة أولى محددة: مخطط الجلسات يربط session بـdevice_id عبر FK لكنه لا يفرض في قاعدة البيانات أن owner_subject في الجلسة يساوي مالك الجهاز.
+- أضيفت migration مصدرية `admin/migrations/0017_owner_session_device_integrity.sql` لمنع الجلسات ذات المالك المخالف، ومنع تغيير ملكية الجهاز بما يخالف سجل الجلسات.
+- أضيف اختبار SQLite معزول `admin/phase10_security.test.py` للتحقق من الإدخال الصحيح ورفض cross-owner insert/update ومنع نقل ملكية جهاز لديه جلسات.
+- أضيف job `phase10-security-regressions` إلى `.github/workflows/barq-admin-quality.yml` لتشغيل الاختبار في CI.
+- **الحالة: أول دفعة مصدرية أضيفت؛ CI على HEAD المرحلة 10 لم يصدر بعد.** لا ندعي نجاح الإصلاح قبل ذلك.
+- migration مصدر فقط ولم تطبق على أي قاعدة حقيقية. لا merge ولا deploy ولا APK ولا تعديل إنتاج.
+- التالي: تشغيل exact-head CI وإصلاح أي فشل مثبت؛ ثم مواصلة تدقيق صلاحيات المساحات واستعادة البيانات على بيئة اصطناعية فقط. لا تنفيذ backup/restore على بيانات إنتاج.
+
+
+### المرحلة 10 — دفعة الاستعادة المعزولة (2026-12-01)
+
+- أضيف اختبار `admin/phase10_recovery.test.py` لتجربة backup/restore محلية معزولة ببيانات اصطناعية، تغطي workspace وdevice/session وtask/checkpoint وproject knowledge وسجل التدقيق.
+- يتحقق الاختبار من SQLite integrity وforeign keys قبل النسخ وبعده، ويقارن أعداد الصفوف وبصمات SHA-256 بعد الاستعادة، ويتأكد من اكتشاف تعديل اصطناعي بعد النسخ.
+- أضيف runbook `admin/knowledge/PHASE10_BACKUP_RESTORE_RUNBOOK.md` يحدد حدود الاختبار وخطوات قبول أي استعادة D1 مستقبلية مع إيقاف آمن عند اختلاف الهوية أو السلامة.
+- أضيف job مستقل `phase10-recovery-regressions` إلى BARQ Admin Quality. لم تُعلن نتيجة الاختبار قبل exact-head CI.
+- الاختبار لا يتصل بـCloudflare أو قاعدة مشتركة/إنتاج، ولا ينفذ export أو restore حيًا. لا merge أو deploy أو APK.
+
+
+### المرحلة 10 — دفعة عزل المساحات (2026-12-01)
+
+- أضيف `admin/phase10_isolation.test.py` لتطبيق تسلسل migrations كاملًا في SQLite معزول، ثم اختبار رفض مراجع عابرة لمساحات مختلفة بين observations/incidents وdiagnoses/evidence وrepair plans/events.
+- الاختبار يتحقق كذلك من `integrity_check` و`foreign_key_check` بعد إنشاء العلاقات الصحيحة ورفض العلاقات العابرة.
+- أضيف job مستقل `phase10-isolation-regressions` إلى BARQ Admin Quality. نتيجة الاختبار تنتظر CI على HEAD الجديد؛ لا تُعتبر ناجحة قبل اكتماله.
+- جميع البيانات اصطناعية ومحلية؛ لم يتم الاتصال بقاعدة D1 أو موارد حية.
+
+- تحسين إضافي لاختبار الاستعادة: أصبح يقارن تعريفات الجداول والفهارس والمشغلات مع بيانات الصفوف، ويتأكد بعد الاستعادة أن مشغلات سجل التدقيق ما زالت ترفض UPDATE وDELETE. إعادة CI على HEAD الجديد مطلوبة.
+
+- متابعة ضبط اختبار الاستعادة: كشف CI خطأ SyntaxError في سطر طباعة أضيف مع فحص مشغلات التدقيق؛ تم إصلاح السطر في commit `c968f11`. اختبار الاستعادة المحسّن ينتظر إعادة CI، ولا تُحتسب المحاولة الفاشلة نجاحًا.
+
+
+### المرحلة 10 — مصفوفة أدلة الاعتمادية والقبول (2026-12-01)
+
+- أضيفت `admin/knowledge/PHASE10_RELIABILITY_ACCEPTANCE_MATRIX.md` لتوثيق اختبارات تعافي المهام والطوابير الموجودة بالفعل وربط كل ضمان باختباره، دون إعادة بناء leases أو heartbeat أو checkpoint fencing أو idempotency أو retries أو DLQ.
+- المصفوفة توثق تغطية المطالبة الذرية، انتهاء lease، منع العامل المكرر، قفل مالك التنفيذ، تجديد lease، فقد DB/AI bindings، رسائل DLQ المشوهة، فشل إعادة النشر، وعدم إعادة معالجة المهام النهائية.
+- سجلت حدود الإثبات بوضوح: الاختبارات محلية/بـmock، ولا تثبت تسليم Cloudflare Queue الفعلي أو انهيار عامل حي؛ لم ينفذ Preview أو Crash Recovery حقيقي أو D1 restore أو اختبار Galaxy S7.
+- CI الدقيق السابق على HEAD `47eb62e` مكتمل بنجاح؛ هذا التوثيق أضيف في commit لاحق ويحتاج تشغيل CI جديد على HEAD الجديد قبل اعتماد الدفعة.
+- PR #27 يبقى Draft/Open وغير مدموج. لا migration apply أو Preview deploy أو APK أو نشر إنتاج.
+
+
+- تحديث متابعة CI: أُضيفت مصفوفة الأدلة ثم تحديث السجل في التزامين متتاليين؛ التشغيلان اللذان ظهرا (`46535645940` و`46535646077`) سجلا event SHA أقدم من HEAD النهائي الحالي `80da857`. لذلك لا يُحتسبان كتحقق exact-head للوثائق الأخيرة. يلزم انتظار تشغيل PR جديد على HEAD النهائي قبل اعتماد التوثيق.
+
+
+### المرحلة 10 — تحديث التحقق النهائي للدفعة الحالية (2026-12-01)
+
+- HEAD المفحوص: `4ed6a285639fe90d75f1fa83205d076c06e5a191` على PR #27.
+- BARQ Admin Quality run `46535714605`: completed/success على HEAD نفسه؛ جميع الوظائف الخمس ناجحة: security regressions، recovery regressions، isolation regressions، admin quality، وadmin mobile quality.
+- وظيفة الهاتف شملت Flutter format/analyze/tests، AppAuth wiring، وتجميع Kotlin debug sources دون إنشاء APK.
+- Backend tests run `46535714649`: completed/success على HEAD نفسه.
+- فحص GitHub check-runs أظهر أيضًا فشل check باسم `Workers Builds: siraj-api` على HEAD نفسه. لم يتوفر تفسير موثوق لسبب الفشل في البيانات المقروءة؛ لذلك يبقى سبب الفشل قيد التحقيق ولا يُنسب إلى كود المرحلة أو يُعتبر محلولًا.
+- لم يحدث Preview deploy أو crash rehearsal أو D1 backup/restore حي أو APK أو merge. لا تُغلق المرحلة 10 حتى تُستكمل هذه البوابات ويوافق المالك.
+
+
+### متابعة المرحلة 10 — نقل العوائق إلى مسؤوليات BARQ Brain (2026-12-01)
+
+- توجيه المالك: لا تُعامل العوائق التشغيلية كمهام يدوية متروكة للمستخدم؛ تُسجل ضمن مسؤوليات BARQ Brain داخل BARQ Admin ليجمع الأدلة، ويشخص السبب، ويقترح إصلاحاً في فرع معزول، ويشغل الاختبارات، ويعرض طلب موافقة قبل أي إجراء حي.
+- على BARQ Brain إدارة العوائق التالية كمهام قابلة للتتبع: تشخيص فشل Workers Builds من build logs الفعلية؛ متابعة حد Vercel rate limit دون تجاوز الفوترة أو الحماية؛ تجهيز Preview معزول بعد موافقة المالك؛ تنفيذ بروفة Crash Recovery في بيئة اختبار معزولة؛ وتجهيز خطة قبول Galaxy S7 مع تسجيل نتائج الجهاز التي يزود بها المستخدم.
+- صلاحيات BARQ Brain: القراءة والتشخيص والاختبارات المحلية وإنشاء مقترحات إصلاح/PR معزولة ضمن الصلاحيات الممنوحة. لا ينفذ deploy أو merge أو migration على D1 حي أو تغيير DNS/secrets/permissions أو APK أو اختباراً على جهاز المستخدم دون موافقة صريحة.
+- يجب أن يعرض لكل عائق: الحالة، الدليل، السبب المؤكد أو «غير معروف»، الخطوة الآمنة التالية، المخاطر، والموافقة المطلوبة. يمنع إعلان الحل قبل إعادة الاختبار على نفس HEAD/البيئة.
+- هذا توثيق لمتطلب عمل المساعد وليس ادعاءً بأن BARQ Brain نفّذ هذه العمليات بالفعل؛ قدرات المرحلة 5/6/7 والربط التشغيلي ما زالت خاضعة لحالة تنفيذها الفعلية.
+- على HEAD `1e0d264c51efec3af4c2cd8f0746973e0fd11f03`: security/recovery/isolation regressions وadmin-quality نجحت؛ Flutter analyze نجح؛ اختبار الهاتف كان جارياً عند آخر فحص، ثم AppAuth wiring بدأ. لا يعتمد إغلاق CI حتى اكتمال job الهاتف وتجميع Kotlin.
+- حالة Vercel على هذا HEAD: check `Vercel` failure برسالة `Deployment rate limited — retry in 24 hours.`؛ هذا قيد منصة خارجي موثق، وليس فشل اختبار كود. لا محاولة نشر أو تجاوز حد الخطة.
+- لا Preview أو Crash Recovery حي أو D1 restore حقيقي أو Galaxy S7 acceptance أو merge أو APK أو production deploy تم في هذه الدفعة.
