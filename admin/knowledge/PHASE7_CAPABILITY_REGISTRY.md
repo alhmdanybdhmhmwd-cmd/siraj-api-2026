@@ -91,5 +91,6 @@ The Admin Preview example declares separate placeholder bindings for `ADMIN_DB`,
 
 - `GET /v1/platform/incidents` reads only workspace-scoped dead-letter/recovery audit events, groups latest state per task, limits the scan to 100 records, and writes an audit event for each listing.
 - The endpoint does not expose payloads or raw errors and does not perform repair or mutation.
-- CI and exact-head review are pending; do not classify as ci_verified yet.
+- Added Arabic RTL owner-gated mobile incident history UI with loading/empty/error states and manual refresh. Signed-out widget coverage asserts no incident details or refresh action are exposed.
+- UI and widget changes are source_present; exact-head CI is pending. Do not classify as ci_verified yet.
 - Live Preview, queue reachability, end-to-end repair/recovery, and physical-device evidence remain unverified.
