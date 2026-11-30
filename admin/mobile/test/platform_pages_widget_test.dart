@@ -46,6 +46,8 @@ void main() {
     expect(find.text('إجمالي المجموعات'), findsNothing);
     expect(find.text('سلامة الخدمات'), findsNothing);
     expect(find.text('قاعدة بيانات BARQ Admin'), findsNothing);
+    expect(find.text('جرد الإعدادات والربط'), findsNothing);
+    expect(find.text('سر التوقيع'), findsNothing);
     expect(
       find.textContaining('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
       findsOneWidget,
