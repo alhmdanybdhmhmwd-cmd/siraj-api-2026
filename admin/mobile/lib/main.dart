@@ -3913,7 +3913,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             ),
             title: const Text('تشخيص BARQ Brain',
                 style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('تحليل الحوادث بأدلة موثوقة وخطة إصلاح معزولة'),
+            subtitle:
+                const Text('تحليل الحوادث بأدلة موثوقة وخطة إصلاح معزولة'),
             trailing: const Icon(Icons.chevron_left),
             onTap: () {
               setState(() => _tab = 10);
@@ -4457,7 +4458,8 @@ class _AdminHomePageState extends State<AdminHomePage>
         _brainDiagnoses = [];
         _brainEvidenceIncidents = [];
         _brainDiagnosesLoading = false;
-        _brainDiagnosesError = 'سجّل الدخول بحساب المالك لعرض تشخيصات BARQ Brain';
+        _brainDiagnosesError =
+            'سجّل الدخول بحساب المالك لعرض تشخيصات BARQ Brain';
       });
       return;
     }
@@ -4496,7 +4498,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _startBrainDiagnosis(Map<String, dynamic> incident) async {
     if (_token.isEmpty) return;
     final questionController = TextEditingController(
-      text: 'حلّل سبب هذا الحادث، وحدد الأدلة المتاحة وخطة إصلاح آمنة داخل فرع معزول.',
+      text:
+          'حلّل سبب هذا الحادث، وحدد الأدلة المتاحة وخطة إصلاح آمنة داخل فرع معزول.',
     );
     var projectKey = 'BARQ';
     final input = await showDialog<Map<String, String>>(
@@ -4514,7 +4517,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                   decoration: const InputDecoration(labelText: 'المشروع'),
                   items: const [
                     DropdownMenuItem(value: 'BARQ', child: Text('BARQ')),
-                    DropdownMenuItem(value: 'BARQ Admin', child: Text('BARQ Admin')),
+                    DropdownMenuItem(
+                        value: 'BARQ Admin', child: Text('BARQ Admin')),
                   ],
                   onChanged: (value) {
                     if (value != null) updateDialog(() => projectKey = value);
@@ -4528,7 +4532,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                   maxLength: 2000,
                   decoration: const InputDecoration(
                     labelText: 'ما الذي تريد تحليله؟',
-                    helperText: 'لا تضع أرقام هواتف أو رسائل خاصة أو كلمات مرور.',
+                    helperText:
+                        'لا تضع أرقام هواتف أو رسائل خاصة أو كلمات مرور.',
                     alignLabelWithHint: true,
                   ),
                 ),
@@ -4578,12 +4583,15 @@ class _AdminHomePageState extends State<AdminHomePage>
         response = await submit();
       }
       if (response.statusCode != 201) {
-        throw Exception('تعذر إنشاء التشخيص (' + response.statusCode.toString() + ')');
+        throw Exception(
+            'تعذر إنشاء التشخيص (' + response.statusCode.toString() + ')');
       }
       await _loadBrainDiagnoses();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('اكتمل التحليل وحُفظ التشخيص وخطة الإصلاح المقترحة.')),
+        const SnackBar(
+            content:
+                Text('اكتمل التحليل وحُفظ التشخيص وخطة الإصلاح المقترحة.')),
       );
     } catch (error) {
       if (!mounted) return;
@@ -4623,13 +4631,15 @@ class _AdminHomePageState extends State<AdminHomePage>
           if (_brainDiagnosesError.isNotEmpty)
             _emptyState('تعذر تحميل تشخيصات BARQ Brain', _brainDiagnosesError),
           if (_token.isEmpty)
-            _emptyState('يلزم تسجيل الدخول', 'سجّل الدخول بحساب المالك لعرض التشخيصات'),
+            _emptyState(
+                'يلزم تسجيل الدخول', 'سجّل الدخول بحساب المالك لعرض التشخيصات'),
           if (_token.isNotEmpty) ...[
             const SizedBox(height: 8),
             const Text('الحوادث المتاحة للتحليل',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             if (_brainEvidenceIncidents.isEmpty && !_brainDiagnosesLoading)
-              _emptyState('لا توجد حوادث مفتوحة', 'تظهر الحوادث هنا عند تسجيل دليل تشغيلي موثوق'),
+              _emptyState('لا توجد حوادث مفتوحة',
+                  'تظهر الحوادث هنا عند تسجيل دليل تشغيلي موثوق'),
             ..._brainEvidenceIncidents.map((incident) => Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: Padding(
@@ -4640,17 +4650,21 @@ class _AdminHomePageState extends State<AdminHomePage>
                         Row(children: [
                           Expanded(
                             child: Text(
-                              (incident['reason_code'] ?? 'حادث تشغيلي').toString(),
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              (incident['reason_code'] ?? 'حادث تشغيلي')
+                                  .toString(),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
                           Text((incident['severity'] ?? 'unknown').toString(),
-                              style: const TextStyle(color: _gold, fontSize: 12)),
+                              style:
+                                  const TextStyle(color: _gold, fontSize: 12)),
                         ]),
                         const SizedBox(height: 5),
                         Text(
                           'المصدر: ${incident['source_id'] ?? '—'} • التكرار: ${incident['recurrence_count'] ?? 1}',
-                          style: const TextStyle(color: Colors.white60, fontSize: 11),
+                          style: const TextStyle(
+                              color: Colors.white60, fontSize: 11),
                         ),
                         Align(
                           alignment: AlignmentDirectional.centerEnd,
@@ -4670,7 +4684,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             const Text('التشخيصات المحفوظة',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             if (_brainDiagnoses.isEmpty && !_brainDiagnosesLoading)
-              _emptyState('لا توجد تشخيصات بعد', 'اختر حادثة لبدء تحليلها بواسطة BARQ Brain'),
+              _emptyState('لا توجد تشخيصات بعد',
+                  'اختر حادثة لبدء تحليلها بواسطة BARQ Brain'),
             ..._brainDiagnoses.map((diagnosis) => Card(
                   margin: const EdgeInsets.only(bottom: 10),
                   child: Padding(
@@ -4682,7 +4697,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           Expanded(
                             child: Text(
                               (diagnosis['project_key'] ?? '').toString(),
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
                           Text(
@@ -4695,18 +4711,24 @@ class _AdminHomePageState extends State<AdminHomePage>
                         const SizedBox(height: 8),
                         Text(
                           'خطة الإصلاح: ${diagnosis['repair_summary'] ?? 'غير متاحة'}',
-                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 12),
                         ),
                         Text(
                           'المخاطر: ${diagnosis['risk_level'] ?? 'غير محددة'} • الحالة: ${diagnosis['repair_status'] ?? diagnosis['status'] ?? '—'}',
-                          style: const TextStyle(color: Colors.white54, fontSize: 11),
+                          style: const TextStyle(
+                              color: Colors.white54, fontSize: 11),
                         ),
-                        if ((diagnosis['branch_name'] ?? '').toString().isNotEmpty)
+                        if ((diagnosis['branch_name'] ?? '')
+                            .toString()
+                            .isNotEmpty)
                           Text(
                             'الفرع المعزول: ${diagnosis['branch_name']}',
                             style: const TextStyle(color: Colors.white54, fontSize: 11),
                           ),
-                        if ((diagnosis['head_commit_short'] ?? '').toString().isNotEmpty)
+                        if ((diagnosis['head_commit_short'] ?? '')
+                            .toString()
+                            .isNotEmpty)
                           Text(
                             'نسخة الاختبار: ${diagnosis['head_commit_short']}',
                             style: const TextStyle(color: Colors.white54, fontSize: 11),
