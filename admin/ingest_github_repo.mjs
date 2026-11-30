@@ -458,10 +458,26 @@ export async function reconcileRepository({ repository, ref = "HEAD", githubToke
       commitTreeSha.toLowerCase() !== tree.sha.toLowerCase()) {
     throw new Error("repository_tree_does_not_match_resolved_commit");
   }
-  const currentEntries = (tree.tree || []).filter(entry =>
-    entry && entry.type === "blob" && shouldIndexPath(entry.path) &&
+  const repositoryBlobs = (tree.tree || []).filter(entry =>
+    entry && entry.type === "blob" && typeof entry.path === "string"
+  );
+  const currentEntries = repositoryBlobs.filter(entry =>
+    shouldIndexPath(entry.path) &&
     Number.isSafeInteger(entry.size) && entry.size >= 0
   );
+  // Keep every excluded blob visible in the report. Security and format
+  // exclusions are intentional; invalid-size and oversized files need review.
+  const skippedCurrentFiles = repositoryBlobs.flatMap(entry => {
+    const reason = classifyIndexPath(entry.path) ||
+      (!Number.isSafeInteger(entry.size) || entry.size < 0
+        ? "invalid_size"
+        : entry.size > 120000 ? "oversized_file" : null);
+    return reason ? [{
+      relativePath: entry.path,
+      reason,
+      ...(Number.isSafeInteger(entry.size) && entry.size >= 0 ? { size: entry.size } : {})
+    }] : [];
+  });
   // Keep oversized-but-existing files in the repository tree: they are not
   // deleted sources. Report them separately so coverage remains visibly
   // incomplete without misclassifying them as removed paths.
@@ -545,13 +561,7 @@ export async function reconcileRepository({ repository, ref = "HEAD", githubToke
     { ...baseSnapshot, renames: verifiedRenames }
   );
   report.renameComparisonsLimited = missingRevisionGroups.size > 20;
-  report.skippedCurrentFiles = currentEntries
-    .filter(entry => entry.size > 120000)
-    .map(entry => ({
-      relativePath: entry.path,
-      reason: "oversized_file",
-      size: entry.size
-    }));
+  report.skippedCurrentFiles = skippedCurrentFiles;
   return report;
 }
 
