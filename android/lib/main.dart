@@ -12623,10 +12623,21 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
           setState(() { messages = cached; loading = false; });
         }
       }
-      // Retry queued sends without making the visible server page wait for
-      // secure-storage reads or outbox network requests on older phones.
+      // Read queued messages alongside the server request. Show them promptly
+      // if storage responds first, but never make the server page wait for it.
+      var serverPageLoaded = false;
+      final pendingBeforeSyncFuture = BarqOfflineQueue.groupConversation(
+        groupId,
+        widget.currentUserId,
+      );
+      unawaited(pendingBeforeSyncFuture.then((pending) {
+        if (!serverPageLoaded && mounted && pending.isNotEmpty) {
+          setState(() => messages = mergeMessages(messages, pending));
+        }
+      }));
       unawaited(BarqOfflineQueue.syncOutbox());
       final page = await Api.groupMessagesPage(groupId);
+      serverPageLoaded = true;
       _refreshFailureCount = 0;
       _nextRefreshAt = null;
       final data = Api._list(page['messages']);
@@ -12678,6 +12689,13 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
           message.contains('غير مصرح');
       if (accessRevoked) {
         await storage.delete(key: _messageCacheKey);
+      } else {
+        try {
+          final pending = await pendingBeforeSyncFuture;
+          if (mounted && pending.isNotEmpty) {
+            setState(() => messages = mergeMessages(messages, pending));
+          }
+        } catch (_) {}
       }
       if (mounted) {
         setState(() {
