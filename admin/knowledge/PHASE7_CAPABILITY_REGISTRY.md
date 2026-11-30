@@ -28,7 +28,7 @@ A source file or passing unit test is not evidence of live availability. Missing
 | BARQ runtime database and media | existing root `wrangler.toml` declares D1 binding `DB`, AI binding `AI`, and Tigris bucket variable | configuration source present | This inventory does not inspect or reveal secret values and does not establish current binding health |
 | Separate Admin Preview template | `admin/wrangler.toml.example` declares dedicated `ADMIN_DB`, queue bindings, and `ADMIN_AI` placeholders | template present only | It contains placeholders; no Preview resources or credentials are certified as configured |
 | Platform configuration inventory | `GET /v1/platform/configuration` in `admin/worker.js`; Arabic RTL rendering in `admin/mobile/lib/main.dart`; source facts in root `wrangler.toml` and Admin Preview example | source_present; Admin Quality passed on `400a41ee9b51ba9a816fe29ce3a743a633b9c4d7` | Runtime Preview values and physical-device behavior remain unverified; API returns presence flags only, never secret values |
-| Service health diagnostics | `GET /v1/platform/health` in `admin/worker.js`; Arabic RTL diagnostics in `admin/mobile/lib/main.dart` | source_present; Admin Worker tests passed on `1918399467be4f51c21c6950f1d5c86a112f8465`; final audit-failure assertion and formatter fix pending exact-head CI | Only Admin D1 is actively probed; AI/queue are configured-only and deployment remains unknown until a trusted provider is connected; live Preview/device unverified |
+| Service health diagnostics | `GET /v1/platform/health` in `admin/worker.js`; Arabic RTL diagnostics in `admin/mobile/lib/main.dart` | source_present; exact-head Backend and Admin Quality passed on `3aeb6504371c1797be7e37b4fbfbbbe72e0e4620` (runs `46484427585`, `46484427779`) | Only Admin D1 is actively probed; AI/queue are configured-only and deployment remains unknown until a trusted provider is connected; live Preview/device unverified |
 | Release and production operations | approval validation exists in Admin Worker | approval gate source present | No deployment, merge, production mutation, or secret rotation is authorized by this registry |
 
 ## Safe configuration facts observed
@@ -74,3 +74,14 @@ The Admin Preview example declares separate placeholder bindings for `ADMIN_DB`,
 - Vercel cooldown inspection, if it recurs, is assigned to the owner + BARQ Brain.
 - Physical-device acceptance is assigned for the later owner-approved test stage.
 - ChatGPT continues independent code and CI work; no production or release action is authorized.
+
+
+## Exact-head verification — 2026-11-30
+
+- PR #11 head `3aeb6504371c1797be7e37b4fbfbbbe72e0e4620`.
+- Backend tests passed: run `46484427585`.
+- BARQ Admin Quality passed: run `46484427779`, both `admin-quality` and `admin-mobile-quality`.
+- Mobile checks passed through Flutter tests, AppAuth wiring validation, and Kotlin debug-source compilation. No APK was packaged.
+- Health audit fail-closed behavior and the final Dart formatter correction are included in this exact-head verification.
+- Live Preview, trusted deployment-provider status, synthetic end-to-end incident repair, and physical-device acceptance remain **live_unverified** or blocked by owner prerequisites.
+- This CI evidence does not close Phase 5/6 or authorize merge, APK packaging, Preview deployment, or production operations.
