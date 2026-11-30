@@ -97,7 +97,7 @@ export function validatePlatformCiRunInput(value) {
 }
 
 const BRAIN_DIAGNOSIS_PROJECTS = new Set(["BARQ", "BARQ Admin"]);
-const BRAIN_SENSITIVE_TEXT = /(?:\\+?\\d[\\d\\s().-]{7,}\\d|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|(?:bearer\\s+|api[_-]?key|access[_-]?token|password\\s*[:=]))/i;
+const BRAIN_SENSITIVE_TEXT = /(?:\+?\d[\d\s().-]{7,}\d|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:bearer\s+|api[_-]?key|access[_-]?token|password\s*[:=]))/i;
 
 const BRAIN_DIAGNOSIS_CONFIDENCE = new Set(["high", "medium", "low"]);
 const BRAIN_EVIDENCE_TYPES = new Set(["observation", "incident", "ci_run"]);
@@ -139,7 +139,7 @@ export function validateBrainRepairPlanInput(value) {
   const diagnosisId = typeof value.diagnosisId === "string" ? value.diagnosisId : "";
   const summary = typeof value.summary === "string" ? value.summary.trim() : "";
   const riskLevel = typeof value.riskLevel === "string" ? value.riskLevel : "";
-  if (!/^[0-9a-f-]{36}$/i.test(diagnosisId) || !summary || summary.length > 2400 ||
+  if (!/^[0-9a-f-]{36}$/i.test(diagnosisId) || !summary || summary.length > 2400 || BRAIN_SENSITIVE_TEXT.test(summary) ||
       !["low", "medium", "high"].includes(riskLevel)) {
     return { ok: false, error: "invalid_brain_repair_plan" };
   }
