@@ -565,8 +565,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       });
     } catch (error) {
       if (!mounted || requestVersion != _incidentsRequestVersion) return;
-      setState(() => _incidentsError =
-          error.toString().replaceFirst('Exception: ', ''));
+      setState(() =>
+          _incidentsError = error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted && requestVersion == _incidentsRequestVersion) {
         setState(() => _incidentsLoading = false);
@@ -757,12 +757,14 @@ class _AdminHomePageState extends State<AdminHomePage>
         if (_incidentsLoading) const LinearProgressIndicator(),
         if (_incidentsError.isNotEmpty)
           _emptyState('تعذر تحميل سجل الحوادث', _incidentsError),
-        if (!_incidentsLoading && _incidentsError.isEmpty &&
+        if (!_incidentsLoading &&
+            _incidentsError.isEmpty &&
             _platformIncidents.isEmpty)
           const ListTile(
             leading: Icon(Icons.check_circle_outline),
             title: Text('لا توجد حوادث مسجلة'),
-            subtitle: Text('لم تُسجل مهام متعثرة أو مستعادة في آخر الأحداث المتاحة.'),
+            subtitle:
+                Text('لم تُسجل مهام متعثرة أو مستعادة في آخر الأحداث المتاحة.'),
           ),
         for (final incident in _platformIncidents)
           Card(
@@ -771,7 +773,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                 incident['status'] == 'recovered'
                     ? Icons.check_circle_outline
                     : Icons.warning_amber_outlined,
-                color: incident['status'] == 'recovered' ? _blue : Colors.orange,
+                color:
+                    incident['status'] == 'recovered' ? _blue : Colors.orange,
               ),
               title: Text(
                 incident['status'] == 'recovered'
@@ -2712,11 +2715,13 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   Future<void> _editLaunchReadiness(LaunchReadinessItem item) async {
-    if (_token.isEmpty || item.id.isEmpty || item.id == 'release_approval') return;
+    if (_token.isEmpty || item.id.isEmpty || item.id == 'release_approval')
+      return;
     final evidenceController = TextEditingController(text: item.evidence);
-    var selectedStatus = item.status == LaunchReadinessStatus.ownerApprovalRequired
-        ? LaunchReadinessStatus.notStarted.wireValue
-        : item.status.wireValue;
+    var selectedStatus =
+        item.status == LaunchReadinessStatus.ownerApprovalRequired
+            ? LaunchReadinessStatus.notStarted.wireValue
+            : item.status.wireValue;
     final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -2782,7 +2787,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             FilledButton(
               onPressed: () {
                 final evidence = evidenceController.text.trim();
-                if (selectedStatus == LaunchReadinessStatus.verified.wireValue &&
+                if (selectedStatus ==
+                        LaunchReadinessStatus.verified.wireValue &&
                     evidence.length < 8) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -2807,7 +2813,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     try {
       final response = await http
           .patch(
-            Uri.parse(_base + '/v1/launch/readiness/' + Uri.encodeComponent(item.id)),
+            Uri.parse(
+                _base + '/v1/launch/readiness/' + Uri.encodeComponent(item.id)),
             headers: _headers,
             body: jsonEncode(result),
           )
@@ -2826,7 +2833,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       if (!mounted) return;
       setState(() {
         _launchReadinessItems = _launchReadinessItems
-            .map((current) => current.id == updatedItem.id ? updatedItem : current)
+            .map((current) =>
+                current.id == updatedItem.id ? updatedItem : current)
             .toList(growable: false);
       });
     } catch (error) {
@@ -2857,7 +2865,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           )
           .timeout(const Duration(seconds: 18));
       if (response.statusCode != 200) {
-        throw Exception('تعذر تهيئة لوحة الإطلاق؛ تحقق من تطبيق تحديث قاعدة البيانات');
+        throw Exception(
+            'تعذر تهيئة لوحة الإطلاق؛ تحقق من تطبيق تحديث قاعدة البيانات');
       }
       final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
       final rawItems = data['items'] as List? ?? const [];
@@ -2954,13 +2963,19 @@ class _AdminHomePageState extends State<AdminHomePage>
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: channel,
-                  decoration: const InputDecoration(labelText: 'القناة المقترحة'),
+                  decoration:
+                      const InputDecoration(labelText: 'القناة المقترحة'),
                   items: const [
-                    DropdownMenuItem(value: 'social', child: Text('منصات التواصل')),
-                    DropdownMenuItem(value: 'store_listing', child: Text('وصف المتجر')),
-                    DropdownMenuItem(value: 'community', child: Text('المجتمع')),
-                    DropdownMenuItem(value: 'press', child: Text('بيان إعلامي')),
-                    DropdownMenuItem(value: 'in_app', child: Text('داخل التطبيق')),
+                    DropdownMenuItem(
+                        value: 'social', child: Text('منصات التواصل')),
+                    DropdownMenuItem(
+                        value: 'store_listing', child: Text('وصف المتجر')),
+                    DropdownMenuItem(
+                        value: 'community', child: Text('المجتمع')),
+                    DropdownMenuItem(
+                        value: 'press', child: Text('بيان إعلامي')),
+                    DropdownMenuItem(
+                        value: 'in_app', child: Text('داخل التطبيق')),
                     DropdownMenuItem(value: 'other', child: Text('أخرى')),
                   ],
                   onChanged: (value) {
@@ -2990,7 +3005,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                 if (titleController.text.trim().isEmpty ||
                     contentController.text.trim().isEmpty) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(content: Text('أدخل العنوان والمحتوى أولًا')),
+                    const SnackBar(
+                        content: Text('أدخل العنوان والمحتوى أولًا')),
                   );
                   return;
                 }
@@ -3030,7 +3046,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
         );
       }
     }
@@ -3092,9 +3109,12 @@ class _AdminHomePageState extends State<AdminHomePage>
                 label: const Text('إنشاء مسودة'),
               ),
             ),
-          if (_token.isNotEmpty && !_campaignDraftsLoading &&
-              _campaignDrafts.isEmpty && _campaignDraftsError.isEmpty)
-            _emptyState('لا توجد مسودات', 'أنشئ أول مسودة تسويقية واحفظها للمراجعة.'),
+          if (_token.isNotEmpty &&
+              !_campaignDraftsLoading &&
+              _campaignDrafts.isEmpty &&
+              _campaignDraftsError.isEmpty)
+            _emptyState(
+                'لا توجد مسودات', 'أنشئ أول مسودة تسويقية واحفظها للمراجعة.'),
           ..._campaignDrafts.map((draft) => Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -3105,7 +3125,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                         children: [
                           Expanded(
                             child: Text(draft.title,
-                                style: const TextStyle(fontWeight: FontWeight.bold)),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold)),
                           ),
                           const Text('مسودة',
                               style: TextStyle(color: _gold, fontSize: 11)),
@@ -3114,8 +3135,10 @@ class _AdminHomePageState extends State<AdminHomePage>
                       const SizedBox(height: 6),
                       Text(
                         (draft.language == 'ar' ? 'العربية' : 'English') +
-                            ' • ' + draft.channel,
-                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                            ' • ' +
+                            draft.channel,
+                        style: const TextStyle(
+                            color: Colors.white54, fontSize: 11),
                       ),
                       const SizedBox(height: 10),
                       SelectableText(draft.content),
@@ -3133,10 +3156,12 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Widget _launchReadinessView() {
     final items = _launchReadinessItems;
-    final verified =
-        items.where((item) => item.status == LaunchReadinessStatus.verified).length;
-    final blocked =
-        items.where((item) => item.status == LaunchReadinessStatus.blocked).length;
+    final verified = items
+        .where((item) => item.status == LaunchReadinessStatus.verified)
+        .length;
+    final blocked = items
+        .where((item) => item.status == LaunchReadinessStatus.blocked)
+        .length;
     Color statusColor(LaunchReadinessStatus status) {
       switch (status) {
         case LaunchReadinessStatus.verified:
@@ -3247,7 +3272,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           Expanded(
                             child: Text(
                               item.title,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -3257,7 +3283,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                               vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              color: statusColor(item.status).withValues(alpha: .14),
+                              color: statusColor(item.status)
+                                  .withValues(alpha: .14),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
@@ -3285,7 +3312,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           ),
                         ),
                       ],
-                      if (_token.isNotEmpty && item.id != 'release_approval') ...[
+                      if (_token.isNotEmpty &&
+                          item.id != 'release_approval') ...[
                         const SizedBox(height: 8),
                         Align(
                           alignment: Alignment.centerLeft,
@@ -3303,7 +3331,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           padding: EdgeInsets.only(top: 8),
                           child: Text(
                             'هذا البند محمي: لا يمكن اعتماده من لوحة المتابعة.',
-                            style: TextStyle(color: Colors.white60, fontSize: 11),
+                            style:
+                                TextStyle(color: Colors.white60, fontSize: 11),
                           ),
                         ),
                     ],
