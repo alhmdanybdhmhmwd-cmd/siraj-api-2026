@@ -32,6 +32,14 @@ android {
         versionName = flutter.versionName
     }
 
+    // Compress native libraries inside the downloadable APK to reduce its file size.
+    // Android extracts them during installation; no native feature or ABI is removed.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
