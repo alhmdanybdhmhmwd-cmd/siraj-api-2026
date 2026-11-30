@@ -112,6 +112,11 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _incidentsLoading = false;
   String _incidentsError = '';
   int _incidentsRequestVersion = 0;
+  List<Map<String, dynamic>> _brainDiagnoses = [];
+  List<Map<String, dynamic>> _brainEvidenceIncidents = [];
+  bool _brainDiagnosesLoading = false;
+  String _brainDiagnosesError = '';
+  int _brainDiagnosesRequestVersion = 0;
   List<LaunchReadinessItem> _launchReadinessItems = [];
   bool _launchReadinessLoading = false;
   String _launchReadinessError = '';
@@ -199,6 +204,11 @@ class _AdminHomePageState extends State<AdminHomePage>
     _platformIncidents = [];
     _incidentsLoading = false;
     _incidentsError = '';
+    _brainDiagnosesRequestVersion++;
+    _brainDiagnoses = [];
+    _brainEvidenceIncidents = [];
+    _brainDiagnosesLoading = false;
+    _brainDiagnosesError = '';
     _launchReadinessItems = [];
     _launchReadinessLoading = false;
     _launchReadinessError = '';
@@ -2676,6 +2686,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   _launchReadinessView(),
                   _campaignDraftsView(),
                   _growthMetricsView(),
+                  _brainDiagnosisView(),
                 ],
               ),
       ),
@@ -3894,6 +3905,23 @@ class _AdminHomePageState extends State<AdminHomePage>
             },
           ),
         ),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x332785FF),
+              child: Icon(Icons.psychology_alt_outlined, color: _blue),
+            ),
+            title: const Text('تشخيص BARQ Brain',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle:
+                const Text('تحليل الحوادث بأدلة موثوقة وخطة إصلاح معزولة'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              setState(() => _tab = 10);
+              _loadBrainDiagnoses();
+            },
+          ),
+        ),
         if (_token.isNotEmpty) _activationCodeCard(),
         const SizedBox(height: 14),
         Row(
@@ -4419,6 +4447,300 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ),
               ),
             ),
+        ],
+      );
+
+  Future<void> _loadBrainDiagnoses() async {
+    final requestVersion = ++_brainDiagnosesRequestVersion;
+    if (_token.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _brainDiagnoses = [];
+        _brainEvidenceIncidents = [];
+        _brainDiagnosesLoading = false;
+        _brainDiagnosesError =
+            'سجّل الدخول بحساب المالك لعرض تشخيصات BARQ Brain';
+      });
+      return;
+    }
+    setState(() {
+      _brainDiagnosesLoading = true;
+      _brainDiagnosesError = '';
+    });
+    try {
+      final results = await Future.wait([
+        _getJson('/v1/brain/diagnoses?page=1&pageSize=25'),
+        _getJson('/v1/platform/alerts?page=1&pageSize=25'),
+      ]);
+      if (!mounted || requestVersion != _brainDiagnosesRequestVersion) return;
+      setState(() {
+        _brainDiagnoses = (results[0]['diagnoses'] as List? ?? [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(growable: false);
+        _brainEvidenceIncidents = (results[1]['incidents'] as List? ?? [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .where((item) => item['status'] != 'resolved')
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _brainDiagnosesRequestVersion) return;
+      setState(() => _brainDiagnosesError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _brainDiagnosesRequestVersion) {
+        setState(() => _brainDiagnosesLoading = false);
+      }
+    }
+  }
+
+  Future<void> _startBrainDiagnosis(Map<String, dynamic> incident) async {
+    if (_token.isEmpty) return;
+    final questionController = TextEditingController(
+      text:
+          'حلّل سبب هذا الحادث، وحدد الأدلة المتاحة وخطة إصلاح آمنة داخل فرع معزول.',
+    );
+    var projectKey = 'BARQ';
+    final input = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, updateDialog) => AlertDialog(
+          title: const Text('تشخيص حادثة بواسطة BARQ Brain'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: projectKey,
+                  decoration: const InputDecoration(labelText: 'المشروع'),
+                  items: const [
+                    DropdownMenuItem(value: 'BARQ', child: Text('BARQ')),
+                    DropdownMenuItem(
+                        value: 'BARQ Admin', child: Text('BARQ Admin')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) updateDialog(() => projectKey = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: questionController,
+                  minLines: 3,
+                  maxLines: 5,
+                  maxLength: 2000,
+                  decoration: const InputDecoration(
+                    labelText: 'ما الذي تريد تحليله؟',
+                    helperText:
+                        'لا تضع أرقام هواتف أو رسائل خاصة أو كلمات مرور.',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, {
+                'projectKey': projectKey,
+                'question': questionController.text.trim(),
+              }),
+              child: const Text('ابدأ التحليل'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final question = input?['question'] ?? '';
+    questionController.dispose();
+    if (!mounted || input == null || question.isEmpty) return;
+
+    setState(() {
+      _brainDiagnosesLoading = true;
+      _brainDiagnosesError = '';
+    });
+    try {
+      Future<http.Response> submit() => http
+          .post(
+            Uri.parse(_base + '/v1/brain/diagnose'),
+            headers: _headers,
+            body: jsonEncode({
+              'projectKey': input['projectKey'],
+              'question': question,
+              'evidence': [
+                {'type': 'incident', 'id': incident['id'].toString()},
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 60));
+      var response = await submit();
+      if (response.statusCode == 401 && await _refreshSession()) {
+        response = await submit();
+      }
+      if (response.statusCode != 201) {
+        throw Exception(
+            'تعذر إنشاء التشخيص (' + response.statusCode.toString() + ')');
+      }
+      await _loadBrainDiagnoses();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content:
+                Text('اكتمل التحليل وحُفظ التشخيص وخطة الإصلاح المقترحة.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _brainDiagnosesError =
+          error.toString().replaceFirst('Exception: ', ''));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_brainDiagnosesError)),
+      );
+    } finally {
+      if (mounted) setState(() => _brainDiagnosesLoading = false);
+    }
+  }
+
+  Widget _brainDiagnosisView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          const Text(
+            'تشخيص BARQ Brain',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'يربط التحليل بالحوادث والأدلة التشغيلية فقط. لا يقرأ الرسائل أو الوسائط أو أرقام الهواتف، ولا ينفذ إصلاحًا على الإنتاج.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+          ),
+          Row(
+            children: [
+              const Expanded(child: Text('التشخيصات وخطط الإصلاح')),
+              IconButton(
+                tooltip: 'تحديث التشخيصات',
+                onPressed: _brainDiagnosesLoading ? null : _loadBrainDiagnoses,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          if (_brainDiagnosesLoading) const LinearProgressIndicator(),
+          if (_brainDiagnosesError.isNotEmpty)
+            _emptyState('تعذر تحميل تشخيصات BARQ Brain', _brainDiagnosesError),
+          if (_token.isEmpty)
+            _emptyState(
+                'يلزم تسجيل الدخول', 'سجّل الدخول بحساب المالك لعرض التشخيصات'),
+          if (_token.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text('الحوادث المتاحة للتحليل',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            if (_brainEvidenceIncidents.isEmpty && !_brainDiagnosesLoading)
+              _emptyState('لا توجد حوادث مفتوحة',
+                  'تظهر الحوادث هنا عند تسجيل دليل تشغيلي موثوق'),
+            ..._brainEvidenceIncidents.map((incident) => Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Expanded(
+                            child: Text(
+                              (incident['reason_code'] ?? 'حادث تشغيلي')
+                                  .toString(),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          Text(
+                            (incident['severity'] ?? 'unknown').toString(),
+                            style: const TextStyle(color: _gold, fontSize: 12),
+                          ),
+                        ]),
+                        const SizedBox(height: 5),
+                        Text(
+                          'المصدر: ${incident['source_id'] ?? '—'} • التكرار: ${incident['recurrence_count'] ?? 1}',
+                          style: const TextStyle(
+                              color: Colors.white60, fontSize: 11),
+                        ),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: TextButton.icon(
+                            onPressed: _brainDiagnosesLoading
+                                ? null
+                                : () => _startBrainDiagnosis(incident),
+                            icon: const Icon(Icons.psychology_alt_outlined),
+                            label: const Text('حلّل بالأدلة'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )),
+            const SizedBox(height: 12),
+            const Text('التشخيصات المحفوظة',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            if (_brainDiagnoses.isEmpty && !_brainDiagnosesLoading)
+              _emptyState('لا توجد تشخيصات بعد',
+                  'اختر حادثة لبدء تحليلها بواسطة BARQ Brain'),
+            ..._brainDiagnoses.map((diagnosis) => Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Expanded(
+                            child: Text(
+                              (diagnosis['project_key'] ?? '').toString(),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          Text(
+                            'الثقة: ${diagnosis['confidence'] ?? 'غير محددة'}',
+                            style: const TextStyle(color: _gold, fontSize: 11),
+                          ),
+                        ]),
+                        const SizedBox(height: 7),
+                        Text((diagnosis['summary'] ?? '').toString()),
+                        const SizedBox(height: 8),
+                        Text(
+                          'خطة الإصلاح: ${diagnosis['repair_summary'] ?? 'غير متاحة'}',
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 12),
+                        ),
+                        Text(
+                          'المخاطر: ${diagnosis['risk_level'] ?? 'غير محددة'} • الحالة: ${diagnosis['repair_status'] ?? diagnosis['status'] ?? '—'}',
+                          style: const TextStyle(
+                              color: Colors.white54, fontSize: 11),
+                        ),
+                        if ((diagnosis['branch_name'] ?? '')
+                            .toString()
+                            .isNotEmpty)
+                          Text(
+                            'الفرع المعزول: ${diagnosis['branch_name']}',
+                            style: const TextStyle(
+                                color: Colors.white54, fontSize: 11),
+                          ),
+                        if ((diagnosis['head_commit_short'] ?? '')
+                            .toString()
+                            .isNotEmpty)
+                          Text(
+                            'نسخة الاختبار: ${diagnosis['head_commit_short']}',
+                            style: const TextStyle(
+                                color: Colors.white54, fontSize: 11),
+                          ),
+                      ],
+                    ),
+                  ),
+                )),
+          ],
         ],
       );
 

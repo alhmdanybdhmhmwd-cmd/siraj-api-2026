@@ -1,3 +1,4 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -175,5 +176,38 @@ void main() {
     expect(find.text('لا توجد مجموعات'), findsNothing);
     expect(find.text('مجموعة برق'), findsNothing);
     expect(find.textContaining('محتوى الرسائل'), findsNothing);
+  });
+  testWidgets('BARQ Brain diagnosis screen is owner-gated and privacy-aware', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const BarqAdminApp());
+    await tester.pumpAndSettle();
+    for (var attempt = 0;
+        attempt < 10 && find.byType(ListView).evaluate().isEmpty;
+        attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(ListView), findsWidgets);
+    for (var attempt = 0;
+        attempt < 6 &&
+            find.text('تشخيص BARQ Brain').hitTestable().evaluate().isEmpty;
+        attempt++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('تشخيص BARQ Brain').hitTestable().first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('تشخيص BARQ Brain'), findsWidgets);
+    expect(find.text('يلزم تسجيل الدخول'), findsOneWidget);
+    expect(
+      find.text('سجّل الدخول بحساب المالك لعرض التشخيصات'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('لا يقرأ الرسائل أو الوسائط أو أرقام الهواتف'),
+      findsOneWidget,
+    );
+    expect(find.text('حلّل بالأدلة'), findsNothing);
   });
 }
