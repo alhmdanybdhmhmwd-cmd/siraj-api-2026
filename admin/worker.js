@@ -1306,10 +1306,15 @@ async function handle(request, env) {
       deployment: { status: "unknown", reason: "deployment_provider_not_connected" },
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
     };
-    await audit(env, workspace, actor, "platform.health.checked", "platform", "health", {
-      correlationId, databaseStatus, aiBindingStatus: health.aiBinding.status,
-      taskQueueStatus: health.taskQueue.status, deploymentStatus: health.deployment.status
-    });
+    try {
+      await audit(env, workspace, actor, "platform.health.checked", "platform", "health", {
+        correlationId, databaseStatus, aiBindingStatus: health.aiBinding.status,
+        taskQueueStatus: health.taskQueue.status, deploymentStatus: health.deployment.status
+      });
+    } catch {
+      console.error("BARQ Admin health audit write failed:", correlationId);
+      return response({ error: "platform_health_audit_unavailable", correlationId }, 503, allowedOrigin);
+    }
     return response({ health, correlationId, collectedAt: checkedAt }, 200, allowedOrigin);
   }
 
