@@ -47,6 +47,8 @@ void main() {
     expect(find.text('سلامة الخدمات'), findsNothing);
     expect(find.text('قاعدة بيانات BARQ Admin'), findsNothing);
     expect(find.text('جرد الإعدادات والربط'), findsNothing);
+    expect(find.text('تشخيص الخدمات'), findsNothing);
+    expect(find.text('فحص الخدمات الآن'), findsNothing);
     expect(find.text('سر التوقيع'), findsNothing);
     expect(
       find.textContaining('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
