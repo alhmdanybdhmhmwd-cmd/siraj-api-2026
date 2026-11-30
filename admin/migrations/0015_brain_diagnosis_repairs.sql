@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS admin_brain_repair_plans (
   CHECK ((branch_name IS NULL AND base_sha IS NULL AND head_sha IS NULL) OR
          (branch_name IS NOT NULL AND base_sha IS NOT NULL))
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_brain_repair_plans_one_per_diagnosis
+  ON admin_brain_repair_plans(workspace_id, diagnosis_id);
 CREATE INDEX IF NOT EXISTS idx_admin_brain_repair_plans_workspace_status
   ON admin_brain_repair_plans(workspace_id, status, updated_at DESC);
 
