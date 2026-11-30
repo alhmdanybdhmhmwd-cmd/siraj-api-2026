@@ -1,8 +1,13 @@
 name: BARQ Android ARM64 test APK
 
-# APK generation is manual only; run after the Android quality gate passes.
+# Build a fresh internal Android 8+ ARM64 test APK for BARQ branch updates.
 on:
   workflow_dispatch:
+  push:
+    branches: ["barq/approved-reference-ui-2026-11-28"]
+    paths:
+      - "android/**"
+      - ".github/workflows/barq-android-arm64-apk.yml"
 
 permissions:
   contents: read
@@ -31,6 +36,14 @@ jobs:
       - name: Resolve dependencies
         working-directory: android
         run: flutter pub get
+
+      - name: Analyze Flutter source
+        working-directory: android
+        run: flutter analyze --no-pub
+
+      - name: Run Flutter tests
+        working-directory: android
+        run: flutter test --no-pub
 
       - name: Build Android 8+ ARM64 test APK
         working-directory: android
