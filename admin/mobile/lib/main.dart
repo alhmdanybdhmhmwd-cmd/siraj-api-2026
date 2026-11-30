@@ -547,7 +547,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: DropdownButtonFormField<int>(
-                initialValue: (_platformSchedule['intervalMinutes'] as int?) ?? 60,
+                initialValue:
+                    (_platformSchedule['intervalMinutes'] as int?) ?? 60,
                 decoration: const InputDecoration(
                   labelText: 'الفاصل بين الفحوص',
                   border: OutlineInputBorder(),
