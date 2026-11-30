@@ -6283,7 +6283,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                       onTap: () => setDialogState(() => prepared.removeAt(index)),
                                       child: Container(
                                         width: 27, height: 27,
-                                        decoration: const BoxDecoration(color: Colors.black78, shape: BoxShape.circle),
+                                        decoration: BoxDecoration(color: Colors.black.withValues(alpha: .78), shape: BoxShape.circle),
                                         child: const Icon(Icons.close_rounded, color: Colors.white, size: 17),
                                       ),
                                     ),
@@ -12500,7 +12500,6 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                   ),
               ),
             ),
-          ),
           if (canReply)
             Container(
               width: double.infinity,
