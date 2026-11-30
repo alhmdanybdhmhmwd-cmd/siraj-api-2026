@@ -86,3 +86,13 @@ Give the owner a practical, evidence-based launch and growth workspace inside BA
 - Added a regression assertion for the atomic batch/audit boundary.
 - Corrected the per-item route matcher and updated the guarded schema workflow to include all nine additive Admin migration files and the new table.
 - No migration workflow was run; the new schema is not live in any database.
+
+
+## Implementation update — draft-only marketing workspace (8.3 foundation, 2026-11-30)
+
+- Added additive Admin-only migration `0010_campaign_drafts.sql` with workspace ownership, Arabic/English language, allowlisted channel, bounded content, and a database constraint that permits only `draft` status.
+- Added owner-authenticated, workspace-scoped `GET /v1/launch/campaign-drafts` and `POST /v1/launch/campaign-drafts`. Creation and its audit record are committed in one D1 batch.
+- Added the `CampaignDraft` mobile model and an Arabic RTL **مسودات التسويق** workspace with draft creation, language/channel selection, and content review.
+- Signed-out users cannot see saved drafts or create them. There are no publish, send, external-message, or paid-campaign actions.
+- Added Worker source regression coverage, a model test, and a widget test for owner gating/no publishing controls. The isolated schema CI and guarded migration workflow now include migration 0010 and the new table.
+- No migration was applied to Preview or production. Exact-head CI remains pending because no GitHub Actions check runs are currently visible; Vercel reports only its external 24-hour deployment rate limit.
