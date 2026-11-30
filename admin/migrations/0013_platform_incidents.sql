@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS admin_platform_incidents (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (workspace_id) REFERENCES admin_workspaces(id) ON DELETE CASCADE,
-  FOREIGN KEY (evidence_observation_id) REFERENCES admin_platform_observations(id)
+  FOREIGN KEY (evidence_observation_id) REFERENCES admin_platform_observations(id),
+  UNIQUE (id, workspace_id)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_platform_incidents_active_fingerprint
@@ -43,7 +44,7 @@ CREATE TABLE IF NOT EXISTS admin_platform_incident_events (
   details_json TEXT NOT NULL DEFAULT '{}' CHECK (length(details_json) <= 2000),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (workspace_id) REFERENCES admin_workspaces(id) ON DELETE CASCADE,
-  FOREIGN KEY (incident_id) REFERENCES admin_platform_incidents(id) ON DELETE CASCADE
+  FOREIGN KEY (incident_id, workspace_id) REFERENCES admin_platform_incidents(id, workspace_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_admin_platform_incident_events_workspace_time
   ON admin_platform_incident_events(workspace_id, created_at DESC, id DESC);
