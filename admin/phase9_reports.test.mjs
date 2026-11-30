@@ -22,6 +22,8 @@ test("CI report contract rejects arbitrary workflows, invalid SHAs and inconsist
     { ...validRun, status: "running" },
     { ...validRun, status: "in_progress", conclusion: "success" },
     { ...validRun, status: "completed", conclusion: null },
+    { ...validRun, status: "completed", completedAt: null },
+    { ...validRun, status: "in_progress", completedAt: "2026-11-30T19:02:00.000Z" },
     { ...validRun, completedAt: "2026-11-30T18:00:00.000Z" },
     { ...validRun, startedAt: "not-a-date" },
     null
