@@ -1289,6 +1289,30 @@ async function handle(request, env) {
     return response({ configuration, collectedAt: new Date().toISOString() }, 200, allowedOrigin);
   }
 
+  if (request.method === "GET" && url.pathname === "/v1/platform/health") {
+    const correlationId = crypto.randomUUID();
+    const checkedAt = new Date().toISOString();
+    let databaseStatus = "unavailable";
+    try {
+      const probe = await env.ADMIN_DB.prepare("SELECT 1 AS ok").first();
+      databaseStatus = probe?.ok === 1 ? "healthy" : "unknown";
+    } catch (error) {
+      console.warn("BARQ Admin health database probe failed:", correlationId);
+    }
+    const health = {
+      adminDatabase: { status: databaseStatus, checkedAt },
+      aiBinding: { status: env.ADMIN_AI ? "configured_unverified" : "not_configured" },
+      taskQueue: { status: env.ADMIN_TASK_QUEUE ? "configured_unverified" : "not_configured" },
+      deployment: { status: "unknown", reason: "deployment_provider_not_connected" },
+      runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
+    };
+    await audit(env, workspace, actor, "platform.health.checked", "platform", "health", {
+      correlationId, databaseStatus, aiBindingStatus: health.aiBinding.status,
+      taskQueueStatus: health.taskQueue.status, deploymentStatus: health.deployment.status
+    });
+    return response({ health, correlationId, collectedAt: checkedAt }, 200, allowedOrigin);
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/platform/users") {
     const parsed = validatePlatformUsersQuery(url);
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
