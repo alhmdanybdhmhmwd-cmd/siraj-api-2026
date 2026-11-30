@@ -87,7 +87,8 @@ export function validatePlatformCiRunInput(value) {
       !/^[a-f0-9]{40}$/i.test(commitSha) || !PLATFORM_CI_STATUSES.has(status) ||
       (conclusion !== null && !PLATFORM_CI_CONCLUSIONS.has(conclusion)) ||
       !validTime(startedAt) || (completedAt !== null && !validTime(completedAt)) ||
-      (status === "completed" && !conclusion) || (status !== "completed" && conclusion !== null) ||
+      (status === "completed" && (!conclusion || completedAt === null)) ||
+      (status !== "completed" && (conclusion !== null || completedAt !== null)) ||
       (completedAt !== null && Date.parse(completedAt) < Date.parse(startedAt))) {
     return { ok: false, error: "invalid_platform_ci_run" };
   }
@@ -2509,9 +2510,23 @@ async function handle(request, env) {
           status = excluded.status, conclusion = excluded.conclusion,
           started_at = excluded.started_at, completed_at = excluded.completed_at,
           reported_by = excluded.reported_by, updated_at = CURRENT_TIMESTAMP
+        WHERE admin_platform_ci_runs.workflow_key = excluded.workflow_key
+          AND admin_platform_ci_runs.commit_sha = excluded.commit_sha
+          AND admin_platform_ci_runs.started_at = excluded.started_at
+          AND (admin_platform_ci_runs.completed_at IS NULL OR
+               admin_platform_ci_runs.completed_at = excluded.completed_at)
+          AND (
+            admin_platform_ci_runs.status = excluded.status OR
+            (admin_platform_ci_runs.status = 'queued' AND excluded.status IN ('in_progress', 'completed')) OR
+            (admin_platform_ci_runs.status = 'in_progress' AND excluded.status = 'completed')
+          )
+          AND (admin_platform_ci_runs.status <> 'completed' OR
+               (admin_platform_ci_runs.conclusion = excluded.conclusion
+                AND admin_platform_ci_runs.completed_at = excluded.completed_at))
         RETURNING run_id, workflow_key, commit_sha, status, conclusion, started_at, completed_at, updated_at
       `).bind(crypto.randomUUID(), workspace, item.workflowKey, item.runId, item.commitSha,
         item.status, item.conclusion, item.startedAt, item.completedAt, actor.subject).first();
+      if (!saved) return response({ error: "ci_run_conflict" }, 409, allowedOrigin);
       await audit(env, workspace, actor, "platform.ci_run.recorded", "platform_ci_run",
         String(item.runId), { workflowKey: item.workflowKey, status: item.status, conclusion: item.conclusion });
       return response({ run: { ...saved, commit_sha: saved.commit_sha.slice(0, 12) } }, 200, allowedOrigin);
