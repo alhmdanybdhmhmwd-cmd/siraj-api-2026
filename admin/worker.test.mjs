@@ -111,6 +111,10 @@ test("launch readiness board is workspace-scoped, audited, bounded, and keeps fi
   assert.match(route, /launch\.readiness\.initialized/);
   assert.match(route, /launch\.readiness\.listed/);
   assert.match(route, /launch\.readiness\.updated/);
+  assert.match(route, /await env\.ADMIN_DB\.batch\(statements\)/);
+  assert.match(route, /INSERT INTO admin_audit_events/);
+  assert.match(route, /await env\.ADMIN_DB\.batch\(\[/);
+
   assert.match(route, /evidence\.length < 8/);
   assert.match(route, /owner_release_approval_is_separate/);
   assert.match(route, /evidenceLength: evidence\.length/);
