@@ -69,7 +69,7 @@ jobs:
               "admin_approvals", "admin_audit_events", "admin_project_knowledge",
               "admin_audit_no_update", "admin_audit_no_delete", "admin_owner_devices",
               "admin_owner_sessions", "admin_oidc_nonce_uses", "admin_auth_rate_limits",
-              "admin_owner_refresh_token_history", "admin_brain_conversations", "admin_brain_messages", "admin_owner_activation_codes", "admin_launch_readiness_items", "admin_campaign_drafts", "admin_growth_feedback", "admin_growth_experiments", "admin_platform_observations", "admin_platform_observations_no_update", "admin_platform_observations_no_delete"
+              "admin_owner_refresh_token_history", "admin_brain_conversations", "admin_brain_messages", "admin_owner_activation_codes", "admin_launch_readiness_items", "admin_campaign_drafts", "admin_growth_feedback", "admin_growth_experiments", "admin_platform_observations", "admin_platform_observations_no_update", "admin_platform_observations_no_delete", "admin_platform_incidents", "admin_platform_incident_events", "admin_platform_incident_events_no_update", "admin_platform_incident_events_no_delete"
           }
           missing = required - names
           assert not missing, f"Missing schema objects: {sorted(missing)}"
@@ -141,6 +141,51 @@ jobs:
               SELECT COUNT(*) FROM admin_platform_observations
               WHERE workspace_id='preserve-check'
           """).fetchone()[0] == 1, "Workspace observation query leaked another workspace"
+
+          db.execute("""
+              INSERT INTO admin_platform_incidents
+                (id, workspace_id, fingerprint, source_id, severity, reason_code, status,
+                 first_seen_at, last_seen_at, recurrence_count, evidence_observation_id, created_by)
+              VALUES ('incident:ci', 'preserve-check', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                'admin_database', 'error', 'database_probe_failed', 'open',
+                '2026-11-30T20:00:00.000Z', '2026-11-30T20:00:00.000Z', 1, 'obs:1', 'ci')
+          """)
+          try:
+              db.execute("""
+                  INSERT INTO admin_platform_incidents
+                    (id, workspace_id, fingerprint, source_id, severity, reason_code, status,
+                     first_seen_at, last_seen_at, recurrence_count, created_by)
+                  VALUES ('incident:duplicate', 'preserve-check',
+                    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                    'admin_database', 'error', 'database_probe_failed', 'open',
+                    '2026-11-30T20:01:00.000Z', '2026-11-30T20:01:00.000Z', 1, 'ci')
+              """)
+              raise AssertionError("Active incident fingerprint was not deduplicated")
+          except sqlite3.IntegrityError:
+              pass
+          db.execute("""
+              INSERT INTO admin_platform_incident_events
+                (id, workspace_id, incident_id, event_type, actor_subject, details_json)
+              VALUES ('incident-event:ci', 'preserve-check', 'incident:ci', 'alert.opened', 'ci', '{}')
+          """)
+          try:
+              db.execute("""
+                  INSERT INTO admin_platform_incident_events
+                    (id, workspace_id, incident_id, event_type, actor_subject, details_json)
+                  VALUES ('incident-event:cross', 'owner:test', 'incident:ci', 'alert.opened', 'ci', '{}')
+              """)
+              raise AssertionError("Cross-workspace incident event was accepted")
+          except sqlite3.IntegrityError:
+              pass
+          for statement in (
+              "UPDATE admin_platform_incident_events SET event_type='tampered' WHERE id='incident-event:ci'",
+              "DELETE FROM admin_platform_incident_events WHERE id='incident-event:ci'"
+          ):
+              try:
+                  db.execute(statement)
+                  raise AssertionError("Incident lifecycle event mutation unexpectedly succeeded")
+              except sqlite3.IntegrityError:
+                  pass
 
           db.execute("""
               INSERT INTO admin_owner_devices (id, owner_subject, device_name, platform)
