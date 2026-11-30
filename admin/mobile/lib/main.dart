@@ -495,7 +495,9 @@ class _AdminHomePageState extends State<AdminHomePage>
       final data = await _getJson('/v1/platform/health');
       if (!mounted || requestVersion != _healthRequestVersion) return;
       setState(() {
-        _platformHealth = Map<String, dynamic>.from(data['health'] as Map? ?? {});
+        _platformHealth = Map<String, dynamic>.from(
+          data['health'] as Map? ?? {},
+        );
         _platformHealth['correlationId'] = data['correlationId'];
         _platformHealth['collectedAt'] = data['collectedAt'];
       });
