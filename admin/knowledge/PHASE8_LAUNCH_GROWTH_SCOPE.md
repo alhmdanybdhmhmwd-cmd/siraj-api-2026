@@ -51,3 +51,17 @@ Give the owner a practical, evidence-based launch and growth workspace inside BA
 - Feedback links remain traceable to tasks, changes, and verification results.
 - Flutter UI covers signed-out, loading, empty, success, error, and expired-session behavior.
 - Exact-head CI passes before any feature is called verified; Preview/device/release gates remain separate.
+
+
+## Implementation update — launch readiness foundation (2026-11-30)
+
+- Added typed mobile checklist states: `not_started`, `in_progress`, `blocked`, `verified`, and `owner_approval_required`.
+- Added stable JSON serialization/deserialization; unknown future status values safely fall back to `not_started` and can never be mistaken for verified.
+- Added an Arabic RTL **جاهزية الإطلاق** workspace entry from the dashboard.
+- The checklist distinguishes exact-head CI, isolated Preview, real-device acceptance, security/privacy review, recovery planning, and final owner approval.
+- Current visible states intentionally retain Preview and device blockers and require owner approval for final release. The screen explicitly says it is not a declaration of launch readiness and does not expose publish/deploy/build actions.
+- Added model unit tests for round-trip serialization, unknown status fallback, and explicit external/approval gates.
+- Added a widget test for the launch readiness screen and its non-release boundary.
+- Source commits: `04f57a99` (model), `bc78d452` (model tests), `93e6362f` (mobile workspace), `08b0f822` (widget test).
+- Latest PR head: `08b0f822005890101490d48168c33ddb39cd2aed`. Exact-head CI results are not yet available; formatting, analyzer, and tests are **pending**, not passed.
+- This is the 8.1 foundation only. The checklist is currently a read-only baseline; persisted owner-managed launch-board records are the next 8.2 work package.
