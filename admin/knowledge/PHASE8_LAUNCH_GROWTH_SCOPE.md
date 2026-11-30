@@ -78,3 +78,11 @@ Give the owner a practical, evidence-based launch and growth workspace inside BA
 - CI schema validation now includes the new migration and checks workspace isolation, status constraints, and evidence length. The guarded migration workflow includes the new table and correct migration count; it was not run.
 - Latest recorded source head at this update: `4b1d30f31d6c8f76169df370a15875139dbaa382`. No exact-head workflow/check runs are currently visible. Backend tests, Flutter formatting/analyzer/widget tests, and schema CI are **pending**; no pass is claimed.
 - Live behavior remains blocked until the new migration is applied to an isolated Preview database and tested there. No shared/production D1 migration or deployment was performed.
+
+
+### Launch board safety hardening
+
+- Initialization and status changes now write their audit event in the same D1 batch as the data mutation, so an audit-write failure cannot leave an unaudited checklist change.
+- Added a regression assertion for the atomic batch/audit boundary.
+- Corrected the per-item route matcher and updated the guarded schema workflow to include all nine additive Admin migration files and the new table.
+- No migration workflow was run; the new schema is not live in any database.
