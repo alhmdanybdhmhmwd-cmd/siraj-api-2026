@@ -81,3 +81,12 @@ Start with typed contracts, privacy-safe health observation storage/read APIs, a
 - SQL checks include active fingerprint uniqueness, immutable incident events, and rejection of cross-workspace incident-event references.
 - Flutter/Android mobile job in run `46509436185` remains in progress at the Flutter setup step; no final mobile acceptance claim yet.
 - 9.2 remains in progress until exact-HEAD mobile CI completes; no merge, deployment, APK, or real D1 migration.
+
+### Implementation update — 9.3 started (2026-11-30)
+
+- Branch: `barq-admin-phase9-3-reports-2026-11-30`, based on verified 9.2 HEAD `02264d6059897334df021d4071b148843bccb8a9`.
+- Added owner-only bounded report endpoints for summary, health observations, incidents, and CI run metadata. Report windows are limited to 31 days and lists are paginated (maximum 50 rows per page).
+- Added an owner-only, allowlisted CI metadata ingestion contract and migration 0014; CI records are workspace-scoped and idempotent by run ID.
+- Export-safe report fields omit owner/actor identifiers and incident fingerprints; commit hashes are shortened in report output.
+- Empty CI windows are explicitly marked unavailable; no CI result or metric is fabricated.
+- Source changes are under CI validation; no migration has been applied to Preview or production.
