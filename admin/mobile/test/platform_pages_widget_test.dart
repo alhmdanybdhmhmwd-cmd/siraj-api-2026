@@ -102,6 +102,24 @@ void main() {
     expect(find.text('إنشاء مسودة'), findsNothing);
   });
 
+  testWidgets('Growth metrics screen explains unavailable trusted sources', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const BarqAdminApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('مساحة النمو والإطلاق'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مؤشرات النمو').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('مؤشرات النمو'), findsWidgets);
+    expect(
+      find.text('سجّل الدخول بحساب المالك لعرض مؤشرات النمو'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('لا تُعرض أرقام تقديرية'), findsOneWidget);
+  });
+
   testWidgets('Users page is reachable and protects account data', (
     tester,
   ) async {
