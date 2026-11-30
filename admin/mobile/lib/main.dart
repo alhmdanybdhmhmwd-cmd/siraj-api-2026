@@ -498,7 +498,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       await _loadPlatformIncidents();
     } catch (error) {
       if (!mounted || requestVersion != _overviewRequestVersion) return;
-      setState(() =>          _overviewError = error.toString().replaceFirst('Exception: ', ''));
+      setState(() =>
+          _overviewError = error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted && requestVersion == _overviewRequestVersion) {
         setState(() => _overviewLoading = false);
@@ -998,7 +999,8 @@ class _AdminHomePageState extends State<AdminHomePage>
         builder: (dialogContext) => AlertDialog(
           title: const Text('تفاصيل المستخدم'),
           content: Column(
-            mainAxisSize: MainAxisSize.min,            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('الاسم: ' + (user['displayName']?.toString() ?? '—')),
               const SizedBox(height: 8),
@@ -1498,7 +1500,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             response = await sendPendingTask();
           }
           if (response.statusCode < 200 || response.statusCode >= 300) {
-            remaining.add(item);          }
+            remaining.add(item);
+          }
         } catch (_) {
           remaining.add(item);
         }
@@ -1998,7 +2001,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                     Expanded(
                       child: messages.isEmpty
                           ? const Center(
-                              child: Text(                                'ابدأ بسؤالي عن برق أو اطلب مني مراجعة مشكلة أو بناء ميزة. سأستند إلى مصادر المشروع المفهرسة وأوضح ما لم أتحقق منه.',
+                              child: Text(
+                                'ابدأ بسؤالي عن برق أو اطلب مني مراجعة مشكلة أو بناء ميزة. سأستند إلى مصادر المشروع المفهرسة وأوضح ما لم أتحقق منه.',
                                 textAlign: TextAlign.center,
                               ),
                             )
@@ -2498,7 +2502,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                     ),
                                   );
                                 }
-                              } catch (error) {                                setSheetState(() => busy = false);
+                              } catch (error) {
+                                setSheetState(() => busy = false);
                                 if (mounted)
                                   ScaffoldMessenger.of(this.context)
                                       .showSnackBar(
@@ -2998,7 +3003,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _loadGrowthFeedback() async {
     if (_token.isEmpty) return;
     setState(() {
-      _growthFeedbackLoading = true;      _growthFeedbackError = '';
+      _growthFeedbackLoading = true;
+      _growthFeedbackError = '';
     });
     try {
       final data = await _getJson('/v1/launch/feedback');
@@ -3498,7 +3504,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                   'content': contentController.text.trim(),
                   'language': language,
                   'channel': channel,
-                });              },
+                });
+              },
               child: const Text('حفظ كمسودة'),
             ),
           ],
@@ -3754,7 +3761,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           Expanded(
                             child: Text(
                               item.title,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -3998,7 +4006,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                   icon: const Icon(Icons.add),
                   label: const Text('إرسال مهمة للمساعد'),
                 ),
-                const SizedBox(height: 8),                OutlinedButton.icon(
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
                   onPressed: _showVisionAnalysis,
                   icon: const Icon(Icons.image_search_outlined),
                   label: const Text('أرسل صورة لتحليلها'),
@@ -4497,7 +4506,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, updateDialog) => AlertDialog(
-          title: const Text('تشخيص حادثة بواسطة BARQ Brain'),          content: SingleChildScrollView(
+          title: const Text('تشخيص حادثة بواسطة BARQ Brain'),
+          content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
