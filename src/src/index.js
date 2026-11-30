@@ -2229,7 +2229,13 @@ export default {
         if (detectSparkMediaType(bytes) !== contentType) {
           return json({ error: "SPARK file content does not match its declared media type" }, 415);
         }
-        const caption = String(request.headers.get("X-Status-Caption") || "").trim();
+        const encodedCaption = String(request.headers.get("X-Status-Caption") || "");
+        let caption = "";
+        try {
+          caption = decodeURIComponent(encodedCaption).trim();
+        } catch (_) {
+          return json({ error: "Invalid SPARK caption encoding" }, 400);
+        }
         if (caption.length > 1000) return json({ error: "SPARK caption must not exceed 1000 characters" }, 400);
 
         await env.DB.prepare(`
