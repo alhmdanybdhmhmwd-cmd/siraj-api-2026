@@ -91,6 +91,12 @@ class _AdminHomePageState extends State<AdminHomePage>
   List<AdminTask> _tasks = [];
   List<AdminApproval> _approvals = [];
   List<Map<String, dynamic>> _auditEvents = [];
+  final TextEditingController _auditSearchController = TextEditingController();
+  int _auditPage = 1;
+  int _auditTotalPages = 1;
+  int _auditTotal = 0;
+  bool _auditLoading = false;
+  String _auditError = '';
   List<Map<String, dynamic>> _platformUsers = [];
   List<Map<String, dynamic>> _platformGroups = [];
   Map<String, dynamic> _platformOverview = {};
@@ -128,6 +134,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     WidgetsBinding.instance.removeObserver(this);
     _usersSearchController.dispose();
     _groupsSearchController.dispose();
+    _auditSearchController.dispose();
     super.dispose();
   }
 
@@ -252,6 +259,9 @@ class _AdminHomePageState extends State<AdminHomePage>
           .whereType<Map>()
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
+      _auditPage = (auditData['page'] as num?)?.toInt() ?? 1;
+      _auditTotalPages = (auditData['totalPages'] as num?)?.toInt() ?? 1;
+      _auditTotal = (auditData['total'] as num?)?.toInt() ?? _auditEvents.length;
       await prefs.setString(_cacheWorkspace, jsonEncode(_workspace));
       await prefs.setString(
         _cacheTasks,
@@ -2904,6 +2914,35 @@ class _AdminHomePageState extends State<AdminHomePage>
         ],
       );
 
+  Future<void> _loadAudit({int page = 1}) async {
+    if (_token.isEmpty) return;
+    setState(() {
+      _auditLoading = true;
+      _auditError = '';
+    });
+    try {
+      final query = Uri.encodeQueryComponent(_auditSearchController.text.trim());
+      final data = await _getJson('/v1/audit?q=' + query +
+          '&page=' + page.toString() + '&pageSize=25');
+      if (!mounted) return;
+      setState(() {
+        _auditEvents = (data['events'] as List? ?? [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+        _auditPage = (data['page'] as num?)?.toInt() ?? page;
+        _auditTotalPages = (data['totalPages'] as num?)?.toInt() ?? 1;
+        _auditTotal = (data['total'] as num?)?.toInt() ?? _auditEvents.length;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _auditError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _auditLoading = false);
+    }
+  }
+
   Widget _auditView() => ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: [
@@ -2917,7 +2956,35 @@ class _AdminHomePageState extends State<AdminHomePage>
             style: TextStyle(color: Colors.white60),
           ),
           const SizedBox(height: 14),
-          if (_auditEvents.isEmpty)
+          TextField(
+            controller: _auditSearchController,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _loadAudit(page: 1),
+            decoration: InputDecoration(
+              hintText: 'ابحث بنوع الحدث أو الهدف',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                tooltip: 'بحث',
+                onPressed: () => _loadAudit(page: 1),
+                icon: const Icon(Icons.arrow_forward),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Text('عدد الأحداث: $_auditTotal',
+                style: const TextStyle(color: Colors.white70)),
+            const Spacer(),
+            IconButton(
+              tooltip: 'تحديث السجل',
+              onPressed: _auditLoading ? null : () => _loadAudit(page: _auditPage),
+              icon: const Icon(Icons.refresh),
+            ),
+          ]),
+          if (_auditLoading) const LinearProgressIndicator(),
+          if (_auditError.isNotEmpty)
+            _emptyState('تعذر تحميل سجل النشاط', _auditError),
+          if (_auditEvents.isEmpty && !_auditLoading)
             _emptyState(
               'لا توجد أحداث مسجلة',
               'ستظهر هنا تغييرات مساحة العمل والمهام والموافقات',
@@ -2976,6 +3043,27 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ),
               );
             }),
+          if (_auditTotalPages > 1)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: 'السابق',
+                  onPressed: _auditPage > 1 && !_auditLoading
+                      ? () => _loadAudit(page: _auditPage - 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+                Text('$_auditPage / $_auditTotalPages'),
+                IconButton(
+                  tooltip: 'التالي',
+                  onPressed: _auditPage < _auditTotalPages && !_auditLoading
+                      ? () => _loadAudit(page: _auditPage + 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+              ],
+            ),
         ],
       );
 
