@@ -1702,11 +1702,10 @@ async function handle(request, env) {
     const pageSizeRaw = url.searchParams.get("pageSize") || "25";
     const page = /^\\d+$/.test(pageRaw) ? Number(pageRaw) : 0;
     const pageSize = /^\\d+$/.test(pageSizeRaw) ? Number(pageSizeRaw) : 0;
-    if (query.length > 80 || !Number.isSafeInteger(page) || page < 1 ||
+    if (query.length > 80 || !Number.isSafeInteger(page) || page < 1 || page > 1000000 ||
         !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) {
       return response({ error: "invalid_audit_query" }, 400, allowedOrigin);
     }
-    const pattern = "%" + query.toLowerCase() + "%";
     const filter = `workspace_id = ? AND (
       ? = '' OR instr(lower(event_type), lower(?)) > 0
       OR instr(lower(target_type), lower(?)) > 0
