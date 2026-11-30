@@ -438,6 +438,15 @@ class _AdminHomePageState extends State<AdminHomePage>
           _platformOverview = {};
           _overviewLoading = false;
           _overviewError = 'سجّل الدخول بحساب المالك لعرض ملخص المنصة';
+          _platformConfiguration = {};
+          _configurationLoading = false;
+          _configurationError = 'سجّل الدخول بحساب المالك لعرض الإعدادات';
+          _platformHealth = {};
+          _healthLoading = false;
+          _healthError = 'سجّل الدخول بحساب المالك لعرض تشخيص الخدمات';
+          _platformIncidents = [];
+          _incidentsLoading = false;
+          _incidentsError = 'سجّل الدخول بحساب المالك لعرض سجل الحوادث';
         });
       }
       return;
