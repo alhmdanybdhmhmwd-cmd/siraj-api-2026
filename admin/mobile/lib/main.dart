@@ -489,7 +489,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           )
           .timeout(const Duration(seconds: 18));
       if (result.statusCode == 401 && await _refreshSession()) {
-        return _savePlatformSchedule(
+        return await _savePlatformSchedule(
           enabled: nextEnabled,
           intervalMinutes: nextInterval,
         );
@@ -547,7 +547,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: DropdownButtonFormField<int>(
-                value: (_platformSchedule['intervalMinutes'] as int?) ?? 60,
+                initialValue: (_platformSchedule['intervalMinutes'] as int?) ?? 60,
                 decoration: const InputDecoration(
                   labelText: 'الفاصل بين الفحوص',
                   border: OutlineInputBorder(),
