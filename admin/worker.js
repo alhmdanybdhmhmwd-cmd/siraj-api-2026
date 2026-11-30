@@ -66,6 +66,28 @@ export function validatePlatformObservationInput(value) {
 const PLATFORM_ALERT_SEVERITIES = new Set(["info", "warning", "error", "critical"]);
 const PLATFORM_ALERT_STATUSES = new Set(["open", "acknowledged", "resolved"]);
 
+export function validatePlatformReportQuery(params) {
+  const kind = params?.get("kind") || "all";
+  const from = params?.get("from") || "";
+  const to = params?.get("to") || "";
+  const pageRaw = params?.get("page") || "1";
+  const pageSizeRaw = params?.get("pageSize") || "25";
+  const start = Date.parse(from);
+  const end = Date.parse(to);
+  const page = /^[0-9]+$/.test(pageRaw) ? Number(pageRaw) : 0;
+  const pageSize = /^[0-9]+$/.test(pageSizeRaw) ? Number(pageSizeRaw) : 0;
+  if (!["all", "health", "incidents", "ci"].includes(kind) ||
+      !from || !to || !Number.isFinite(start) || !Number.isFinite(end) ||
+      new Date(start).toISOString() !== from || new Date(end).toISOString() !== to ||
+      start > end || end > Date.now() + 5 * 60 * 1000 ||
+      end - start > 31 * 24 * 60 * 60 * 1000 ||
+      !Number.isSafeInteger(page) || page < 1 || page > 100000 ||
+      !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) {
+    return { ok: false, error: "invalid_platform_report_query" };
+  }
+  return { ok: true, value: { kind, from, to, page, pageSize, offset: (page - 1) * pageSize } };
+}
+
 export function validatePlatformAlertInput(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "invalid_body" };
   const sourceId = typeof value.sourceId === "string" ? value.sourceId : "";
@@ -2608,6 +2630,55 @@ async function handle(request, env) {
       { page, pageSize, returned: events.length });
     return response({ events, page, pageSize, total, totalPages: Math.ceil(total / pageSize),
       hasPrevious: page > 1, hasNext: page * pageSize < total }, 200, allowedOrigin);
+  }
+
+  if (request.method === "GET" && url.pathname === "/v1/platform/reports") {
+    const query = validatePlatformReportQuery(url.searchParams);
+    if (!query.ok) return response({ error: query.error }, 400, allowedOrigin);
+    const { kind, from, to, page, pageSize, offset } = query.value;
+    try {
+      const report = { kind, period: { from, to }, page, pageSize, collectedAt: new Date().toISOString(),
+        redaction: "identifiers_and_private_content_excluded" };
+      if (kind === "health" || kind === "all") {
+        const count = await env.ADMIN_DB.prepare(
+          "SELECT COUNT(*) AS total FROM admin_platform_observations WHERE workspace_id = ? AND observed_at >= ? AND observed_at <= ?"
+        ).bind(workspace, from, to).first();
+        const rows = await env.ADMIN_DB.prepare(
+          `SELECT source_id, status, scope, observed_at, freshness_seconds, confidence, reason_code
+           FROM admin_platform_observations WHERE workspace_id = ? AND observed_at >= ? AND observed_at <= ?
+           ORDER BY observed_at DESC, source_id ASC LIMIT ? OFFSET ?`
+        ).bind(workspace, from, to, pageSize, offset).all();
+        const total = Math.max(0, Number(count?.total || 0));
+        report.health = { items: rows.results || [], total, page, pageSize,
+          totalPages: Math.ceil(total / pageSize), hasNext: page * pageSize < total,
+          hasPrevious: page > 1, source: "admin_platform_observations" };
+      }
+      if (kind === "incidents" || kind === "all") {
+        const count = await env.ADMIN_DB.prepare(
+          "SELECT COUNT(*) AS total FROM admin_platform_incidents WHERE workspace_id = ? AND first_seen_at <= ? AND last_seen_at >= ?"
+        ).bind(workspace, to, from).first();
+        const rows = await env.ADMIN_DB.prepare(
+          `SELECT source_id, severity, reason_code, status, first_seen_at, last_seen_at,
+             recurrence_count, acknowledged_at, resolved_at
+           FROM admin_platform_incidents WHERE workspace_id = ? AND first_seen_at <= ? AND last_seen_at >= ?
+           ORDER BY last_seen_at DESC, severity DESC LIMIT ? OFFSET ?`
+        ).bind(workspace, to, from, pageSize, offset).all();
+        const total = Math.max(0, Number(count?.total || 0));
+        report.incidents = { items: rows.results || [], total, page, pageSize,
+          totalPages: Math.ceil(total / pageSize), hasNext: page * pageSize < total,
+          hasPrevious: page > 1, source: "admin_platform_incidents" };
+      }
+      if (kind === "ci" || kind === "all") {
+        report.ci = { status: "unknown", items: [], total: null, source: null,
+          reason: "ci_results_not_ingested", note: "No CI result source is connected to the reporting store; no CI metrics are inferred." };
+      }
+      await audit(env, workspace, actor, "platform.report.generated", "platform_report", kind,
+        { from, to, page, pageSize, sections: kind === "all" ? ["health", "incidents", "ci"] : [kind] });
+      return response({ report }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin platform report failed");
+      return response({ error: "platform_report_unavailable" }, 503, allowedOrigin);
+    }
   }
 
   return response({ error: "not_found" }, 404, allowedOrigin);
