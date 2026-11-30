@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS admin_platform_schedule_settings (
   last_started_at TEXT,
   last_completed_at TEXT,
   last_status TEXT NOT NULL DEFAULT 'unknown' CHECK (last_status IN ('unknown','running','success','failure')),
+  failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count BETWEEN 0 AND 100),
   updated_by TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (workspace_id) REFERENCES admin_workspaces(id) ON DELETE CASCADE
