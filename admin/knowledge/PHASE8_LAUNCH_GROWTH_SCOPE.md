@@ -96,3 +96,40 @@ Give the owner a practical, evidence-based launch and growth workspace inside BA
 - Signed-out users cannot see saved drafts or create them. There are no publish, send, external-message, or paid-campaign actions.
 - Added Worker source regression coverage, a model test, and a widget test for owner gating/no publishing controls. The isolated schema CI and guarded migration workflow now include migration 0010 and the new table.
 - No migration was applied to Preview or production. Exact-head CI remains pending because no GitHub Actions check runs are currently visible; Vercel reports only its external 24-hour deployment rate limit.
+
+
+## Implementation update — growth metrics and feedback loop (8.4–8.5, 2026-11-30)
+
+### 8.4 — source-aware growth metrics
+
+- Added owner-authenticated GET /v1/launch/growth-metrics with workspace-scoped, audited reads.
+- Defined metrics for new users, activated users, active users, 7-day retention, referrals, and campaign conversion.
+- Every metric carries source identity/status, value, unit, period, workspace scope, freshness, confidence, and reason.
+- No trusted analytics provider is connected yet; values intentionally remain null with status unavailable and confidence none. No synthetic, estimated, or fabricated counts are shown.
+- Added the GrowthMetric mobile model and Arabic RTL screen. It displays source, source state, period, scope, confidence, and freshness; signed-out users see an owner gate.
+
+### 8.5 — feedback, task conversion, and experiment drafts
+
+- Added additive Admin-only migration 0011_growth_feedback_experiments.sql:
+  - admin_growth_feedback: workspace-scoped feedback, category allowlist, bounded title/details, and triage status.
+  - admin_growth_experiments: workspace-scoped experiment register, optional feedback link, bounded hypothesis/success metric/audience, and a database constraint that keeps every experiment in draft status.
+- Added owner-authenticated, workspace-scoped endpoints to list/create feedback, convert feedback to an Admin task, and list/create growth experiment drafts.
+- Feedback-to-task conversion uses a stable idempotency key and updates the feedback state in the same D1 batch as the task/audit writes.
+- Experiment creation is draft-only. There is no experiment start/run, publish, send, external message, or paid campaign endpoint.
+- Added Arabic RTL UI to record feedback, convert it to a task, and save experiment drafts. Actions are hidden from signed-out users.
+- Added Worker regression tests for workspace scoping, bounded validation, audit writes, task idempotency, and draft-only experiment status. Added isolated SQLite schema checks for both tables and the draft-only database constraint.
+- The guarded migration workflow now expects 11 reviewed Admin migrations and includes the new tables. It was not run; migration 0011 has not been applied to Preview or production.
+
+### Exact-head CI checkpoint
+
+- PR #11 HEAD at code verification: e923de0d7e68879f32a94c35496a94737a5c82fb.
+- BARQ Admin Quality run 46501752757 passed both admin-quality and admin-mobile-quality.
+- Mobile checks passed: Dart format, flutter analyze, 17/17 Flutter tests, Android SDK/NDK setup, AppAuth platform wiring, and Kotlin debug-source compilation without packaging an APK.
+- Backend tests run 46501764062 passed on the same HEAD.
+- Worker Bundle Diagnostics run 46501753433 passed on the same HEAD.
+- Android Preview APK run 46501753150 was skipped; no APK was produced.
+- CI proves source-level checks only. Isolated Preview migrations/runtime, real Galaxy S7 acceptance, and owner release approval remain open.
+
+### Phase 8 current status
+
+8.1–8.5 are implemented in source and passed the exact-head CI checkpoint above. 8.6 automated CI checks passed on that HEAD, but Phase 8 is **not accepted/closed**: isolated Preview and physical-device acceptance remain outstanding, and prior Phase 5/6/7 acceptance work remains independently open. No merge, APK, Preview migration, production deployment, or production mutation was performed.
