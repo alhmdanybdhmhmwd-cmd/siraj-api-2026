@@ -69,3 +69,5 @@ BARQ is the main product, SPARK is its stories feature, BARQ Admin is the separa
 - Database probe results are distinguished from AI/queue binding configuration. A configured binding is not reported as a successful live service check.
 - Offline task drafts remain in the local outbox with their idempotency keys and are removed only after the server confirms success.
 - The cron in `wrangler.toml.example` is a Preview template only. No live schedule or database migration is applied by this source change.
+
+- Failed scheduled probes use bounded exponential backoff (15-minute minimum base interval, capped at 24 hours); successful checks reset the failure counter.
