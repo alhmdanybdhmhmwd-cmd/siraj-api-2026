@@ -2598,6 +2598,35 @@ class _AdminHomePageState extends State<AdminHomePage>
           ],
         ),
         actions: [
+          PopupMenuButton<String>(
+            tooltip: 'مساحة النمو والإطلاق',
+            icon: const Icon(Icons.rocket_launch_outlined),
+            onSelected: (value) {
+              final target = switch (value) {
+                'readiness' => 7,
+                'campaigns' => 8,
+                _ => 9,
+              };
+              setState(() => _tab = target);
+              if (value == 'readiness') _loadLaunchReadiness();
+              if (value == 'campaigns') _loadCampaignDrafts();
+              if (value == 'metrics') _loadGrowthMetrics();
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'readiness',
+                child: Text('جاهزية الإطلاق'),
+              ),
+              PopupMenuItem(
+                value: 'campaigns',
+                child: Text('مسودات التسويق'),
+              ),
+              PopupMenuItem(
+                value: 'metrics',
+                child: Text('مؤشرات النمو'),
+              ),
+            ],
+          ),
           IconButton(
             tooltip: 'إعدادات الاتصال',
             onPressed: _showSettings,
