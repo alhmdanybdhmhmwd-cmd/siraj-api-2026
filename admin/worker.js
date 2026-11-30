@@ -1700,8 +1700,8 @@ async function handle(request, env) {
     const query = (url.searchParams.get("q") || "").trim();
     const pageRaw = url.searchParams.get("page") || "1";
     const pageSizeRaw = url.searchParams.get("pageSize") || "25";
-    const page = /^\\d+$/.test(pageRaw) ? Number(pageRaw) : 0;
-    const pageSize = /^\\d+$/.test(pageSizeRaw) ? Number(pageSizeRaw) : 0;
+    const page = /^[0-9]+$/.test(pageRaw) ? Number(pageRaw) : 0;
+    const pageSize = /^[0-9]+$/.test(pageSizeRaw) ? Number(pageSizeRaw) : 0;
     if (query.length > 80 || !Number.isSafeInteger(page) || page < 1 || page > 1000000 ||
         !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) {
       return response({ error: "invalid_audit_query" }, 400, allowedOrigin);
