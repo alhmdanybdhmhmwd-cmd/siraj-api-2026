@@ -387,13 +387,31 @@ test("knowledge chunk identities are stable across retries and pinned to one sou
 test("knowledge reconciliation rejects an unverified or mismatched repository snapshot", () => {
   const revision = "a".repeat(40);
   assert.throws(() => planKnowledgeReconciliation(
-    "owner/repo", revision, [], [], { commitSha: revision, treeSha: "invalid", truncated: false }
+    "owner/repo", revision, [], [], { commitSha: revision, treeSha: "invalid", commitTreeSha: "invalid", truncated: false }
   ), /invalid_knowledge_reconciliation_input/);
   assert.throws(() => planKnowledgeReconciliation(
-    "owner/repo", revision, [], [], { commitSha: "b".repeat(40), treeSha: "c".repeat(40), truncated: false }
+    "owner/repo", revision, [], [], { commitSha: "b".repeat(40), treeSha: "c".repeat(40), commitTreeSha: "c".repeat(40), truncated: false }
   ), /invalid_knowledge_reconciliation_input/);
   assert.throws(() => planKnowledgeReconciliation(
-    "owner/repo", revision, [], [], { commitSha: revision, treeSha: "c".repeat(40), truncated: true }
+    "owner/repo", revision, [], [], { commitSha: revision, treeSha: "c".repeat(40), commitTreeSha: "c".repeat(40), truncated: true }
+  ), /invalid_knowledge_reconciliation_input/);
+});
+
+test("knowledge snapshot requires commit tree SHA to match the fetched tree SHA", () => {
+  const revision = "9".repeat(40);
+  assert.throws(() => planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    [],
+    [],
+    { commitSha: revision, treeSha: "a".repeat(40), commitTreeSha: "b".repeat(40), truncated: false }
+  ), /invalid_knowledge_reconciliation_input/);
+  assert.throws(() => planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    [],
+    [],
+    { commitSha: revision, treeSha: "a".repeat(40), truncated: false }
   ), /invalid_knowledge_reconciliation_input/);
 });
 
@@ -674,7 +692,7 @@ test("knowledge freshness is verified only against a complete exact commit and t
     revision,
     ["docs/guide.md"],
     [{ sourcePath: "owner/repo/docs/guide.md", sourceRevision: revision, title: "docs/guide.md" }],
-    { commitSha: revision, treeSha: "3".repeat(40), truncated: false }
+    { commitSha: revision, treeSha: "3".repeat(40), commitTreeSha: "3".repeat(40), truncated: false }
   );
   assert.equal(report.chunkCompletenessVerified, true);
   assert.equal(report.freshness, "fresh");
@@ -691,7 +709,7 @@ test("missing and unknown source revisions remain stale and never count toward f
       { sourcePath: "owner/repo/docs/unknown.md", title: "missing revision" },
       { sourcePath: "owner/repo/docs/unknown.md#chunk-1", sourceRevision: "unknown", title: "docs/unknown.md [part 1 of 1]" }
     ],
-    { commitSha: revision, treeSha: "8".repeat(40), truncated: false }
+    { commitSha: revision, treeSha: "8".repeat(40), commitTreeSha: "8".repeat(40), truncated: false }
   );
   assert.deepEqual(report.staleRevisions.map(item => item.sourceRevision), [null, "unknown"]);
   assert.deepEqual(report.notYetIndexed, ["docs/unknown.md"]);
@@ -711,7 +729,7 @@ test("mixed-revision chunks cannot claim authoritative freshness", () => {
       { sourcePath: "owner/repo/docs/mixed.md#chunk-2", sourceRevision: previousRevision, title: "docs/mixed.md [part 2 of 3]" },
       { sourcePath: "owner/repo/docs/mixed.md#chunk-3", sourceRevision: revision, title: "docs/mixed.md [part 3 of 3]" }
     ],
-    { commitSha: revision, treeSha: "6".repeat(40), truncated: false }
+    { commitSha: revision, treeSha: "6".repeat(40), commitTreeSha: "6".repeat(40), truncated: false }
   );
   assert.deepEqual(report.staleRevisions.map(item => item.sourcePath), [
     "owner/repo/docs/mixed.md#chunk-2"
