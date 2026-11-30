@@ -645,6 +645,55 @@ test("legacy chunk records without an expected chunk count remain explicitly unv
 });
 
 
+test("knowledge freshness stays unknown without an exact repository tree snapshot", () => {
+  const revision = "1".repeat(40);
+  const report = planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    ["docs/guide.md"],
+    [{ sourcePath: "owner/repo/docs/guide.md", sourceRevision: revision, title: "docs/guide.md" }]
+  );
+  assert.equal(report.chunkCompletenessVerified, true);
+  assert.equal(report.freshness, "unknown");
+  assert.equal(report.authoritativeFreshnessVerified, false);
+});
+
+test("knowledge freshness is verified only against a complete exact commit and tree snapshot", () => {
+  const revision = "2".repeat(40);
+  const report = planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    ["docs/guide.md"],
+    [{ sourcePath: "owner/repo/docs/guide.md", sourceRevision: revision, title: "docs/guide.md" }],
+    { commitSha: revision, treeSha: "3".repeat(40), truncated: false }
+  );
+  assert.equal(report.chunkCompletenessVerified, true);
+  assert.equal(report.freshness, "fresh");
+  assert.equal(report.authoritativeFreshnessVerified, true);
+});
+
+test("mixed-revision chunks cannot claim authoritative freshness", () => {
+  const revision = "4".repeat(40);
+  const previousRevision = "5".repeat(40);
+  const report = planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    ["docs/mixed.md"],
+    [
+      { sourcePath: "owner/repo/docs/mixed.md#chunk-1", sourceRevision: revision, title: "docs/mixed.md [part 1 of 3]" },
+      { sourcePath: "owner/repo/docs/mixed.md#chunk-2", sourceRevision: previousRevision, title: "docs/mixed.md [part 2 of 3]" },
+      { sourcePath: "owner/repo/docs/mixed.md#chunk-3", sourceRevision: revision, title: "docs/mixed.md [part 3 of 3]" }
+    ],
+    { commitSha: revision, treeSha: "6".repeat(40), truncated: false }
+  );
+  assert.deepEqual(report.staleRevisions.map(item => item.sourcePath), [
+    "owner/repo/docs/mixed.md#chunk-2"
+  ]);
+  assert.deepEqual(report.notYetIndexed, ["docs/mixed.md"]);
+  assert.equal(report.freshness, "incomplete");
+  assert.equal(report.authoritativeFreshnessVerified, false);
+});
+
 test("knowledge reconciliation verifies coverage only when every current file has all chunks", () => {
   const revision = "f".repeat(40);
   const report = planKnowledgeReconciliation(
