@@ -426,14 +426,15 @@ class _BarqGalleryPickerPageState extends State<BarqGalleryPickerPage> {
   bool _loading = true;
   bool _loadingMore = false;
   int _page = 0;
+  late RequestType _activeType;
   static const int _pageSize = 60;
 
   @override
-  void initState() { super.initState(); _loadAlbums(); }
+  void initState() { super.initState(); _activeType = widget.requestType; _loadAlbums(); }
 
   Future<void> _loadAlbums() async {
     try {
-      final albums = await PhotoManager.getAssetPathList(type: widget.requestType, hasAll: true);
+      final albums = await PhotoManager.getAssetPathList(type: _activeType, hasAll: true);
       if (!mounted) return;
       setState(() { _albums = albums; _album = albums.isEmpty ? null : albums.first; });
       await _loadPage(reset: true);
@@ -521,11 +522,11 @@ class _BarqGalleryPickerPageState extends State<BarqGalleryPickerPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
             child: Row(children: [
-              _filterChip('الكل', widget.requestType == RequestType.common),
+              _filterChip('الكل', RequestType.common),
               const SizedBox(width: 8),
-              _filterChip('الصور', widget.requestType == RequestType.image),
+              _filterChip('الصور', RequestType.image),
               const SizedBox(width: 8),
-              _filterChip('الفيديو', widget.requestType == RequestType.video),
+              _filterChip('الفيديو', RequestType.video),
               const Spacer(),
               Text('${_selected.length}/${widget.maxAssets}',
                 style: TextStyle(color: widget.accent, fontWeight: FontWeight.w800)),
@@ -620,15 +621,24 @@ class _BarqGalleryPickerPageState extends State<BarqGalleryPickerPage> {
     );
   }
 
-  Widget _filterChip(String label, bool active) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-    decoration: BoxDecoration(
-      color: active ? widget.accent.withValues(alpha: .22) : const Color(0xFF10233D),
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: active ? widget.accent : Colors.white12)),
-    child: Text(label, style: TextStyle(color: active ? Colors.white : Colors.white60,
-      fontSize: 11, fontWeight: FontWeight.w800)),
-  );
+  Widget _filterChip(String label, RequestType type) {
+    final active = _activeType == type;
+    return GestureDetector(
+      onTap: active ? null : () async {
+        setState(() { _activeType = type; _selected.clear(); _album = null; });
+        await _loadAlbums();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        decoration: BoxDecoration(
+          color: active ? widget.accent.withValues(alpha: .22) : const Color(0xFF10233D),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: active ? widget.accent : Colors.white12)),
+        child: Text(label, style: TextStyle(color: active ? Colors.white : Colors.white60,
+          fontSize: 11, fontWeight: FontWeight.w800)),
+      ),
+    );
+  }
 }
 
 Future<void> _openBarqPickedMediaPreview(
