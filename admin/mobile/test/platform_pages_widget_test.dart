@@ -76,6 +76,21 @@ void main() {
     expect(find.textContaining('لا يتم إنشاء APK أو دمج PR أو النشر'), findsOneWidget);
   });
 
+  testWidgets('Campaign drafts are owner-gated and never show publish controls', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const BarqAdminApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مسودات التسويق').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('مسودات التسويق'), findsWidgets);
+    expect(find.text('سجّل الدخول بحساب المالك لعرض مسودات التسويق'), findsOneWidget);
+    expect(find.text('نشر الآن'), findsNothing);
+    expect(find.text('إرسال الحملة'), findsNothing);
+    expect(find.text('إنشاء مسودة'), findsNothing);
+  });
+
   testWidgets('Users page is reachable and protects account data', (
     tester,
   ) async {
