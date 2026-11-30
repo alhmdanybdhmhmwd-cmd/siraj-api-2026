@@ -1569,6 +1569,181 @@ async function handle(request, env) {
     }
   }
 
+  if (request.method === "GET" && url.pathname === "/v1/launch/feedback") {
+    try {
+      const result = await env.ADMIN_DB.prepare(`
+        SELECT id, category, title, details, status,
+          created_at AS createdAt, updated_at AS updatedAt
+        FROM admin_growth_feedback
+        WHERE workspace_id = ?
+        ORDER BY updated_at DESC, id ASC
+        LIMIT 100
+      `).bind(workspace).all();
+      await audit(env, workspace, actor, "launch.feedback.listed", "growth_feedback", "workspace", {
+        returned: (result.results || []).length
+      });
+      return response({ feedback: result.results || [], collectedAt: new Date().toISOString() }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin growth feedback listing failed");
+      return response({ error: "growth_feedback_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/launch/feedback") {
+    const body = await readJson(request);
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    const details = typeof body?.details === "string" ? body.details.trim() : "";
+    const category = typeof body?.category === "string" ? body.category : "";
+    const allowedCategories = new Set(["product", "usability", "reliability", "marketing", "other"]);
+    if (!title || title.length > 160 || !details || details.length > 4000 || !allowedCategories.has(category)) {
+      return response({ error: "invalid_growth_feedback" }, 400, allowedOrigin);
+    }
+    const id = crypto.randomUUID();
+    try {
+      await env.ADMIN_DB.batch([
+        env.ADMIN_DB.prepare(`
+          INSERT INTO admin_growth_feedback
+            (id, workspace_id, category, title, details, status, created_by, updated_by)
+          VALUES (?, ?, ?, ?, ?, 'new', ?, ?)
+        `).bind(id, workspace, category, title, details, actor.subject, actor.subject),
+        env.ADMIN_DB.prepare(`
+          INSERT INTO admin_audit_events
+            (id, workspace_id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          crypto.randomUUID(), workspace, actor.subject, actor.deviceId,
+          "launch.feedback.created", "growth_feedback", id,
+          JSON.stringify({ category, titleLength: title.length, detailsLength: details.length })
+        )
+      ]);
+      const item = await env.ADMIN_DB.prepare(`
+        SELECT id, category, title, details, status,
+          created_at AS createdAt, updated_at AS updatedAt
+        FROM admin_growth_feedback WHERE id = ? AND workspace_id = ?
+      `).bind(id, workspace).first();
+      return response({ feedback: item }, 201, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin growth feedback creation failed");
+      return response({ error: "growth_feedback_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/launch/feedback/convert-task") {
+    const body = await readJson(request);
+    const feedbackId = typeof body?.feedbackId === "string" ? body.feedbackId.trim() : "";
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(feedbackId)) {
+      return response({ error: "invalid_growth_feedback_id" }, 400, allowedOrigin);
+    }
+    try {
+      const feedback = await env.ADMIN_DB.prepare(`
+        SELECT id, title, details FROM admin_growth_feedback
+        WHERE id = ? AND workspace_id = ?
+      `).bind(feedbackId, workspace).first();
+      if (!feedback) return response({ error: "growth_feedback_not_found" }, 404, allowedOrigin);
+      const idempotencyKey = "growth-feedback:" + feedbackId;
+      const taskId = crypto.randomUUID();
+      await env.ADMIN_DB.batch([
+        env.ADMIN_DB.prepare(`
+          INSERT OR IGNORE INTO admin_tasks
+            (id, workspace_id, created_by, title, description, priority, idempotency_key)
+          VALUES (?, ?, ?, ?, ?, 'normal', ?)
+        `).bind(taskId, workspace, actor.subject, "Feedback: " + feedback.title, feedback.details, idempotencyKey),
+        env.ADMIN_DB.prepare(`
+          UPDATE admin_growth_feedback
+          SET status = 'converted_to_task', updated_by = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND workspace_id = ?
+        `).bind(actor.subject, feedbackId, workspace),
+        env.ADMIN_DB.prepare(`
+          INSERT INTO admin_audit_events
+            (id, workspace_id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          crypto.randomUUID(), workspace, actor.subject, actor.deviceId,
+          "launch.feedback.converted_to_task", "growth_feedback", feedbackId,
+          JSON.stringify({ idempotencyKey })
+        )
+      ]);
+      const task = await env.ADMIN_DB.prepare(`
+        SELECT id, title, status FROM admin_tasks
+        WHERE workspace_id = ? AND idempotency_key = ?
+      `).bind(workspace, idempotencyKey).first();
+      return response({ task, feedbackId }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin feedback-to-task conversion failed");
+      return response({ error: "growth_feedback_conversion_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "GET" && url.pathname === "/v1/launch/experiments") {
+    try {
+      const result = await env.ADMIN_DB.prepare(`
+        SELECT id, feedback_id AS feedbackId, title, hypothesis, success_metric AS successMetric,
+          audience, status, created_at AS createdAt, updated_at AS updatedAt
+        FROM admin_growth_experiments
+        WHERE workspace_id = ?
+        ORDER BY updated_at DESC, id ASC
+        LIMIT 100
+      `).bind(workspace).all();
+      await audit(env, workspace, actor, "launch.experiments.listed", "growth_experiments", "workspace", {
+        returned: (result.results || []).length
+      });
+      return response({ experiments: result.results || [], collectedAt: new Date().toISOString() }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin growth experiment listing failed");
+      return response({ error: "growth_experiments_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/launch/experiments") {
+    const body = await readJson(request);
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    const hypothesis = typeof body?.hypothesis === "string" ? body.hypothesis.trim() : "";
+    const successMetric = typeof body?.successMetric === "string" ? body.successMetric.trim() : "";
+    const audience = typeof body?.audience === "string" ? body.audience.trim() : "";
+    const feedbackId = typeof body?.feedbackId === "string" && body.feedbackId.trim()
+      ? body.feedbackId.trim()
+      : null;
+    if (!title || title.length > 160 || !hypothesis || hypothesis.length > 2000 ||
+        !successMetric || successMetric.length > 200 || audience.length > 500 ||
+        (feedbackId && !/^[A-Za-z0-9_-]{1,80}$/.test(feedbackId))) {
+      return response({ error: "invalid_growth_experiment" }, 400, allowedOrigin);
+    }
+    const id = crypto.randomUUID();
+    try {
+      if (feedbackId) {
+        const feedback = await env.ADMIN_DB.prepare(`
+          SELECT id FROM admin_growth_feedback WHERE id = ? AND workspace_id = ?
+        `).bind(feedbackId, workspace).first();
+        if (!feedback) return response({ error: "growth_feedback_not_found" }, 404, allowedOrigin);
+      }
+      await env.ADMIN_DB.batch([
+        env.ADMIN_DB.prepare(`
+          INSERT INTO admin_growth_experiments
+            (id, workspace_id, feedback_id, title, hypothesis, success_metric, audience, status, created_by, updated_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)
+        `).bind(id, workspace, feedbackId, title, hypothesis, successMetric, audience, actor.subject, actor.subject),
+        env.ADMIN_DB.prepare(`
+          INSERT INTO admin_audit_events
+            (id, workspace_id, actor_subject, actor_device_id, event_type, target_type, target_id, details_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          crypto.randomUUID(), workspace, actor.subject, actor.deviceId,
+          "launch.experiment.draft_created", "growth_experiment", id,
+          JSON.stringify({ feedbackLinked: Boolean(feedbackId), titleLength: title.length })
+        )
+      ]);
+      const experiment = await env.ADMIN_DB.prepare(`
+        SELECT id, feedback_id AS feedbackId, title, hypothesis, success_metric AS successMetric,
+          audience, status, created_at AS createdAt, updated_at AS updatedAt
+        FROM admin_growth_experiments WHERE id = ? AND workspace_id = ?
+      `).bind(id, workspace).first();
+      return response({ experiment }, 201, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin growth experiment creation failed");
+      return response({ error: "growth_experiments_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/platform/users") {
     const parsed = validatePlatformUsersQuery(url);
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
