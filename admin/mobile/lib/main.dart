@@ -116,6 +116,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _launchReadinessLoading = false;
   String _launchReadinessError = '';
   int _launchReadinessRequestVersion = 0;
+  List<GrowthMetric> _growthMetrics = [];
+  bool _growthMetricsLoading = false;
+  String _growthMetricsError = '';
+  int _growthMetricsRequestVersion = 0;
   List<CampaignDraft> _campaignDrafts = [];
   bool _campaignDraftsLoading = false;
   String _campaignDraftsError = '';
@@ -192,6 +196,10 @@ class _AdminHomePageState extends State<AdminHomePage>
     _launchReadinessLoading = false;
     _launchReadinessError = '';
     _launchReadinessRequestVersion++;
+    _growthMetrics = [];
+    _growthMetricsLoading = false;
+    _growthMetricsError = '';
+    _growthMetricsRequestVersion++;
     _campaignDrafts = [];
     _campaignDraftsLoading = false;
     _campaignDraftsError = '';
@@ -2624,6 +2632,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   _platformOverviewView(),
                   _launchReadinessView(),
                   _campaignDraftsView(),
+                  _growthMetricsView(),
                 ],
               ),
       ),
@@ -2897,6 +2906,106 @@ class _AdminHomePageState extends State<AdminHomePage>
       if (mounted) setState(() => _launchReadinessLoading = false);
     }
   }
+
+  Future<void> _loadGrowthMetrics() async {
+    final requestVersion = ++_growthMetricsRequestVersion;
+    if (_token.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _growthMetrics = [];
+        _growthMetricsLoading = false;
+        _growthMetricsError = 'سجّل الدخول بحساب المالك لعرض مؤشرات النمو';
+      });
+      return;
+    }
+    setState(() {
+      _growthMetricsLoading = true;
+      _growthMetricsError = '';
+    });
+    try {
+      final data = await _getJson('/v1/launch/growth-metrics');
+      if (!mounted || requestVersion != _growthMetricsRequestVersion) return;
+      final rawMetrics = data['metrics'] as List? ?? const [];
+      setState(() {
+        _growthMetrics = rawMetrics
+            .whereType<Map>()
+            .map((item) => GrowthMetric.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _growthMetricsRequestVersion) return;
+      setState(() => _growthMetricsError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _growthMetricsRequestVersion) {
+        setState(() => _growthMetricsLoading = false);
+      }
+    }
+  }
+
+  Widget _growthMetricsView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'العودة للرئيسية',
+                onPressed: () => setState(() => _tab = 0),
+                icon: const Icon(Icons.arrow_forward),
+              ),
+              const Expanded(
+                child: Text(
+                  'مؤشرات النمو',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+              ),
+              IconButton(
+                tooltip: 'تحديث المؤشرات',
+                onPressed: _growthMetricsLoading ? null : _loadGrowthMetrics,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          const Text(
+            'تعرض هذه الصفحة مؤشرات الاستحواذ والتفعيل والتفاعل والاحتفاظ والإحالات والحملات. لا تُعرض أرقام تقديرية؛ كل قيمة تحتاج مصدرًا موثوقًا وتاريخ تحديث ونطاقًا واضحًا.',
+            style: TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          if (_growthMetricsLoading) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(),
+          ],
+          if (_growthMetricsError.isNotEmpty)
+            _emptyState('المؤشرات غير متاحة', _growthMetricsError),
+          if (_token.isEmpty)
+            const Text(
+              'سجّل الدخول بحساب المالك لعرض حالة مصادر المؤشرات.',
+              style: TextStyle(color: Colors.white60, fontSize: 12),
+            ),
+          for (final metric in _growthMetrics)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.query_stats, color: _blue),
+                title: Text(metric.label,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text(
+                  'القيمة: غير متاحة حتى ربط المصدر الموثوق\n'
+                  'المصدر: ${metric.sourceStatus} • الفترة: ${metric.periodKey}\n'
+                  'النطاق: ${metric.scope} • الثقة: ${metric.confidence}',
+                  style: const TextStyle(height: 1.5, fontSize: 12),
+                ),
+                isThreeLine: true,
+                trailing: const Icon(Icons.info_outline, color: Colors.white54),
+              ),
+            ),
+          const SizedBox(height: 8),
+          const Text(
+            'سبب عدم توفر الأرقام حاليًا: لم يتم ربط مصدر تحليلات BARQ موثوق بعد. لن تُستخدم بيانات تجريبية أو أرقام مصطنعة.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+          ),
+        ],
+      );
 
   Future<void> _loadCampaignDrafts() async {
     final requestVersion = ++_campaignDraftsRequestVersion;
@@ -3393,6 +3502,22 @@ class _AdminHomePageState extends State<AdminHomePage>
           ),
         ),
         const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x332785FF),
+              child: Icon(Icons.query_stats, color: _blue),
+            ),
+            title: const Text('مؤشرات النمو',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('مصادر البيانات والقيم الموثوقة دون تقديرات'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              setState(() => _tab = 9);
+              _loadGrowthMetrics();
+            },
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const CircleAvatar(
