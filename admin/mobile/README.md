@@ -71,3 +71,5 @@ BARQ is the main product, SPARK is its stories feature, BARQ Admin is the separa
 - The cron in `wrangler.toml.example` is a Preview template only. No live schedule or database migration is applied by this source change.
 
 - Failed scheduled probes use bounded exponential backoff (15-minute minimum base interval, capped at 24 hours); successful checks reset the failure counter.
+
+- When offline tasks remain pending, the open app retries synchronization only while the outbox is non-empty, using a bounded 30-second to 10-minute backoff. App resume also triggers immediate reconciliation; no always-on polling is used.
