@@ -104,6 +104,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _configurationLoading = false;
   String _configurationError = '';
   int _configurationRequestVersion = 0;
+  Map<String, dynamic> _platformHealth = {};
+  bool _healthLoading = false;
+  String _healthError = '';
+  int _healthRequestVersion = 0;
   bool _overviewLoading = false;
   String _overviewError = '';
   int _overviewRequestVersion = 0;
@@ -154,6 +158,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   void _invalidatePlatformRequests() {
     _overviewRequestVersion++;
     _configurationRequestVersion++;
+    _healthRequestVersion++;
     _usersRequestVersion++;
     _groupsRequestVersion++;
   }
@@ -164,6 +169,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     _platformConfiguration = {};
     _configurationLoading = false;
     _configurationError = '';
+    _platformHealth = {};
+    _healthLoading = false;
+    _healthError = '';
     _overviewLoading = false;
     _overviewError = '';
     _platformUsers = [];
@@ -421,6 +429,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         _platformOverview = Map<String, dynamic>.from(data);
       });
       await _loadPlatformConfiguration();
+      await _loadPlatformHealth();
     } catch (error) {
       if (!mounted || requestVersion != _overviewRequestVersion) return;
       setState(() =>
@@ -466,6 +475,41 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Future<void> _loadPlatformHealth() async {
+    final requestVersion = ++_healthRequestVersion;
+    if (_token.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _platformHealth = {};
+          _healthLoading = false;
+          _healthError = 'سجّل الدخول بحساب المالك لعرض تشخيص الخدمات';
+        });
+      }
+      return;
+    }
+    setState(() {
+      _healthLoading = true;
+      _healthError = '';
+    });
+    try {
+      final data = await _getJson('/v1/platform/health');
+      if (!mounted || requestVersion != _healthRequestVersion) return;
+      setState(() {
+        _platformHealth = Map<String, dynamic>.from(data['health'] as Map? ?? {});
+        _platformHealth['correlationId'] = data['correlationId'];
+        _platformHealth['collectedAt'] = data['collectedAt'];
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _healthRequestVersion) return;
+      setState(() => _healthError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _healthRequestVersion) {
+        setState(() => _healthLoading = false);
+      }
+    }
+  }
+
   Widget _platformOverviewView() {
     final totals = Map<String, dynamic>.from(
       _platformOverview['totals'] as Map? ?? {},
@@ -482,6 +526,32 @@ class _AdminHomePageState extends State<AdminHomePage>
     final ownerAccess = Map<String, dynamic>.from(
       _platformConfiguration['ownerAccess'] as Map? ?? {},
     );
+    final healthDetails = Map<String, dynamic>.from(
+      _platformHealth['adminDatabase'] as Map? ?? {},
+    );
+    final aiHealth = Map<String, dynamic>.from(
+      _platformHealth['aiBinding'] as Map? ?? {},
+    );
+    final queueHealth = Map<String, dynamic>.from(
+      _platformHealth['taskQueue'] as Map? ?? {},
+    );
+    final deploymentHealth = Map<String, dynamic>.from(
+      _platformHealth['deployment'] as Map? ?? {},
+    );
+    String healthLabel(dynamic status) {
+      switch (status) {
+        case 'healthy':
+          return 'تم الفحص: تعمل';
+        case 'unavailable':
+          return 'تعذر الفحص: غير متاحة';
+        case 'configured_unverified':
+          return 'الإعداد موجود؛ التشغيل غير متحقق';
+        case 'not_configured':
+          return 'غير مهيأ';
+        default:
+          return 'غير معروف؛ لا يوجد تحقق';
+      }
+    }
     String configured(dynamic value) => value == true ? 'مهيأ' : 'غير مهيأ';
     Widget metric(String title, String value, IconData icon) => Card(
           child: ListTile(
@@ -549,6 +619,34 @@ class _AdminHomePageState extends State<AdminHomePage>
             style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
           ),
         ],
+        if (_healthLoading) const LinearProgressIndicator(),
+        if (_healthError.isNotEmpty)
+          _emptyState('تعذر تحميل تشخيص الخدمات', _healthError),
+        if (_platformHealth.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Text('تشخيص الخدمات', style: TextStyle(
+            fontSize: 16, fontWeight: FontWeight.w700)),
+          metric('قاعدة بيانات الإدارة', healthLabel(healthDetails['status']),
+              Icons.storage_outlined),
+          metric('خدمة BARQ Brain', healthLabel(aiHealth['status']),
+              Icons.psychology_outlined),
+          metric('طابور المهام', healthLabel(queueHealth['status']),
+              Icons.queue_outlined),
+          metric('حالة النشر', healthLabel(deploymentHealth['status']),
+              Icons.cloud_outlined),
+          Text(
+            'معرّف التتبع: ' + (_platformHealth['correlationId']?.toString() ?? '—'),
+            style: const TextStyle(color: Colors.white54, fontSize: 10),
+          ),
+          Text(
+            'آخر فحص: ' + (_platformHealth['collectedAt']?.toString() ?? '—'),
+            style: const TextStyle(color: Colors.white54, fontSize: 10),
+          ),
+          const Text(
+            'يتم فحص قاعدة البيانات فعليًا فقط. إعداد الذكاء الاصطناعي والطابور لا يثبت استجابتهما، وحالة النشر تبقى غير معروفة حتى ربط مصدر موثوق.',
+            style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
+          ),
+        ],
         if (_platformConfiguration.isNotEmpty) ...[
           const SizedBox(height: 14),
           const Text('جرد الإعدادات والربط',
@@ -584,6 +682,12 @@ class _AdminHomePageState extends State<AdminHomePage>
               Icons.lock_outline),
         ],
         const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _healthLoading ? null : _loadPlatformHealth,
+          icon: const Icon(Icons.health_and_safety_outlined),
+          label: const Text('فحص الخدمات الآن'),
+        ),
+        const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: _overviewLoading ? null : _loadPlatformOverview,
           icon: const Icon(Icons.refresh),
