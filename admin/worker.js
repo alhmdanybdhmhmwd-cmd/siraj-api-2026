@@ -1359,6 +1359,45 @@ async function handle(request, env) {
     }
   }
 
+  if (request.method === "GET" && url.pathname === "/v1/launch/growth-metrics") {
+    const collectedAt = new Date().toISOString();
+    const metrics = [
+      ["new_users", "مستخدمون جدد", "users", "acquisition"],
+      ["activated_users", "مستخدمون مفعّلون", "users", "activation"],
+      ["active_users", "مستخدمون نشطون", "users", "engagement"],
+      ["retention_7d", "الاحتفاظ خلال 7 أيام", "percent", "retention"],
+      ["referrals", "دعوات وإحالات", "users", "referrals"],
+      ["campaign_conversion", "تحويل الحملات", "percent", "campaigns"]
+    ].map(([key, label, unit, sourceId]) => ({
+      key,
+      label,
+      value: null,
+      unit,
+      status: "unavailable",
+      source: { id: sourceId, status: "not_configured" },
+      period: { key: "last_30_days", from: null, to: null },
+      scope: "workspace",
+      freshness: { observedAt: null, maxAgeSeconds: 86400 },
+      confidence: "none",
+      reason: "trusted_analytics_source_not_connected"
+    }));
+    try {
+      await audit(env, workspace, actor, "launch.growth_metrics.viewed", "growth_metrics", "last_30_days", {
+        metricCount: metrics.length,
+        availableCount: 0,
+        unavailableCount: metrics.length
+      });
+    } catch {
+      console.error("BARQ Admin growth metrics audit write failed");
+      return response({ error: "growth_metrics_audit_unavailable" }, 503, allowedOrigin);
+    }
+    return response({
+      metrics,
+      collectedAt,
+      policy: "No values are estimated or synthesized; unavailable metrics remain null until a trusted source is connected."
+    }, 200, allowedOrigin);
+  }
+
   const launchReadinessDefaults = [
     ["source_ci", "اكتمال الكود واختبارات CI", "تحقق من نجاح الاختبارات على آخر commit بالضبط.", "in_progress", "نجاح الاختبارات السابقة لا يثبت نجاح التعديلات الجديدة."],
     ["preview", "اختبار Preview المعزول", "تحقق من فصل Worker وقاعدة البيانات والصفوف عن الإنتاج.", "blocked", "بانتظار صلاحيات Cloudflare وموارد Preview المنفصلة."],
