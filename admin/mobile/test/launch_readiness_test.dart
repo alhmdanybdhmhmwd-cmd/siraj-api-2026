@@ -62,8 +62,7 @@ void main() {
   test('synced server task list is not duplicated by pending outbox replay',
       () {
     const server = [
-      AdminTask(
-          id: 'local-stable-1', title: 'Synced task', status: 'queued'),
+      AdminTask(id: 'local-stable-1', title: 'Synced task', status: 'queued'),
     ];
     final merged = mergeOutboxDrafts(server, [
       {'idempotencyKey': 'stable-1', 'title': 'Synced task'},
