@@ -4311,7 +4311,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                 Expanded(
                   child: Text(
                     task.title,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
                 Container(
@@ -4391,7 +4392,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           Expanded(
                             child: Text(
                               approval.actionType,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
                           Text(
