@@ -218,3 +218,16 @@
 - **9.3:** بدأ فرع `barq-admin-phase9-3-reports-2026-11-30` من HEAD 9.2 الموثق. التنفيذ الأولي يضيف تقارير health/incidents/CI بفترات لا تتجاوز 31 يوماً وترقيم صفحات حتى 50 سجلاً، مع redaction للمعرفات والبصمات.
 - أضيف مخطط CI run metadata في migration 0014 مع allowlist للـworkflow keys وعزل workspace؛ السجلات لا تعني اتصالاً مباشراً تلقائياً بـGitHub بعد، وتحتاج مصدر ingestion موثوقاً قبل الاعتماد التشغيلي.
 - الحالة: **9.3 قيد التنفيذ والتحقق**. لم تطبق migration على قاعدة حقيقية، ولم يحدث merge أو deploy أو APK. Preview واختبار Galaxy S7 ما زالا مؤجلين.
+
+
+### إغلاق التنفيذ البرمجي للبند 9.3 — تحديث 2026-12-01
+
+- PR #21، الفرع `barq-admin-phase9-3-reports-2026-11-30`، HEAD المفحوص `2d08b14998973aec8555c156d4e6925c57b84efe`.
+- Backend tests run `46512776740`: success.
+- BARQ Admin Quality run `46512776745`: success؛ شمل Worker syntax واختبارات Admin وفحص المخطط المعزول وتوافق مخطط BARQ وPreview template safety.
+- Android mobile quality ضمن run `46512776745`: success؛ Flutter dependencies/format/analyze/tests، إعداد SDK/NDK/Gradle، AppAuth wiring، وتجميع Kotlin لمصادر Android دون APK.
+- التغييرات تغطي تقارير summary/health/incidents/CI، نافذة قصوى 31 يوماً، pagination، عزل workspace، owner authentication، redaction، وعدم اختلاق CI data عند غيابها. كما تمنع قواعد CI-run تراجع دورة الحالة أو تغيير هوية التشغيل بعد التسجيل.
+- **الحالة: 9.3 مكتمل برمجياً واجتاز اختبارات CI على HEAD المذكور.** لا يعني قبول Preview أو الهاتف أو جاهزية تشغيل ingestion في الإنتاج؛ مصدر ingestion الموثوق من GitHub ما زال تكاملاً مطلوباً قبل الاعتماد التشغيلي.
+- فحص Cloudflare Workers Builds المرتبط باسم `siraj-api` فشل في check منفصل؛ لا توجد في نتيجة GitHub تفاصيل تشخيصية كافية لربطه بتغييرات تقارير Admin، ولم يتم أي نشر. يلزم فحص build log لاحقاً ضمن بند تشخيص Cloudflare.
+- Migration 0014 مصدر فقط ولم تطبق على Preview أو الإنتاج. PR #21 يبقى Draft/Open وغير مدموج؛ لا deploy ولا APK ولا تغيير إنتاج.
+- بوابات Preview وGalaxy S7 تبقى مؤجلة ومُسجلة، ولا تُعتبر ناجحة.
