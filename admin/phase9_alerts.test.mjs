@@ -6,7 +6,7 @@ import worker, { validatePlatformAlertInput } from "./worker.js";
 const validAlert = {
   sourceId: "admin_database",
   severity: "error",
-  fingerprint: "db-probe:primary:unreachable",
+  fingerprint: "a".repeat(64),
   reasonCode: "database_probe_failed",
   observedAt: new Date(Date.now() - 1000).toISOString()
 };
@@ -21,7 +21,7 @@ test("platform alert contract rejects arbitrary text, unsupported sources and in
   for (const value of [
     { ...validAlert, sourceId: "private_messages" },
     { ...validAlert, severity: "panic" },
-    { ...validAlert, fingerprint: "user phone +967777777777" },
+    { ...validAlert, fingerprint: "userphone967777777777" },
     { ...validAlert, reasonCode: "phone:+967777777777" },
     { ...validAlert, observedAt: "not-a-date" },
     { ...validAlert, observedAt: new Date(Date.now() + 3600000).toISOString() },
