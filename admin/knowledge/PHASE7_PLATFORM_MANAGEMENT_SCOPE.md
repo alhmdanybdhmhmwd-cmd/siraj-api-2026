@@ -31,6 +31,18 @@ The read-only overview now also probes the Admin D1 binding with `SELECT 1` and 
 
 The UI labels these precisely and avoids presenting health data while signed out. No secrets, binding values, or private records are returned. Backend tests, Admin Quality, and Admin Mobile Quality passed on code head `84e721b6a941c077f4c9dbaa19319c5af44cb049`; this verifies source/CI only, not live Preview or device behavior.
 
+## Implemented operational activity slice
+
+### Searchable audit feed — read-only
+
+- Extended owner-authenticated `GET /admin/v1/audit` with bounded query and pagination (`q` up to 80 characters; page size 1–50).
+- Search is restricted to event type, target type, and target ID; it does not search or return actor subjects/device identifiers.
+- Response contains only event metadata, parsed allowlisted audit details, timestamp, and pagination totals. No message/media/account content is queried.
+- Every audit-feed read is itself recorded as an audit event with query length and paging metadata only; the search text is not copied into the audit trail.
+- BARQ Admin Arabic RTL activity screen now supports search, refresh, result totals, and previous/next pages.
+- Invalid page/page-size/query inputs are rejected before audit-table queries.
+- Source and tests are committed; exact-head CI is pending. No live Preview or device verification is claimed.
+
 ## Phase 7 work packages
 
 1. **Platform overview:** aggregate service/account/group indicators, timestamps, availability state, and safe error reporting.
