@@ -75,10 +75,26 @@ void main() {
             'قائمة متابعة داخل BARQ Admin. الحالات تعكس الأدلة المسجلة فقط؛ لا تعني أن التطبيق جاهز للنشر.'),
         findsOneWidget);
     expect(find.text('اكتمال الكود واختبارات CI'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('اختبار Preview المعزول'),
+      250,
+    );
     expect(find.text('اختبار Preview المعزول'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('اختبار الهاتف الحقيقي'),
+      250,
+    );
     expect(find.text('اختبار الهاتف الحقيقي'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('يتطلب موافقة المالك'),
+      250,
+    );
     expect(find.text('يتطلب موافقة المالك'), findsOneWidget);
     expect(find.text('جاهز للإطلاق'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.textContaining('لا يتم إنشاء APK أو دمج PR أو النشر'),
+      250,
+    );
     expect(find.textContaining('لا يتم إنشاء APK أو دمج PR أو النشر'),
         findsOneWidget);
   });
