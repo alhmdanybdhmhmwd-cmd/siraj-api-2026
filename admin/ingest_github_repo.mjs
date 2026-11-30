@@ -343,6 +343,11 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
       confirmed: false
     }] : [];
   });
+  const chunkCompletenessVerified = unknownChunkMetadata.length === 0 &&
+    incompleteChunks.length === 0 && notYetIndexed.length === 0;
+  // Freshness is authoritative only when the complete current repository tree
+  // is pinned to this exact commit and every eligible current path is indexed.
+  const freshness = !snapshot ? "unknown" : chunkCompletenessVerified ? "fresh" : "incomplete";
   return {
     repository,
     currentRevision,
@@ -351,6 +356,8 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
       treeSha: snapshot.treeSha,
       truncated: false
     } : null,
+    freshness,
+    authoritativeFreshnessVerified: freshness === "fresh",
     currentPathCount: current.size,
     staleRevisions,
     missingFromRepository,
@@ -364,8 +371,7 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
       : incompleteChunks.length || notYetIndexed.length
         ? "partial_chunk_coverage"
         : "chunk_verified",
-    chunkCompletenessVerified: unknownChunkMetadata.length === 0 &&
-      incompleteChunks.length === 0 && notYetIndexed.length === 0,
+    chunkCompletenessVerified,
     requiresOwnerReview: possibleRenames.length > 0,
     destructiveChangesApplied: false
   };
