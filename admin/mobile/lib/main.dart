@@ -4654,9 +4654,11 @@ class _AdminHomePageState extends State<AdminHomePage>
                                   const TextStyle(fontWeight: FontWeight.bold),
                             ),
                           ),
-                          Text((incident['severity'] ?? 'unknown').toString(),
-                              style:
-                                  const TextStyle(color: _gold, fontSize: 12)),
+                          Text(
+                            (incident['severity'] ?? 'unknown').toString(),
+                            style:
+                                const TextStyle(color: _gold, fontSize: 12),
+                          ),
                         ]),
                         const SizedBox(height: 5),
                         Text(
@@ -4722,7 +4724,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                             .isNotEmpty)
                           Text(
                             'الفرع المعزول: ${diagnosis['branch_name']}',
-                            style: const TextStyle(color: Colors.white54, fontSize: 11),
+                            style: const TextStyle(
+                                color: Colors.white54, fontSize: 11),
                           ),
                         if ((diagnosis['head_commit_short'] ?? '')
                             .toString()
