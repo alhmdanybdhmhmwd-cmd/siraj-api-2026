@@ -163,3 +163,14 @@ Latest mobile CI run `46483958621` failed at Dart formatting only; analyzer, wid
 - This is a read-only diagnostic signal, not a live queue-health probe or proof of end-to-end incident repair.
 - Added an owner-gated Arabic RTL mobile section with loading, empty, error, manual refresh, task ID/event/time display, and request-version protection. Platform data is cleared on session invalidation.
 - Added a signed-out widget assertion for the incident feed. The UI/widget changes were committed after the previous successful exact-head CI; a fresh exact-head CI result is still pending.
+
+
+## Owner decision — parallel Phase 8 start (2026-11-30)
+
+The owner has now explicitly directed that external-access, protected-credential, provider-dashboard, isolated-Preview, and physical-device blockers be assigned to BARQ Brain/owner through the Phase 6 handoff, while independent work proceeds to the next roadmap phase.
+
+- Phase 7 remains **in progress / acceptance open**. Its outstanding exit gates remain tracked above and in the handoff; they are not waived, silently closed, or reported as passed.
+- Phase 8 is authorized to **start in parallel** with the remaining Phase 7 acceptance work. This is an explicit owner-approved sequencing decision, not a claim that Phase 7 has passed acceptance.
+- BARQ Brain owns the delegated external/provider/device tasks when the required protected access or owner action is available. ChatGPT continues independent engineering and verification on the current branch.
+- Phase 8 work must not trigger marketing publication, external messages, paid campaigns/resources, public release, production deployment, or user-data processing without a specific owner approval.
+- Keep PR #11 Draft/open. No merge, APK packaging, production deployment, production migration, DNS change, or production data mutation is authorized by this sequencing decision.
