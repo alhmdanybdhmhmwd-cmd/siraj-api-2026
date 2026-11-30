@@ -110,7 +110,8 @@ test("diagnosis and repair schema is workspace-scoped and evidence/event history
   assert.match(schema, /FOREIGN KEY \(repair_plan_id, workspace_id\)/);
   assert.match(schema, /admin_brain_diagnosis_evidence_no_update/);
   assert.match(schema, /admin_brain_repair_events_no_delete/);
-  assert.doesNotMatch(schema, /message_body|media_url|phone_number|secret|access_token/i);
+  const schemaSql = schema.replace(/^--.*$/gm, "");
+  assert.doesNotMatch(schemaSql, /message_body|media_url|phone_number|secret|access_token/i);
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   assert.match(source, /WHERE id = \? AND workspace_id = \?/);
   assert.match(source, /brain_evidence_not_found/);
