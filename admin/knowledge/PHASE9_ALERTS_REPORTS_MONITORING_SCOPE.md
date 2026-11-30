@@ -71,3 +71,13 @@ Start with typed contracts, privacy-safe health observation storage/read APIs, a
 - Added bounded POST/GET alert APIs and idempotent acknowledgement/resolution actions. External notifications and production auto-remediation are not included.
 - Added alert contract/privacy/auth tests and migration 0013 to isolated SQLite CI validation.
 - CI for PR #20 is pending; no code or schema validation result is claimed yet. Migration remains source-only.
+
+
+### 9.2 verification update — 2026-11-30
+
+- Latest verified PR head: `912ae8a05756e968d08fc88c12685cffa6b270ba`.
+- Backend tests: success on exact HEAD `912ae8a` (run `46509436186`).
+- BARQ Admin Quality: success on exact HEAD `912ae8a` (run `46509436185`, admin-quality job), including Worker syntax, Admin unit tests, isolated schema/audit checks, and new phase 9.2 SQL checks.
+- SQL checks include active fingerprint uniqueness, immutable incident events, and rejection of cross-workspace incident-event references.
+- Flutter/Android mobile job in run `46509436185` remains in progress at the Flutter setup step; no final mobile acceptance claim yet.
+- 9.2 remains in progress until exact-HEAD mobile CI completes; no merge, deployment, APK, or real D1 migration.
