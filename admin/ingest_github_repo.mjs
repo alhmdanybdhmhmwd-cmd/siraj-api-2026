@@ -201,6 +201,8 @@ export function planKnowledgeReconciliation(repository, currentRevision, current
       !Array.isArray(currentPaths) || !Array.isArray(indexedSources) ||
       (snapshot !== null && (!snapshot || typeof snapshot !== "object" ||
         snapshot.commitSha !== currentRevision || !/^[a-f0-9]{40}$/i.test(snapshot.treeSha || "") ||
+        !/^[a-f0-9]{40}$/i.test(snapshot.commitTreeSha || "") ||
+        snapshot.commitTreeSha.toLowerCase() !== snapshot.treeSha.toLowerCase() ||
         snapshot.truncated !== false))) {
     throw new TypeError("invalid_knowledge_reconciliation_input");
   }
@@ -452,7 +454,8 @@ export async function reconcileRepository({ repository, ref = "HEAD", githubToke
   if (tree.truncated) throw new Error("repository_tree_truncated_refusing_partial_reconciliation");
   if (!/^[a-f0-9]{40}$/i.test(tree.sha || "")) throw new Error("invalid_resolved_repository_tree_sha");
   const commitTreeSha = commit.commit?.tree?.sha || commit.tree?.sha;
-  if (commitTreeSha && commitTreeSha.toLowerCase() !== tree.sha.toLowerCase()) {
+  if (!/^[a-f0-9]{40}$/i.test(commitTreeSha || "") ||
+      commitTreeSha.toLowerCase() !== tree.sha.toLowerCase()) {
     throw new Error("repository_tree_does_not_match_resolved_commit");
   }
   const currentEntries = (tree.tree || []).filter(entry =>
@@ -491,6 +494,7 @@ export async function reconcileRepository({ repository, ref = "HEAD", githubToke
   }
   const baseSnapshot = {
     commitSha: revision,
+    commitTreeSha,
     treeSha: tree.sha,
     truncated: false
   };
