@@ -205,6 +205,59 @@ List<LaunchReadinessItem> defaultLaunchReadinessItems() => const [
       ),
     ];
 
+class GrowthMetric {
+  const GrowthMetric({
+    required this.key,
+    required this.label,
+    required this.value,
+    required this.unit,
+    required this.status,
+    required this.sourceStatus,
+    required this.periodKey,
+    required this.scope,
+    required this.confidence,
+    required this.reason,
+    this.observedAt,
+  });
+
+  final String key;
+  final String label;
+  final num? value;
+  final String unit;
+  final String status;
+  final String sourceStatus;
+  final String periodKey;
+  final String scope;
+  final String confidence;
+  final String reason;
+  final String? observedAt;
+
+  factory GrowthMetric.fromJson(Map<String, dynamic> json) {
+    final source = json['source'] is Map
+        ? Map<String, dynamic>.from(json['source'] as Map)
+        : <String, dynamic>{};
+    final period = json['period'] is Map
+        ? Map<String, dynamic>.from(json['period'] as Map)
+        : <String, dynamic>{};
+    final freshness = json['freshness'] is Map
+        ? Map<String, dynamic>.from(json['freshness'] as Map)
+        : <String, dynamic>{};
+    return GrowthMetric(
+      key: (json['key'] ?? '').toString(),
+      label: (json['label'] ?? '').toString(),
+      value: json['value'] is num ? json['value'] as num : null,
+      unit: (json['unit'] ?? '').toString(),
+      status: (json['status'] ?? 'unavailable').toString(),
+      sourceStatus: (source['status'] ?? 'unknown').toString(),
+      periodKey: (period['key'] ?? 'unknown').toString(),
+      scope: (json['scope'] ?? 'unknown').toString(),
+      confidence: (json['confidence'] ?? 'none').toString(),
+      reason: (json['reason'] ?? 'unknown').toString(),
+      observedAt: freshness['observedAt']?.toString(),
+    );
+  }
+}
+
 class CampaignDraft {
   const CampaignDraft({
     required this.id,
