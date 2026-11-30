@@ -152,7 +152,8 @@ def main():
 
         print("Phase 10 isolated backup/restore checks passed.")
         print("Integrity and foreign keys: source, backup, restored.")
-        print("Schema, table fingerprints, and row counts match after restore.")\n        print("Restored append-only audit triggers still reject updates and deletes.")
+        print("Schema, table fingerprints, and row counts match after restore.")
+        print("Restored append-only audit triggers still reject updates and deletes.")
         print("Synthetic post-backup tampering is detected.")
         print("No shared or production database was accessed.")
         tampered.close()
