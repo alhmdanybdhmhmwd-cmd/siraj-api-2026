@@ -124,3 +124,13 @@ Start with typed contracts, privacy-safe health observation storage/read APIs, a
 - Scheduling retries use bounded exponential backoff (capped at 24 hours); success resets the consecutive-failure counter. The schedule screen displays that counter and allows the owner to disable future checks.
 
 - Mobile outbox reconciliation retries only while pending tasks exist, with a bounded 30-second to 10-minute backoff and an immediate retry on app resume; no constant polling or extra connectivity plugin is required.
+
+
+## 9.6 implementation started — 2026-12-01
+
+- Branch: `barq-admin-phase9-6-security-performance-acceptance-2026-12-01`, based on the current 9.5 source head `ebd9e6b3ecb55efa88755d3b3a89ce8cbcfba11e`.
+- Hardened scheduled-check claiming with an atomic database-side recheck of owner opt-in and the exact due slot. A concurrent disable/reschedule now prevents a stale scheduler invocation from starting a check.
+- Scheduler completion/failure updates now compare the original `next_run_at`, preventing an older in-flight run from overwriting a newer owner schedule choice.
+- Added `admin/phase9_security_performance.test.mjs` for bounded task/checkpoint payloads, typed and workspace-scoped Brain evidence metadata, injection boundary assertions, scheduler opt-out race behavior, compare-and-swap schedule updates, 20-workspace bound, and unauthenticated route isolation.
+- Updated the existing scheduling idempotency mock for the atomic claim SQL. Exact-HEAD CI is not yet available; no test success is claimed at this point.
+- This is an isolated source branch only. No migration, Preview, production resource, cron, APK, merge, or deployment was changed.

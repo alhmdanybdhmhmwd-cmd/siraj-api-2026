@@ -171,7 +171,6 @@ class _AdminHomePageState extends State<AdminHomePage>
   String _platformScheduleError = '';
   int _platformScheduleRequestVersion = 0;
 
-
   @override
   void initState() {
     super.initState();
@@ -469,7 +468,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
-  Future<void> _savePlatformSchedule({bool? enabled, int? intervalMinutes}) async {
+  Future<void> _savePlatformSchedule(
+      {bool? enabled, int? intervalMinutes}) async {
     final nextEnabled = enabled ?? (_platformSchedule['enabled'] == true);
     final nextInterval =
         intervalMinutes ?? (_platformSchedule['intervalMinutes'] as int? ?? 60);
@@ -489,7 +489,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           )
           .timeout(const Duration(seconds: 18));
       if (result.statusCode == 401 && await _refreshSession()) {
-        return _savePlatformSchedule(
+        return await _savePlatformSchedule(
           enabled: nextEnabled,
           intervalMinutes: nextInterval,
         );
@@ -547,7 +547,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: DropdownButtonFormField<int>(
-                value: (_platformSchedule['intervalMinutes'] as int?) ?? 60,
+                initialValue:
+                    (_platformSchedule['intervalMinutes'] as int?) ?? 60,
                 decoration: const InputDecoration(
                   labelText: 'الفاصل بين الفحوص',
                   border: OutlineInputBorder(),
@@ -578,7 +579,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           ListTile(
             title: const Text('آخر اكتمال'),
             subtitle: Text(
-              (_platformSchedule['lastCompletedAt'] ?? 'لم يبدأ بعد').toString(),
+              (_platformSchedule['lastCompletedAt'] ?? 'لم يبدأ بعد')
+                  .toString(),
             ),
           ),
           ListTile(
@@ -1659,7 +1661,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (!mounted || _token.isEmpty || _apiBase.isEmpty) return;
     _outboxRetryTimer?.cancel();
     const delays = [30, 60, 120, 300, 600];
-    final delay = delays[_outboxRetryAttempt.clamp(0, delays.length - 1).toInt()];
+    final delay =
+        delays[_outboxRetryAttempt.clamp(0, delays.length - 1).toInt()];
     if (_outboxRetryAttempt < delays.length - 1) _outboxRetryAttempt++;
     _outboxRetryTimer = Timer(Duration(seconds: delay), () async {
       _outboxRetryTimer = null;
@@ -4084,9 +4087,11 @@ class _AdminHomePageState extends State<AdminHomePage>
         if (!_online && _cacheSavedAt != null)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.cloud_off_outlined, color: Colors.orange),
+              leading:
+                  const Icon(Icons.cloud_off_outlined, color: Colors.orange),
               title: const Text('تعرض نسخة محفوظة — البيانات قديمة'),
-              subtitle: Text('آخر مزامنة ناجحة: ${_cacheSavedAt!} بالتوقيت العالمي. ستُحدّث البيانات عند عودة الاتصال.'),
+              subtitle: Text(
+                  'آخر مزامنة ناجحة: ${_cacheSavedAt!} بالتوقيت العالمي. ستُحدّث البيانات عند عودة الاتصال.'),
             ),
           ),
         if (_token.isEmpty) _signInCard(),
@@ -4166,7 +4171,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             ),
             title: const Text('جدولة المراقبة والمزامنة',
                 style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('فحوص سحابية اختيارية ونسخ محفوظة عند انقطاع الاتصال'),
+            subtitle: const Text(
+                'فحوص سحابية اختيارية ونسخ محفوظة عند انقطاع الاتصال'),
             trailing: const Icon(Icons.chevron_left),
             onTap: () {
               setState(() => _tab = 11);
