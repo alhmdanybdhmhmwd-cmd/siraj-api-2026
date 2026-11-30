@@ -10180,9 +10180,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                             return Align(
                               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                               child: Container(
-                                constraints: const BoxConstraints(maxWidth: 280),
+                                constraints: const BoxConstraints(maxWidth: 240),
                                 margin: const EdgeInsets.symmetric(vertical: 4),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     begin: Alignment.topRight,
@@ -10324,7 +10324,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                             final original = field(m, ['body', 'content', 'message']).trim();
                                             if (original.isEmpty) return;
                                             final translated = await BarqTranslator.translateArabicEnglish(original);
-                                            if (!mounted) return;
+                                            if (!context.mounted) return;
                                             if (translated.isEmpty) {
                                               showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
                                             } else {
@@ -10417,7 +10417,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                             final original = field(m, ['body', 'content', 'message']).trim();
                                             if (original.isEmpty) return;
                                             final translated = await BarqTranslator.translateArabicEnglish(original);
-                                            if (!mounted) return;
+                                            if (!context.mounted) return;
                                             if (translated.isEmpty) {
                                               showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
                                             } else {
@@ -11815,9 +11815,9 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                     return Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                       child: Container(
-                        constraints: const BoxConstraints(maxWidth: 280),
+                        constraints: const BoxConstraints(maxWidth: 240),
                         margin: const EdgeInsets.symmetric(vertical: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topRight,
@@ -11942,7 +11942,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                   final original = field(m, ['body', 'content', 'message']).trim();
                                   if (original.isEmpty) return;
                                   final translated = await BarqTranslator.translateArabicEnglish(original);
-                                  if (!mounted) return;
+                                  if (!context.mounted) return;
                                   if (translated.isEmpty) {
                                     showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
                                   } else {
@@ -12036,7 +12036,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                   final original = field(m, ['body', 'content', 'message']).trim();
                                   if (original.isEmpty) return;
                                   final translated = await BarqTranslator.translateArabicEnglish(original);
-                                  if (!mounted) return;
+                                  if (!context.mounted) return;
                                   if (translated.isEmpty) {
                                     showMsg(context, 'تعذر ترجمة نص هذه الرسالة.');
                                   } else {
