@@ -326,3 +326,12 @@
 - **الحالة: أول دفعة مصدرية أضيفت؛ CI على HEAD المرحلة 10 لم يصدر بعد.** لا ندعي نجاح الإصلاح قبل ذلك.
 - migration مصدر فقط ولم تطبق على أي قاعدة حقيقية. لا merge ولا deploy ولا APK ولا تعديل إنتاج.
 - التالي: تشغيل exact-head CI وإصلاح أي فشل مثبت؛ ثم مواصلة تدقيق صلاحيات المساحات واستعادة البيانات على بيئة اصطناعية فقط. لا تنفيذ backup/restore على بيانات إنتاج.
+
+
+### المرحلة 10 — دفعة الاستعادة المعزولة (2026-12-01)
+
+- أضيف اختبار `admin/phase10_recovery.test.py` لتجربة backup/restore محلية معزولة ببيانات اصطناعية، تغطي workspace وdevice/session وtask/checkpoint وproject knowledge وسجل التدقيق.
+- يتحقق الاختبار من SQLite integrity وforeign keys قبل النسخ وبعده، ويقارن أعداد الصفوف وبصمات SHA-256 بعد الاستعادة، ويتأكد من اكتشاف تعديل اصطناعي بعد النسخ.
+- أضيف runbook `admin/knowledge/PHASE10_BACKUP_RESTORE_RUNBOOK.md` يحدد حدود الاختبار وخطوات قبول أي استعادة D1 مستقبلية مع إيقاف آمن عند اختلاف الهوية أو السلامة.
+- أضيف job مستقل `phase10-recovery-regressions` إلى BARQ Admin Quality. لم تُعلن نتيجة الاختبار قبل exact-head CI.
+- الاختبار لا يتصل بـCloudflare أو قاعدة مشتركة/إنتاج، ولا ينفذ export أو restore حيًا. لا merge أو deploy أو APK.
