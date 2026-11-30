@@ -1265,6 +1265,30 @@ async function handle(request, env) {
     }
   }
 
+  if (request.method === "GET" && url.pathname === "/v1/platform/configuration") {
+    const configuration = {
+      runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview",
+      bindings: {
+        adminDatabaseConfigured: Boolean(env.ADMIN_DB),
+        aiBindingConfigured: Boolean(env.ADMIN_AI),
+        taskQueueConfigured: Boolean(env.ADMIN_TASK_QUEUE),
+        deadLetterQueueNameConfigured: Boolean(env.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME),
+        mediaBucketVariableConfigured: Boolean(env.TIGRIS_BUCKET)
+      },
+      ownerAccess: {
+        allowedOriginConfigured: Boolean(env.BARQ_ADMIN_ALLOWED_ORIGIN),
+        ownerIdentityConfigured: Boolean(env.BARQ_ADMIN_OWNER_EMAIL || env.BARQ_ADMIN_OWNER_SUBJECT),
+        signingSecretConfigured: Boolean(env.BARQ_ADMIN_JWT_SECRET)
+      }
+    };
+    await audit(env, workspace, actor, "platform.configuration.viewed", "platform", "configuration", {
+      runtimeMode: configuration.runtimeMode,
+      bindings: configuration.bindings,
+      ownerAccess: configuration.ownerAccess
+    });
+    return response({ configuration, collectedAt: new Date().toISOString() }, 200, allowedOrigin);
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/platform/users") {
     const parsed = validatePlatformUsersQuery(url);
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
