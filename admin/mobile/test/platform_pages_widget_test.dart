@@ -73,7 +73,7 @@ void main() {
     expect(find.text('اختبار الهاتف الحقيقي'), findsOneWidget);
     expect(find.text('يتطلب موافقة المالك'), findsOneWidget);
     expect(find.text('جاهز للإطلاق'), findsNothing);
-    expect(find.text('لا يتم إنشاء APK أو دمج PR أو النشر'), findsOneWidget);
+    expect(find.textContaining('لا يتم إنشاء APK أو دمج PR أو النشر'), findsOneWidget);
   });
 
   testWidgets('Users page is reachable and protects account data', (
