@@ -690,6 +690,8 @@ void main() {
       {'id': 'active', 'body': 'ينتهي لاحقًا', 'is_ephemeral': true, 'delete_at': nowSeconds + 10},
       {'id': 'expired', 'body': 'انتهى', 'is_ephemeral': true, 'delete_at': nowSeconds},
       {'id': 'expired-string', 'body': 'انتهى أيضًا', 'is_ephemeral': true, 'delete_at': (nowSeconds - 1).toString()},
+      {'id': 'expired-ms', 'body': 'انتهى بالمللي ثانية', 'is_ephemeral': true, 'deleteAt': (nowSeconds - 1) * 1000},
+      {'id': 'expired-iso', 'body': 'انتهى بالتاريخ', 'is_ephemeral': true, 'expires_at': now.subtract(const Duration(seconds: 1)).toIso8601String()},
     ], now: now);
 
     expect(visible.map((message) => message['id']).toList(),
@@ -873,6 +875,31 @@ void main() {
     await tester.tap(find.text('تثبيت الرسالة'));
     await tester.pumpAndSettle();
     expect(pinCalls, 1);
+  });
+
+  testWidgets('message action sheet exposes quick reactions and invokes selection', (tester) async {
+    final calls = <(String, bool)>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) => Scaffold(
+        body: TextButton(
+          onPressed: () => showMessageActions(
+            context,
+            message: {'id': 'quick-react', 'body': 'رسالة'},
+            currentUserId: 'u1',
+            canDelete: false,
+            onDelete: () async {},
+            onReact: (emoji, remove) async => calls.add((emoji, remove)),
+          ),
+          child: const Text('فتح الإجراءات'),
+        ),
+      )),
+    ));
+    await tester.tap(find.text('فتح الإجراءات'));
+    await tester.pumpAndSettle();
+    expect(find.text('🔥'), findsOneWidget);
+    await tester.tap(find.text('🔥'));
+    await tester.pumpAndSettle();
+    expect(calls, [('🔥', false)]);
   });
 
   test('media duration formatter supports minute and hour lengths', () {
