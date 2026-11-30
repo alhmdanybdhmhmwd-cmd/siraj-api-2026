@@ -8506,8 +8506,8 @@ class _AttachmentTileState extends State<_AttachmentTile> {
                 onTap: () => _openImage(snapshot.data!),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.memory(snapshot.data!, width: 244, height: 176, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox(width: 244, height: 176, child: Icon(Icons.broken_image_outlined))),
+                  child: Image.memory(snapshot.data!, width: 224, height: 156, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(width: 224, height: 156, child: Icon(Icons.broken_image_outlined))),
                 ),
               );
             }
@@ -8529,7 +8529,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
               onPressed: () => setState(() => _loadPreview()),
               icon: const Icon(Icons.refresh));
           }
-          return SizedBox(width: _isImage ? 244 : 76, height: _isImage ? 176 : 76,
+          return SizedBox(width: _isImage ? 224 : 76, height: _isImage ? 156 : 76,
             child: const Center(child: CircularProgressIndicator(strokeWidth: 2)));
         },
       );
@@ -8595,9 +8595,9 @@ class _AttachmentTileState extends State<_AttachmentTile> {
     }
 
     return Container(
-      constraints: BoxConstraints(maxWidth: _isImage ? 250 : 260),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+      constraints: const BoxConstraints(maxWidth: 224),
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14), border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: .16))),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -8779,8 +8779,8 @@ class _BarqRemoteVideoThumbnailState extends State<_BarqRemoteVideoThumbnail> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox(
-          width: 76,
-          height: 76,
+          width: 224,
+          height: 156,
           child: Stack(
             fit: StackFit.expand,
             alignment: Alignment.center,
@@ -10218,9 +10218,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                     ),
                                   ],
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  mainAxisSize: MainAxisSize.min,
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  widthFactor: 1.0,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    mainAxisSize: MainAxisSize.min,
                                   children: [
                                     if (m['is_pinned'] == true)
                                       Padding(
@@ -10259,7 +10262,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                         padding: const EdgeInsets.all(8),
                                         decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(8),
                                           border: Border(right: BorderSide(color: Theme.of(context).colorScheme.primary, width: 3))),
-                                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        child: Align(
+                           alignment: AlignmentDirectional.centerStart,
+                           widthFactor: 1.0,
+                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                           Text(field(m, ['reply_to_sender_id']) == widget.currentUserId ? 'رد على رسالتك' : 'رد على رسالة',
                                             style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 10, fontWeight: FontWeight.bold)),
                                           Text(messageReplyPreview(m), maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -10533,6 +10539,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                         },
                                       ),
                                   ],
+                                  ),
                                 ),
                               ),
                             );
@@ -12128,6 +12135,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                             },
                           ),
                         ]),
+                           ),
                       ),
                     );
                   },
