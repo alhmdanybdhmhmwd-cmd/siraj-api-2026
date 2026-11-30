@@ -159,6 +159,15 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _online = false;
   bool _syncing = false;
   String? _cacheSavedAt;
+  Map<String, dynamic> _platformSchedule = {
+    'enabled': false,
+    'intervalMinutes': 60,
+    'lastStatus': 'unknown',
+  };
+  bool _platformScheduleLoading = false;
+  String _platformScheduleError = '';
+  int _platformScheduleRequestVersion = 0;
+
 
   @override
   void initState() {
@@ -422,6 +431,163 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
+
+  Future<void> _loadPlatformSchedule() async {
+    final requestVersion = ++_platformScheduleRequestVersion;
+    if (_token.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _platformScheduleLoading = false;
+        _platformScheduleError = 'سجّل الدخول بحساب المالك لإعداد الجدولة';
+      });
+      return;
+    }
+    setState(() {
+      _platformScheduleLoading = true;
+      _platformScheduleError = '';
+    });
+    try {
+      final data = await _getJson('/v1/platform/schedule');
+      if (!mounted || requestVersion != _platformScheduleRequestVersion) return;
+      setState(() {
+        _platformSchedule = Map<String, dynamic>.from(
+          data['schedule'] as Map? ?? const {},
+        );
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _platformScheduleRequestVersion) return;
+      setState(() => _platformScheduleError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _platformScheduleRequestVersion) {
+        setState(() => _platformScheduleLoading = false);
+      }
+    }
+  }
+
+  Future<void> _savePlatformSchedule({bool? enabled, int? intervalMinutes}) async {
+    final nextEnabled = enabled ?? (_platformSchedule['enabled'] == true);
+    final nextInterval =
+        intervalMinutes ?? (_platformSchedule['intervalMinutes'] as int? ?? 60);
+    setState(() {
+      _platformScheduleLoading = true;
+      _platformScheduleError = '';
+    });
+    try {
+      final result = await http
+          .put(
+            Uri.parse(_base + '/v1/platform/schedule'),
+            headers: _headers,
+            body: jsonEncode({
+              'enabled': nextEnabled,
+              'intervalMinutes': nextInterval,
+            }),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (result.statusCode == 401 && await _refreshSession()) {
+        return _savePlatformSchedule(
+          enabled: nextEnabled,
+          intervalMinutes: nextInterval,
+        );
+      }
+      if (result.statusCode != 200) {
+        throw Exception('تعذر حفظ إعدادات الجدولة');
+      }
+      final data = jsonDecode(result.body) as Map<String, dynamic>;
+      if (!mounted) return;
+      setState(() {
+        _platformSchedule = {
+          ..._platformSchedule,
+          ...Map<String, dynamic>.from(data['schedule'] as Map? ?? const {}),
+          'enabled': nextEnabled,
+          'intervalMinutes': nextInterval,
+        };
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _platformScheduleError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _platformScheduleLoading = false);
+    }
+  }
+
+  Widget _platformScheduleView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          const Text(
+            'جدولة المراقبة والمزامنة',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'تعمل الفحوص السحابية أثناء إغلاق الهاتف إذا كانت خدمة الخادم والجدولة متاحة. الهاتف غير المتصل يعرض آخر نسخة محفوظة ولا يتلقى تحديثات لحظية.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+          ),
+          const SizedBox(height: 12),
+          if (_platformScheduleLoading) const LinearProgressIndicator(),
+          if (_platformScheduleError.isNotEmpty)
+            _emptyState('تعذر تحميل إعدادات الجدولة', _platformScheduleError),
+          Card(
+            child: SwitchListTile(
+              title: const Text('تشغيل الفحوص الدورية'),
+              subtitle: const Text('متوقفة افتراضيًا، ويمكن إيقافها في أي وقت'),
+              value: _platformSchedule['enabled'] == true,
+              onChanged: _platformScheduleLoading || _token.isEmpty
+                  ? null
+                  : (value) => _savePlatformSchedule(enabled: value),
+            ),
+          ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: DropdownButtonFormField<int>(
+                value: (_platformSchedule['intervalMinutes'] as int?) ?? 60,
+                decoration: const InputDecoration(
+                  labelText: 'الفاصل بين الفحوص',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 15, child: Text('كل 15 دقيقة')),
+                  DropdownMenuItem(value: 30, child: Text('كل 30 دقيقة')),
+                  DropdownMenuItem(value: 60, child: Text('كل ساعة')),
+                  DropdownMenuItem(value: 240, child: Text('كل 4 ساعات')),
+                  DropdownMenuItem(value: 1440, child: Text('كل 24 ساعة')),
+                ],
+                onChanged: _platformScheduleLoading || _token.isEmpty
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          _savePlatformSchedule(intervalMinutes: value);
+                        }
+                      },
+              ),
+            ),
+          ),
+          ListTile(
+            title: const Text('آخر نتيجة'),
+            subtitle: Text(
+              (_platformSchedule['lastStatus'] ?? 'unknown').toString(),
+            ),
+          ),
+          ListTile(
+            title: const Text('آخر اكتمال'),
+            subtitle: Text(
+              (_platformSchedule['lastCompletedAt'] ?? 'لم يبدأ بعد').toString(),
+            ),
+          ),
+          const Text(
+            'حالة ربط الطابور والذكاء الاصطناعي ستظل «غير معروفة» ما لم ينجح فحص فعلي لهما؛ وجود الإعداد وحده لا يثبت الاستجابة.',
+            style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
+          ),
+          OutlinedButton.icon(
+            onPressed: _platformScheduleLoading ? null : _loadPlatformSchedule,
+            icon: const Icon(Icons.refresh),
+            label: const Text('تحديث الإعدادات'),
+          ),
+        ],
+      );
 
   Future<void> _loadPlatformGroups({int page = 1}) async {
     final requestVersion = ++_groupsRequestVersion;
@@ -2694,6 +2860,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   _campaignDraftsView(),
                   _growthMetricsView(),
                   _brainDiagnosisView(),
+                  _platformScheduleView(),
                 ],
               ),
       ),
@@ -3934,6 +4101,22 @@ class _AdminHomePageState extends State<AdminHomePage>
             onTap: () {
               setState(() => _tab = 10);
               _loadBrainDiagnoses();
+            },
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x332785FF),
+              child: Icon(Icons.schedule_outlined, color: _blue),
+            ),
+            title: const Text('جدولة المراقبة والمزامنة',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('فحوص سحابية اختيارية ونسخ محفوظة عند انقطاع الاتصال'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              setState(() => _tab = 11);
+              _loadPlatformSchedule();
             },
           ),
         ),
