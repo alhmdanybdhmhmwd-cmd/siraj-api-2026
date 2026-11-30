@@ -560,17 +560,27 @@ class _AdminHomePageState extends State<AdminHomePage>
           if (_configurationLoading) const LinearProgressIndicator(),
           if (_configurationError.isNotEmpty)
             _emptyState('تعذر تحميل جرد الإعدادات', _configurationError),
-          metric('قاعدة بيانات الإدارة', configured(bindings['adminDatabaseConfigured']),
+          metric(
+              'قاعدة بيانات الإدارة',
+              configured(bindings['adminDatabaseConfigured']),
               Icons.storage_outlined),
-          metric('ربط الذكاء الاصطناعي', configured(bindings['aiBindingConfigured']),
+          metric(
+              'ربط الذكاء الاصطناعي',
+              configured(bindings['aiBindingConfigured']),
               Icons.psychology_outlined),
           metric('طابور المهام', configured(bindings['taskQueueConfigured']),
               Icons.queue_outlined),
-          metric('متغير مخزن الوسائط', configured(bindings['mediaBucketVariableConfigured']),
+          metric(
+              'متغير مخزن الوسائط',
+              configured(bindings['mediaBucketVariableConfigured']),
               Icons.perm_media_outlined),
-          metric('هوية المالك', configured(ownerAccess['ownerIdentityConfigured']),
+          metric(
+              'هوية المالك',
+              configured(ownerAccess['ownerIdentityConfigured']),
               Icons.verified_user_outlined),
-          metric('سر التوقيع', configured(ownerAccess['signingSecretConfigured']),
+          metric(
+              'سر التوقيع',
+              configured(ownerAccess['signingSecretConfigured']),
               Icons.lock_outline),
         ],
         const SizedBox(height: 12),
