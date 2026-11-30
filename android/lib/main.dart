@@ -6332,10 +6332,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ? ''
           : field(status!, ['photoUrl', 'photo_url']);
       final viewed = !own && (status!['isViewed'] == true ||
-          status!['isViewed'] == 1 || status!['isViewed'] == '1');
-      final count = own
-          ? ownStatuses.length
-          : 0;
+          status['isViewed'] == 1 || status['isViewed'] == '1');
       final latest = own
           ? (ownStatuses.isEmpty ? null : ownStatuses.first)
           : status;
@@ -12281,11 +12278,11 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                 const SizedBox(height: 4),
             ]),
           ),
-        ]),
-          ),
-        ]),
-      ),
-    );
+        ),
+      ]),
+    ),
+  ),
+);
   }
 }
 
