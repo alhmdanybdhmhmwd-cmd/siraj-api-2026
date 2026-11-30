@@ -2594,6 +2594,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   _platformUsersView(),
                   _platformGroupsView(),
                   _platformOverviewView(),
+                  _launchReadinessView(),
                 ],
               ),
       ),
@@ -2611,7 +2612,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 )
               : null,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
+        selectedIndex: _tab < 7 ? _tab : 0,
         onDestinationSelected: (value) {
           setState(() => _tab = value);
           if (value == 4) _loadPlatformUsers(page: 1);
@@ -2653,6 +2654,145 @@ class _AdminHomePageState extends State<AdminHomePage>
     );
   }
 
+  Widget _launchReadinessView() {
+    final items = defaultLaunchReadinessItems();
+    final verified =
+        items.where((item) => item.status == LaunchReadinessStatus.verified).length;
+    final blocked =
+        items.where((item) => item.status == LaunchReadinessStatus.blocked).length;
+    Color statusColor(LaunchReadinessStatus status) {
+      switch (status) {
+        case LaunchReadinessStatus.verified:
+          return const Color(0xFF55C99A);
+        case LaunchReadinessStatus.blocked:
+          return const Color(0xFFFF9B72);
+        case LaunchReadinessStatus.ownerApprovalRequired:
+          return _gold;
+        case LaunchReadinessStatus.inProgress:
+          return _blue;
+        case LaunchReadinessStatus.notStarted:
+          return Colors.white54;
+      }
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'العودة للرئيسية',
+              onPressed: () => setState(() => _tab = 0),
+              icon: const Icon(Icons.arrow_forward),
+            ),
+            const Expanded(
+              child: Text(
+                'جاهزية الإطلاق',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+              ),
+            ),
+            IconButton(
+              tooltip: 'تحديث القائمة',
+              onPressed: () => setState(() {}),
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'قائمة متابعة داخل BARQ Admin. الحالات تعكس الأدلة المسجلة فقط؛ لا تعني أن التطبيق جاهز للنشر.',
+          style: TextStyle(color: Colors.white70, height: 1.5),
+        ),
+        const SizedBox(height: 14),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _metricCard(
+                    'تم التحقق',
+                    verified.toString() + ' / ' + items.length.toString(),
+                    Icons.verified_outlined,
+                    const Color(0xFF55C99A),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _metricCard(
+                    'عوائق مفتوحة',
+                    blocked.toString(),
+                    Icons.warning_amber_outlined,
+                    _gold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...items.map((item) => Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: statusColor(item.status).withValues(alpha: .14),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            item.status.label,
+                            style: TextStyle(
+                              color: statusColor(item.status),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(item.description,
+                        style: const TextStyle(color: Colors.white70)),
+                    if (item.evidence.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'الدليل / العائق: ' + item.evidence,
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            )),
+        const SizedBox(height: 12),
+        const Text(
+          'حدود الإصدار: لا يتم إنشاء APK أو دمج PR أو النشر أو إطلاق حملة عامة من هذه الشاشة. كل إجراء يحتاج موافقة مستقلة ومحددة من المالك.',
+          style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+        ),
+      ],
+    );
+  }
+
   Widget _dashboard() {
     final pending = _approvals.where((item) => item.status == 'pending').length;
     final active = _tasks
@@ -2670,6 +2810,20 @@ class _AdminHomePageState extends State<AdminHomePage>
       children: [
         if (_token.isEmpty) _signInCard(),
         _workspaceCard(),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x332785FF),
+              child: Icon(Icons.rocket_launch_outlined, color: _blue),
+            ),
+            title: const Text('جاهزية الإطلاق',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('قائمة تحقق وأدلة الإطلاق والنمو'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => setState(() => _tab = 7),
+          ),
+        ),
         if (_token.isNotEmpty) _activationCodeCard(),
         const SizedBox(height: 14),
         Row(
