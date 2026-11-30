@@ -1404,4 +1404,29 @@ void main() {
     expect(barqImageCacheMaxBytes, 32 * 1024 * 1024);
   });
 
+  test('forwarding media keeps its caption and never treats attachment JSON as text', () {
+    final attachmentMessage = {
+      'body': jsonEncode({
+        'type': 'attachment',
+        'attachmentId': 'media-123',
+        'fileName': 'photo.jpg',
+        'contentType': 'image/jpeg',
+        'caption': 'صورة من الرحلة',
+      }),
+    };
+    expect(barqForwardMessageCaption(attachmentMessage), 'صورة من الرحلة');
+
+    expect(
+      barqForwardMessageCaption({'body': 'رسالة نصية عادية'}),
+      'رسالة نصية عادية',
+    );
+    expect(
+      barqForwardMessageCaption({
+        'local_attachment': {'caption': 'تعليق محلي أثناء الإرسال'},
+      }),
+      'تعليق محلي أثناء الإرسال',
+    );
+  });
+
+
 }
