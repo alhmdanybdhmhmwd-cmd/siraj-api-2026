@@ -25,6 +25,7 @@ test("AI diagnosis request accepts only bounded project questions and typed evid
     { projectKey: "SPARK", question: "Diagnose", evidence: [{ type: "observation", id: uuid }] },
     { projectKey: "BARQ", question: "Call +967 777 123 456", evidence: [{ type: "observation", id: uuid }] },
     { projectKey: "BARQ", question: "Diagnose", evidence: [] },
+    { projectKey: "BARQ", question: "Diagnose", evidence: [{ type: "ci_run", id: "999999999999999999" }] },
     { projectKey: "BARQ", question: "Diagnose", evidence: [{ type: "private_messages", id: uuid }] },
     { projectKey: "BARQ", question: "x".repeat(2001), evidence: [{ type: "observation", id: uuid }] }
   ]) assert.equal(validateBrainDiagnosisRequest(value).ok, false);
@@ -49,6 +50,7 @@ test("BARQ Brain diagnosis rejects arbitrary project, text, confidence and unsaf
     { ...validDiagnosis, evidence: Array(11).fill({ type: "observation", id: uuid }) },
     { ...validDiagnosis, evidence: [{ type: "observation", id: "not-a-uuid" }] },
     { ...validDiagnosis, evidence: [{ type: "private_messages", id: uuid }] },
+    { ...validDiagnosis, evidence: [{ type: "ci_run", id: "999999999999999999" }] },
     { ...validDiagnosis, evidence: [validDiagnosis.evidence[0], validDiagnosis.evidence[0]] },
     null
   ]) assert.equal(validateBrainDiagnosisInput(value).ok, false);
