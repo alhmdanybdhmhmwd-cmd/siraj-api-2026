@@ -81,3 +81,17 @@ Start with typed contracts, privacy-safe health observation storage/read APIs, a
 - SQL checks include active fingerprint uniqueness, immutable incident events, and rejection of cross-workspace incident-event references.
 - Flutter/Android mobile job in run `46509436185` remains in progress at the Flutter setup step; no final mobile acceptance claim yet.
 - 9.2 remains in progress until exact-HEAD mobile CI completes; no merge, deployment, APK, or real D1 migration.
+
+
+## Implementation update — 9.3 reports (2026-12-01)
+
+- Draft PR #23: https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/23
+- Branch: `barq-admin-phase9-3-reports-2026-12-01`, based on the unmerged 9.2 branch head `02264d6059897334df021d4071b148843bccb8a9`.
+- Added owner-authenticated GET `/v1/platform/reports` for bounded health-observation and incident summaries.
+- Accepted report kinds: `health`, `incidents`, `ci`, and `all`; ISO timestamp range capped at 31 days; page size capped at 50.
+- Queries are workspace-scoped and select only operational metadata; incident fingerprints, evidence IDs, actor IDs, and private content are not selected for report output.
+- Report generation is audited. CI results remain explicitly `unknown` with `ci_results_not_ingested` until a trusted CI ingestion source exists; no CI values are fabricated.
+- Added tests for query bounds, owner-auth boundary, workspace scoping, and export-safe selected fields.
+- CI on initial report head `a1b21a6`: Backend tests succeeded; Admin Quality admin-quality succeeded. Mobile AppAuth check was still running at last inspection. A further regression-test commit was added afterwards, so exact-head CI must be rechecked on the latest PR head.
+- No migration was added or applied. No Preview deployment, merge, production change, or APK.
+- Acceptance remains open until exact-HEAD backend/Admin/mobile CI and review complete. Preview and Galaxy S7 tests remain deferred carryover gates.
