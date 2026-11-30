@@ -760,8 +760,9 @@ void main() {
     expect(calls, [('❤️', true), ('🔥', false)]);
   });
 
-  testWidgets('message action sheet invokes pin and exposes reaction actions', (tester) async {
+  testWidgets('message action sheet invokes pin, translation, and exposes reaction actions', (tester) async {
     var pinCalls = 0;
+    var translateCalls = 0;
     await tester.pumpWidget(MaterialApp(
       home: Builder(builder: (context) => Scaffold(
         body: TextButton(
@@ -773,6 +774,7 @@ void main() {
             onDelete: () async {},
             onReact: (emoji, remove) async {},
             onPin: () async { pinCalls++; },
+            onTranslate: () async { translateCalls++; },
             onSaveMemory: () async {},
           ),
           child: const Text('فتح الإجراءات'),
@@ -785,6 +787,12 @@ void main() {
     expect(find.byIcon(Icons.add_rounded), findsOneWidget);
     expect(find.text('تثبيت الرسالة'), findsOneWidget);
     expect(find.text('حفظ في الذكريات الخاصة'), findsOneWidget);
+    expect(find.text('ترجمة الرسالة'), findsOneWidget);
+    await tester.tap(find.text('ترجمة الرسالة'));
+    await tester.pumpAndSettle();
+    expect(translateCalls, 1);
+    await tester.tap(find.text('فتح الإجراءات'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('تثبيت الرسالة'));
     await tester.pumpAndSettle();
     expect(pinCalls, 1);
