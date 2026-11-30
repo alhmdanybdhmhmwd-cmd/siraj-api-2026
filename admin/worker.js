@@ -96,6 +96,19 @@ export function validatePlatformCiRunInput(value) {
     status, conclusion, startedAt, completedAt } };
 }
 
+export function validatePlatformScheduleInput(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      typeof value.enabled !== "boolean" ||
+      !Number.isSafeInteger(value.intervalMinutes) ||
+      value.intervalMinutes < 15 || value.intervalMinutes > 1440) {
+    return { ok: false, error: "invalid_schedule_settings" };
+  }
+  return { ok: true, value: {
+    enabled: value.enabled,
+    intervalMinutes: value.intervalMinutes
+  } };
+}
+
 const BRAIN_DIAGNOSIS_PROJECTS = new Set(["BARQ", "BARQ Admin"]);
 const BRAIN_SENSITIVE_TEXT = /(?:\+?\d[\d\s().-]{7,}\d|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:bearer\s+|api[_-]?key|access[_-]?token|password\s*[:=]))/i;
 
@@ -1335,12 +1348,9 @@ async function handle(request, env) {
   }
 
   if (url.pathname === "/v1/platform/schedule" && request.method === "PUT") {
-    const body = await readJson(request);
-    if (!body || typeof body.enabled !== "boolean" ||
-        !Number.isSafeInteger(body.intervalMinutes) ||
-        body.intervalMinutes < 15 || body.intervalMinutes > 1440) {
-      return response({ error: "invalid_schedule_settings" }, 400, allowedOrigin);
-    }
+    const parsed = validatePlatformScheduleInput(await readJson(request));
+    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const body = parsed.value;
     await env.ADMIN_DB.prepare(`
       INSERT INTO admin_platform_schedule_settings
         (workspace_id, enabled, interval_minutes, next_run_at, last_status, updated_by, updated_at)
@@ -3437,7 +3447,7 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
           (id, workspace_id, source_id, status, scope, observed_at, freshness_seconds,
            confidence, reason_code, correlation_id, created_by)
         VALUES (?, ?, ?, ?, 'service', ?, 900, ?, ?, ?, 'barq-admin-scheduler')
-        ON CONFLICT(workspace_id, correlation_id, source_id) DO NOTHING
+        ON CONFLICT(workspace_id, source_id, observed_at) DO NOTHING
       `).bind(crypto.randomUUID(), item.workspace_id, observation.source,
         observation.status, observedAt, observation.confidence, observation.reason, runId)));
       await env.ADMIN_DB.batch([
