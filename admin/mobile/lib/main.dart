@@ -577,6 +577,12 @@ class _AdminHomePageState extends State<AdminHomePage>
               (_platformSchedule['lastCompletedAt'] ?? 'لم يبدأ بعد').toString(),
             ),
           ),
+          ListTile(
+            title: const Text('الإخفاقات المتتالية'),
+            subtitle: Text(
+              (_platformSchedule['consecutiveFailures'] ?? 0).toString(),
+            ),
+          ),
           const Text(
             'حالة ربط الطابور والذكاء الاصطناعي ستظل «غير معروفة» ما لم ينجح فحص فعلي لهما؛ وجود الإعداد وحده لا يثبت الاستجابة.',
             style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
