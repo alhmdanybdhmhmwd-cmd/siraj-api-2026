@@ -6221,8 +6221,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       ),
                       const SizedBox(height: 18),
                       Row(children: [
-                        const Expanded(child: Text('الوسائط المختارة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15))),
-                        Text('${prepared.length} عناصر', style: TextStyle(color: palette.primary, fontWeight: FontWeight.w700, fontSize: 12)),
+                        const Expanded(child: Text('تعديل الوسائط قبل النشر', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15))),
+                        Text('${prepared.length} من 10', style: TextStyle(color: palette.primary, fontWeight: FontWeight.w700, fontSize: 12)),
                       ]),
                       const SizedBox(height: 10),
                       GridView.builder(
@@ -6236,35 +6236,60 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           final file = prepared[index]['file'] as PlatformFile;
                           final type = prepared[index]['contentType'] as String;
                           final isVideo = type.startsWith('video/');
-                          return ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: Stack(fit: StackFit.expand, children: [
-                              if (!isVideo && file.path != null)
-                                Image.file(
-                                  File(file.path!), fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => ColoredBox(
+                          return GestureDetector(
+                            onTap: () => _openBarqPickedMediaPreview(context, file, isVideo),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Stack(fit: StackFit.expand, children: [
+                                if (!isVideo && file.path != null)
+                                  Image.file(
+                                    File(file.path!), fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => ColoredBox(
+                                      color: const Color(0xFF142A48),
+                                      child: Icon(Icons.image_not_supported_outlined, color: palette.primary),
+                                    ),
+                                  )
+                                else
+                                  ColoredBox(
                                     color: const Color(0xFF142A48),
-                                    child: Icon(Icons.image_not_supported_outlined, color: palette.primary),
+                                    child: Center(child: Icon(
+                                      isVideo ? Icons.play_circle_fill_rounded : Icons.insert_drive_file_rounded,
+                                      size: 38, color: Colors.white,
+                                    )),
                                   ),
-                                )
-                              else
-                                ColoredBox(
-                                  color: const Color(0xFF142A48),
-                                  child: Center(child: Icon(
-                                    isVideo ? Icons.play_circle_fill_rounded : Icons.insert_drive_file_rounded,
-                                    size: 38, color: Colors.white,
-                                  )),
+                                Positioned(
+                                  right: 5, left: 5, bottom: 5,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                    decoration: BoxDecoration(color: Colors.black.withValues(alpha: .68), borderRadius: BorderRadius.circular(8)),
+                                    child: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: Colors.white, fontSize: 9)),
+                                  ),
                                 ),
-                              Positioned(
-                                right: 5, left: 5, bottom: 5,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: .68), borderRadius: BorderRadius.circular(8)),
-                                  child: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontSize: 9)),
+                                if (!uploading)
+                                  Positioned(
+                                    top: 5, left: 5,
+                                    child: GestureDetector(
+                                      onTap: () => setDialogState(() => prepared.removeAt(index)),
+                                      child: Container(
+                                        width: 27, height: 27,
+                                        decoration: const BoxDecoration(color: Colors.black78, shape: BoxShape.circle),
+                                        child: const Icon(Icons.close_rounded, color: Colors.white, size: 17),
+                                      ),
+                                    ),
+                                  ),
+                                Positioned(
+                                  top: 5, right: 5,
+                                  child: Container(
+                                    width: 23, height: 23,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(color: palette.primary, shape: BoxShape.circle),
+                                    child: Text('${index + 1}', style: const TextStyle(
+                                      color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                                  ),
                                 ),
-                              ),
-                            ]),
+                              ]),
+                            ),
                           );
                         },
                       ),
