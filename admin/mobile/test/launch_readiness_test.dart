@@ -1,0 +1,57 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:barq_admin/models.dart';
+
+void main() {
+  test('launch readiness status round-trips using stable wire values', () {
+    for (final status in LaunchReadinessStatus.values) {
+      final item = LaunchReadinessItem(
+        id: 'test',
+        title: 'Test item',
+        description: 'Description',
+        status: status,
+        evidence: 'Evidence',
+      );
+
+      final restored = LaunchReadinessItem.fromJson(item.toJson());
+
+      expect(restored.status, status);
+      expect(restored.id, item.id);
+      expect(restored.evidence, item.evidence);
+    }
+  });
+
+  test('unknown launch readiness status safely defaults to not started', () {
+    final item = LaunchReadinessItem.fromJson({
+      'id': 'future',
+      'title': 'Future status',
+      'description': 'Unknown values must not be treated as verified',
+      'status': 'unrecognized_state',
+    });
+
+    expect(item.status, LaunchReadinessStatus.notStarted);
+  });
+
+  test('default launch checklist keeps external and approval gates explicit', () {
+    final items = defaultLaunchReadinessItems();
+    final byId = {for (final item in items) item.id: item};
+
+    expect(byId.keys, containsAll([
+      'source_ci',
+      'preview',
+      'device',
+      'security_privacy',
+      'recovery',
+      'release_approval',
+    ]));
+    expect(byId['preview']!.status, LaunchReadinessStatus.blocked);
+    expect(byId['device']!.status, LaunchReadinessStatus.blocked);
+    expect(
+      byId['release_approval']!.status,
+      LaunchReadinessStatus.ownerApprovalRequired,
+    );
+    expect(
+      byId['source_ci']!.status,
+      isNot(LaunchReadinessStatus.verified),
+    );
+  });
+}
