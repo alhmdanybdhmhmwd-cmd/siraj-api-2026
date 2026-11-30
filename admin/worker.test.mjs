@@ -81,6 +81,24 @@ test("platform health diagnostics report evidence levels, audit reads, and never
   assert.doesNotMatch(route, /password_hash|password_salt|private_messages|group_messages|secret_value|token_value|INSERT INTO|UPDATE |DELETE FROM/);
 });
 
+test("platform incident feed is owner-scoped, read-only, bounded, and derives recovery from audit events", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/incidents")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /FROM admin_audit_events/);
+  assert.match(route, /workspace_id = \?/);
+  assert.match(route, /task\.server_execution\.dead_lettered/);
+  assert.match(route, /task\.server_execution\.recovered/);
+  assert.match(route, /ORDER BY created_at DESC, id DESC/);
+  assert.match(route, /LIMIT 100/);
+  assert.match(route, /platform\.incidents\.listed/);
+  assert.match(route, /platform_incidents_unavailable/);
+  assert.match(route, /truncated:/);
+  assert.doesNotMatch(route, /password_hash|password_salt|private_messages|group_messages|secret_value|token_value|INSERT INTO|UPDATE |DELETE FROM/);
+});
+
 test("BARQ platform user routes are owner-scoped read-only and expose only allowlisted fields", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const listStart = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
