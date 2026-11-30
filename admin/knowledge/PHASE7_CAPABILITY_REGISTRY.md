@@ -28,7 +28,7 @@ A source file or passing unit test is not evidence of live availability. Missing
 | BARQ runtime database and media | existing root `wrangler.toml` declares D1 binding `DB`, AI binding `AI`, and Tigris bucket variable | configuration source present | This inventory does not inspect or reveal secret values and does not establish current binding health |
 | Separate Admin Preview template | `admin/wrangler.toml.example` declares dedicated `ADMIN_DB`, queue bindings, and `ADMIN_AI` placeholders | template present only | It contains placeholders; no Preview resources or credentials are certified as configured |
 | Platform configuration inventory | `GET /v1/platform/configuration` in `admin/worker.js`; Arabic RTL rendering in `admin/mobile/lib/main.dart`; source facts in root `wrangler.toml` and Admin Preview example | source_present; Admin Quality passed on `400a41ee9b51ba9a816fe29ce3a743a633b9c4d7` | Runtime Preview values and physical-device behavior remain unverified; API returns presence flags only, never secret values |
-| Service health diagnostics | `GET /v1/platform/health` in `admin/worker.js`; Arabic RTL diagnostics in `admin/mobile/lib/main.dart` | source_present; new exact-head CI pending | Only Admin D1 is actively probed; AI/queue are configured-only and deployment remains unknown until a trusted provider is connected; live Preview/device unverified |
+| Service health diagnostics | `GET /v1/platform/health` in `admin/worker.js`; Arabic RTL diagnostics in `admin/mobile/lib/main.dart` | source_present; Admin Worker tests passed on `1918399467be4f51c21c6950f1d5c86a112f8465`; final audit-failure assertion and formatter fix pending exact-head CI | Only Admin D1 is actively probed; AI/queue are configured-only and deployment remains unknown until a trusted provider is connected; live Preview/device unverified |
 | Release and production operations | approval validation exists in Admin Worker | approval gate source present | No deployment, merge, production mutation, or secret rotation is authorized by this registry |
 
 ## Safe configuration facts observed
@@ -65,3 +65,12 @@ The Admin Preview example declares separate placeholder bindings for `ADMIN_DB`,
 - Added owner-only, audited health diagnostics with a correlation ID.
 - Database status comes from a live `SELECT 1` probe; AI and queue are never marked healthy based on binding presence; deployment remains unknown without provider evidence.
 - New source/test changes are awaiting exact-head CI; no live service health is certified.
+
+
+## External blocker ownership
+
+- Cloudflare integration/zone visibility and provider build-log diagnosis are assigned to the owner + BARQ Brain in `PHASE6_OWNER_HANDOFF.md`.
+- Dedicated isolated Preview GitHub Environment configuration is assigned to the owner; BARQ Brain verifies D1/queue separation. No credentials belong in chat.
+- Vercel cooldown inspection, if it recurs, is assigned to the owner + BARQ Brain.
+- Physical-device acceptance is assigned for the later owner-approved test stage.
+- ChatGPT continues independent code and CI work; no production or release action is authorized.
