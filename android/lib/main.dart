@@ -6310,202 +6310,126 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       field(item, ['userId', 'user_id']) == myId).toList()
       ..sort((a, b) => field(b, ['createdAt', 'created_at']).compareTo(
         field(a, ['createdAt', 'created_at'])));
-    // Keep every active SPARK post. Grouping to the latest post per user
-    // hid earlier posts from the same author in the feed.
     final recentStatuses = statuses.where((item) =>
       field(item, ['userId', 'user_id']) != myId).toList()
       ..sort((a, b) => field(b, ['createdAt', 'created_at']).compareTo(
         field(a, ['createdAt', 'created_at'])));
 
-    Widget avatar(Map<String, dynamic> status, {bool own = false}) {
-      final photo = field(status, ['photoUrl', 'photo_url']);
-      final viewed = field(status, ['isViewed', 'is_viewed']) == '1' ||
-          status['isViewed'] == 1 || status['isViewed'] == true;
-      return Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: LinearGradient(
-            colors: own || viewed
-                ? [palette.outlineVariant, palette.outlineVariant]
-                : [palette.primary, gold, palette.secondary],
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-          ),
-        ),
-        child: Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(color: palette.surface, shape: BoxShape.circle),
-          child: CircleAvatar(
-            radius: 27,
-            backgroundColor: palette.surfaceContainerHighest,
-            backgroundImage: photo.isEmpty ? null : NetworkImage(
-              '$apiBase$photo?v=${Uri.encodeComponent(field(status, ['photoUpdatedAt', 'photo_updated_at']))}',
-              headers: {'Authorization': 'Bearer ${Api.token}'},
-            ),
-            child: photo.isEmpty
-                ? Icon(Icons.person_rounded, color: palette.onSurfaceVariant, size: 27)
-                : null,
-          ),
-        ),
-      );
+    // One compact story bubble per author. Opening it still navigates through
+    // every active post from that author in chronological order.
+    final latestByAuthor = <String, Map<String, dynamic>>{};
+    for (final item in recentStatuses) {
+      final authorId = field(item, ['userId', 'user_id']);
+      latestByAuthor.putIfAbsent(authorId.isEmpty ? field(item, ['id']) : authorId, () => item);
     }
+    final contactsWithSpark = latestByAuthor.values.toList();
 
-    final latestOwn = ownStatuses.isEmpty ? null : ownStatuses.first;
-    final ownCount = latestOwn == null
-        ? 0
-        : int.tryParse((latestOwn['viewCount'] ?? 0).toString()) ?? 0;
-
-    Widget sparkFeedCard(Map<String, dynamic> status, {required bool isOwner}) {
-      final author = field(status, ['displayName', 'display_name', 'username'], 'مستخدم برق');
-      final rawMedia = status['media'];
-      final media = rawMedia is List
-          ? rawMedia.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
-          : <Map<String, dynamic>>[];
-      final firstMedia = media.isEmpty ? null : media.first;
-      final attachmentId = (firstMedia?['attachmentId'] ?? '').toString();
-      final contentType = (firstMedia?['contentType'] ?? '').toString();
-      final headers = <String, String>{
-        if (Api.token != null) 'Authorization': 'Bearer ${Api.token}',
-      };
-      final caption = field(status, ['content']);
-      final count = int.tryParse((status['viewCount'] ?? 0).toString()) ?? 0;
-
-      return Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        decoration: BoxDecoration(
-          color: palette.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(19),
-          border: Border.all(color: palette.outlineVariant.withValues(alpha: .42)),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          InkWell(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
-            onTap: () => _openSparkStatus(status),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
-              child: Row(children: [
-                avatar(status, own: isOwner),
-                const SizedBox(width: 10),
-                Expanded(child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(author, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: palette.onSurface, fontSize: 13, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 3),
-                    Text(_messageTime(field(status, ['createdAt', 'created_at'])),
-                      style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11)),
-                  ],
-                )),
-                if (isOwner)
-                  Icon(Icons.bolt_rounded, color: palette.primary, size: 20)
-                else
-                  Icon(Icons.more_vert_rounded, color: palette.onSurfaceVariant, size: 20),
-              ]),
-            ),
-          ),
-          InkWell(
-            onTap: () => _openSparkStatus(status),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: SizedBox(
-                height: 188,
-                child: firstMedia != null && attachmentId.isNotEmpty
-                    ? Stack(fit: StackFit.expand, children: [
-                        if (contentType.startsWith('image/'))
-                          Image.network(
-                            Api.sparkMediaUri(attachmentId).toString(),
-                            headers: headers,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => ColoredBox(
-                              color: palette.surfaceContainerHighest,
-                              child: Icon(Icons.broken_image_outlined, size: 42, color: palette.onSurfaceVariant),
-                            ),
-                            loadingBuilder: (context, child, progress) => progress == null
-                                ? child
-                                : ColoredBox(
-                                    color: palette.surfaceContainerHighest,
-                                    child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-                                  ),
-                          )
-                        else
-                          ColoredBox(
-                            color: const Color(0xFF101827),
-                            child: Center(child: Icon(Icons.play_circle_fill_rounded,
-                              color: Colors.white.withValues(alpha: .9), size: 58)),
-                          ),
-                        if (media.length > 1)
-                          Positioned(top: 9, left: 9, child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
-                            child: Text('${media.length} وسائط',
-                              style: const TextStyle(color: Colors.white, fontSize: 10)),
-                          )),
-                        if (caption.isNotEmpty)
-                          Positioned(left: 10, right: 10, bottom: 10,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(10)),
-                              child: Padding(padding: const EdgeInsets.all(9),
-                                child: Text(caption, maxLines: 2, overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(color: Colors.white, fontSize: 13))),
-                            )),
-                      ])
-                    : Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topRight, end: Alignment.bottomLeft,
-                            colors: [
-                              palette.primary.withValues(alpha: .30),
-                              palette.surfaceContainerHighest,
-                              palette.secondary.withValues(alpha: .16),
-                            ],
-                          ),
-                        ),
-                        child: Text(caption.isEmpty ? 'لحظة جديدة في SPARK' : caption,
-                          maxLines: 5, overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: palette.onSurface, fontSize: 19, fontWeight: FontWeight.w700)),
-                      ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
-            child: Row(children: [
-              if (isOwner) ...[
-                Icon(Icons.visibility_outlined, color: palette.primary, size: 18),
-                const SizedBox(width: 5),
-                Text('$count', style: TextStyle(color: palette.primary, fontWeight: FontWeight.w900, fontSize: 12)),
-                const Spacer(),
-                Text('المشاهدات لك فقط', style: TextStyle(color: palette.onSurfaceVariant, fontSize: 10)),
-              ] else ...[
-                for (final emoji in ['❤️', '👍', '😂'])
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 5),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: () async {
-                        try {
-                          await Api.reactSparkStatus(field(status, ['id']), emoji);
-                          if (mounted) showMsg(context, 'تم إرسال تفاعلك.');
-                        } catch (error) {
-                          if (mounted) showMsg(context, cleanError(error));
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                        child: Text(emoji, style: const TextStyle(fontSize: 19)),
-                      ),
+    Widget storyBubble(Map<String, dynamic>? status, {required bool own}) {
+      final author = own
+          ? 'سبارك الخاص بي'
+          : field(status!, ['displayName', 'display_name', 'username'], 'مستخدم برق');
+      final photo = own
+          ? ''
+          : field(status!, ['photoUrl', 'photo_url']);
+      final viewed = !own && (status!['isViewed'] == true ||
+          status['isViewed'] == 1 || status['isViewed'] == '1');
+      final count = own
+          ? ownStatuses.length
+          : 0;
+      final latest = own
+          ? (ownStatuses.isEmpty ? null : ownStatuses.first)
+          : status;
+      final viewCount = own && latest != null
+          ? int.tryParse((latest['viewCount'] ?? 0).toString()) ?? 0
+          : 0;
+      return SizedBox(
+        width: 82,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () {
+            if (own) {
+              if (latest == null) {
+                publishSparkMediaDialog();
+              } else {
+                _openSparkStatus(latest);
+              }
+            } else if (status != null) {
+              _openSparkStatus(status);
+            }
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Stack(clipBehavior: Clip.none, children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: own || viewed
+                          ? [palette.outlineVariant, palette.outlineVariant]
+                          : [palette.primary, gold, palette.secondary],
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
                     ),
                   ),
-                const Spacer(),
-                Text('افتح للمشاهدة والرد', style: TextStyle(color: palette.onSurfaceVariant, fontSize: 10)),
-              ],
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(color: palette.surface, shape: BoxShape.circle),
+                    child: CircleAvatar(
+                      radius: 29,
+                      backgroundColor: palette.surfaceContainerHighest,
+                      backgroundImage: photo.isEmpty ? null : NetworkImage(
+                        '$apiBase$photo?v=${Uri.encodeComponent(field(status!, ['photoUpdatedAt', 'photo_updated_at']))}',
+                        headers: {'Authorization': 'Bearer ${Api.token}'},
+                      ),
+                      child: photo.isEmpty
+                          ? Icon(Icons.person_rounded, color: palette.onSurfaceVariant, size: 27)
+                          : null,
+                    ),
+                  ),
+                ),
+                if (own)
+                  Positioned(
+                    bottom: -1, right: -1,
+                    child: Container(
+                      width: 23, height: 23,
+                      decoration: BoxDecoration(
+                        color: palette.primary,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: palette.surface, width: 2),
+                      ),
+                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 16),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 6),
+              Text(
+                own ? 'أنت' : author,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: palette.onSurface,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (own && latest != null)
+                Text(
+                  '$viewCount مشاهدة',
+                  maxLines: 1,
+                  style: TextStyle(color: palette.primary, fontSize: 9, fontWeight: FontWeight.w700),
+                )
+              else if (!own && status != null)
+                Text(
+                  _messageTime(field(status, ['createdAt', 'created_at'])),
+                  maxLines: 1,
+                  style: TextStyle(color: palette.onSurfaceVariant, fontSize: 9),
+                ),
             ]),
           ),
-        ]),
+        ),
       );
     }
 
@@ -6513,7 +6437,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       color: palette.primary,
       onRefresh: refreshAll,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
         children: [
           Row(children: [
             Expanded(child: Column(
@@ -6523,9 +6447,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   color: palette.primary, fontSize: 22, fontWeight: FontWeight.w900,
                   letterSpacing: 1.2,
                 )),
-                Text('لحظاتك وتحديثات جهات اتصالك', style: TextStyle(
-                  color: palette.onSurfaceVariant, fontSize: 11,
-                )),
+                Text('لحظاتك وتحديثات جهات اتصالك',
+                  style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11)),
               ],
             )),
             IconButton(
@@ -6538,117 +6461,96 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ListTile(
                       leading: Icon(Icons.text_fields_rounded, color: palette.primary),
                       title: const Text('نص في SPARK'),
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        publishStatusDialog();
-                      },
+                      onTap: () { Navigator.pop(sheetContext); publishStatusDialog(); },
                     ),
                     ListTile(
                       leading: Icon(Icons.photo_library_outlined, color: palette.primary),
                       title: const Text('صورة أو فيديو'),
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        publishSparkMediaDialog();
-                      },
+                      onTap: () { Navigator.pop(sheetContext); publishSparkMediaDialog(); },
                     ),
                   ]),
                 ),
               ),
-              icon: Icon(Icons.add_a_photo_outlined, color: palette.primary, size: 24),
+              icon: Icon(Icons.add_circle_outline_rounded, color: palette.primary, size: 27),
             ),
           ]),
-          const SizedBox(height: 16),
-          Material(
-            color: palette.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(18),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: latestOwn == null ? publishSparkMediaDialog : () => _openSparkStatus(latestOwn),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                child: Row(children: [
-                  Stack(clipBehavior: Clip.none, children: [
-                    if (latestOwn == null)
-                      CircleAvatar(
-                        radius: 31,
-                        backgroundColor: palette.surfaceContainerHighest,
-                        child: Icon(Icons.person_rounded, color: palette.onSurfaceVariant, size: 29),
-                      )
-                    else
-                      avatar(latestOwn, own: true),
-                    Positioned(
-                      bottom: -1, right: -2,
-                      child: Container(
-                        width: 23, height: 23,
-                        decoration: BoxDecoration(
-                          color: palette.primary,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: palette.surface, width: 2),
-                        ),
-                        child: const Icon(Icons.add_rounded, size: 16, color: Colors.white),
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(width: 13),
-                  Expanded(child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('سبارك الخاص بي',
-                        style: TextStyle(color: palette.onSurface, fontSize: 14, fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 4),
-                      Text(
-                        latestOwn == null
-                            ? 'أضف صورة أو فيديو أو نصاً'
-                            : 'آخر نشر: ${_messageTime(field(latestOwn, ['createdAt', 'created_at']))}',
-                        style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11),
-                      ),
-                    ],
-                  )),
-                  if (latestOwn != null)
-                    Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.visibility_outlined, color: palette.primary, size: 17),
-                      const SizedBox(width: 4),
-                      Text('$ownCount', style: TextStyle(
-                        color: palette.primary, fontWeight: FontWeight.w900, fontSize: 12,
-                      )),
-                    ]),
-                  if (latestOwn == null)
-                    Icon(Icons.chevron_left_rounded, color: palette.onSurfaceVariant),
-                ]),
-              ),
+          const SizedBox(height: 14),
+          Text('لحظات اليوم', style: TextStyle(
+            color: palette.onSurface, fontSize: 14, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 7),
+          SizedBox(
+            height: 112,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                storyBubble(ownStatuses.isEmpty ? null : ownStatuses.first, own: true),
+                for (final item in contactsWithSpark) storyBubble(item, own: false),
+              ],
             ),
           ),
+          Divider(height: 18, color: palette.outlineVariant.withValues(alpha: .45)),
           if (ownStatuses.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            for (final status in ownStatuses)
-              sparkFeedCard(status, isOwner: true),
+            Row(children: [
+              Expanded(child: Text('منشوراتك', style: TextStyle(
+                color: palette.onSurface, fontSize: 14, fontWeight: FontWeight.w900))),
+              Text('${ownStatuses.length}', style: TextStyle(
+                color: palette.onSurfaceVariant, fontSize: 11)),
+            ]),
+            const SizedBox(height: 5),
+            for (final item in ownStatuses)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 0),
+                leading: Icon(Icons.bolt_rounded, color: palette.primary),
+                title: Text(field(item, ['content']).isEmpty ? 'منشور SPARK' : field(item, ['content']),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(_messageTime(field(item, ['createdAt', 'created_at']))),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.visibility_outlined, color: palette.primary, size: 17),
+                  const SizedBox(width: 4),
+                  Text('${int.tryParse((item['viewCount'] ?? 0).toString()) ?? 0}',
+                    style: TextStyle(color: palette.primary, fontWeight: FontWeight.w800)),
+                ]),
+                onTap: () => _openSparkStatus(item),
+              ),
+            Divider(height: 18, color: palette.outlineVariant.withValues(alpha: .45)),
           ],
-          const SizedBox(height: 12),
           Row(children: [
-            Expanded(child: Text('التحديثات الأخيرة', style: TextStyle(
+            Expanded(child: Text('من جهات اتصالك', style: TextStyle(
               color: palette.onSurface, fontSize: 14, fontWeight: FontWeight.w900))),
             Text('${recentStatuses.length}', style: TextStyle(
               color: palette.onSurfaceVariant, fontSize: 11)),
           ]),
-          const SizedBox(height: 7),
-          Divider(height: 1, color: palette.outlineVariant.withValues(alpha: .45)),
           if (recentStatuses.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 42),
+              padding: const EdgeInsets.symmetric(vertical: 36),
               child: Column(children: [
-                Icon(Icons.auto_awesome_outlined, size: 42, color: palette.onSurfaceVariant),
-                const SizedBox(height: 10),
-                Text('لا توجد تحديثات جديدة',
+                Icon(Icons.auto_awesome_outlined, size: 38, color: palette.onSurfaceVariant),
+                const SizedBox(height: 9),
+                Text('لا توجد لحظات جديدة',
                   style: TextStyle(color: palette.onSurface, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 5),
-                Text('ستظهر هنا لحظات SPARK من جهات اتصالك.',
+                const SizedBox(height: 4),
+                Text('ستظهر هنا منشورات SPARK من جهات اتصالك.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: palette.onSurfaceVariant, fontSize: 11)),
               ]),
             )
           else
-            for (final status in recentStatuses)
-              sparkFeedCard(status, isOwner: false),
+            for (final item in contactsWithSpark)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 0),
+                leading: CircleAvatar(
+                  backgroundColor: palette.surfaceContainerHighest,
+                  child: Icon(Icons.person_rounded, color: palette.onSurfaceVariant),
+                ),
+                title: Text(field(item, ['displayName', 'display_name', 'username'], 'مستخدم برق'),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(
+                  field(item, ['content']).isEmpty ? 'منشور جديد في SPARK' : field(item, ['content']),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: Text(_messageTime(field(item, ['createdAt', 'created_at'])),
+                  style: TextStyle(color: palette.onSurfaceVariant, fontSize: 10)),
+                onTap: () => _openSparkStatus(item),
+              ),
         ],
       ),
     );
