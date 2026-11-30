@@ -117,6 +117,13 @@ class _AdminHomePageState extends State<AdminHomePage>
   String _launchReadinessError = '';
   int _launchReadinessRequestVersion = 0;
   List<GrowthMetric> _growthMetrics = [];
+  List<Map<String, dynamic>> _growthFeedback = [];
+  List<Map<String, dynamic>> _growthExperiments = [];
+  bool _growthFeedbackLoading = false;
+  bool _growthExperimentsLoading = false;
+  String _growthFeedbackError = '';
+  String _growthExperimentsError = '';
+
   bool _growthMetricsLoading = false;
   String _growthMetricsError = '';
   int _growthMetricsRequestVersion = 0;
@@ -197,6 +204,13 @@ class _AdminHomePageState extends State<AdminHomePage>
     _launchReadinessError = '';
     _launchReadinessRequestVersion++;
     _growthMetrics = [];
+    _growthFeedback = [];
+    _growthExperiments = [];
+    _growthFeedbackLoading = false;
+    _growthExperimentsLoading = false;
+    _growthFeedbackError = '';
+    _growthExperimentsError = '';
+
     _growthMetricsLoading = false;
     _growthMetricsError = '';
     _growthMetricsRequestVersion++;
@@ -2963,6 +2977,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ))
             .toList(growable: false);
       });
+      await Future.wait([_loadGrowthFeedback(), _loadGrowthExperiments()]);
     } catch (error) {
       if (!mounted || requestVersion != _growthMetricsRequestVersion) return;
       setState(() => _growthMetricsError =
@@ -2970,6 +2985,224 @@ class _AdminHomePageState extends State<AdminHomePage>
     } finally {
       if (mounted && requestVersion == _growthMetricsRequestVersion) {
         setState(() => _growthMetricsLoading = false);
+      }
+    }
+  }
+
+  Future<void> _loadGrowthFeedback() async {
+    if (_token.isEmpty) return;
+    setState(() {
+      _growthFeedbackLoading = true;
+      _growthFeedbackError = '';
+    });
+    try {
+      final data = await _getJson('/v1/launch/feedback');
+      if (!mounted) return;
+      setState(() {
+        _growthFeedback = (data['feedback'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (mounted) setState(() => _growthFeedbackError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _growthFeedbackLoading = false);
+    }
+  }
+
+  Future<void> _loadGrowthExperiments() async {
+    if (_token.isEmpty) return;
+    setState(() {
+      _growthExperimentsLoading = true;
+      _growthExperimentsError = '';
+    });
+    try {
+      final data = await _getJson('/v1/launch/experiments');
+      if (!mounted) return;
+      setState(() {
+        _growthExperiments = (data['experiments'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (mounted) setState(() => _growthExperimentsError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _growthExperimentsLoading = false);
+    }
+  }
+
+  Future<void> _createGrowthFeedback() async {
+    if (_token.isEmpty) return;
+    final titleController = TextEditingController();
+    final detailsController = TextEditingController();
+    var category = 'product';
+    final input = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('تسجيل ملاحظة أو اقتراح'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleController,
+                  maxLength: 160,
+                  decoration: const InputDecoration(labelText: 'العنوان'),
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: category,
+                  decoration: const InputDecoration(labelText: 'التصنيف'),
+                  items: const [
+                    DropdownMenuItem(value: 'product', child: Text('المنتج')),
+                    DropdownMenuItem(value: 'usability', child: Text('سهولة الاستخدام')),
+                    DropdownMenuItem(value: 'reliability', child: Text('الاعتمادية')),
+                    DropdownMenuItem(value: 'marketing', child: Text('التسويق')),
+                    DropdownMenuItem(value: 'other', child: Text('أخرى')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => category = value);
+                  },
+                ),
+                TextField(
+                  controller: detailsController,
+                  maxLength: 4000,
+                  maxLines: 5,
+                  decoration: const InputDecoration(labelText: 'التفاصيل'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (titleController.text.trim().isEmpty ||
+                    detailsController.text.trim().isEmpty) return;
+                Navigator.pop(dialogContext, {
+                  'title': titleController.text.trim(),
+                  'details': detailsController.text.trim(),
+                  'category': category,
+                });
+              },
+              child: const Text('حفظ الملاحظة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleController.dispose();
+    detailsController.dispose();
+    if (input == null) return;
+    try {
+      await http.post(
+        Uri.parse(_base + '/v1/launch/feedback'),
+        headers: _headers,
+        body: jsonEncode(input),
+      ).timeout(const Duration(seconds: 18)).then((response) {
+        if (response.statusCode != 201) {
+          throw Exception('تعذر حفظ الملاحظة');
+        }
+      });
+      await _loadGrowthFeedback();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Future<void> _createGrowthExperiment() async {
+    if (_token.isEmpty) return;
+    final titleController = TextEditingController();
+    final hypothesisController = TextEditingController();
+    final metricController = TextEditingController();
+    final audienceController = TextEditingController();
+    final input = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('مسودة تجربة نمو'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: titleController, maxLength: 160,
+                decoration: const InputDecoration(labelText: 'اسم التجربة')),
+              TextField(controller: hypothesisController, maxLength: 2000,
+                maxLines: 3, decoration: const InputDecoration(labelText: 'الفرضية')),
+              TextField(controller: metricController, maxLength: 200,
+                decoration: const InputDecoration(labelText: 'مقياس النجاح')),
+              TextField(controller: audienceController, maxLength: 500,
+                decoration: const InputDecoration(labelText: 'الجمهور المستهدف (اختياري)')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              if (titleController.text.trim().isEmpty ||
+                  hypothesisController.text.trim().isEmpty ||
+                  metricController.text.trim().isEmpty) return;
+              Navigator.pop(dialogContext, {
+                'title': titleController.text.trim(),
+                'hypothesis': hypothesisController.text.trim(),
+                'successMetric': metricController.text.trim(),
+                'audience': audienceController.text.trim(),
+              });
+            },
+            child: const Text('حفظ كمسودة'),
+          ),
+        ],
+      ),
+    );
+    titleController.dispose();
+    hypothesisController.dispose();
+    metricController.dispose();
+    audienceController.dispose();
+    if (input == null) return;
+    try {
+      final response = await http.post(
+        Uri.parse(_base + '/v1/launch/experiments'),
+        headers: _headers,
+        body: jsonEncode(input),
+      ).timeout(const Duration(seconds: 18));
+      if (response.statusCode != 201) throw Exception('تعذر حفظ تجربة النمو');
+      await _loadGrowthExperiments();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Future<void> _convertGrowthFeedbackToTask(String feedbackId) async {
+    try {
+      final response = await http.post(
+        Uri.parse(_base + '/v1/launch/feedback/convert-task'),
+        headers: _headers,
+        body: jsonEncode({'feedbackId': feedbackId}),
+      ).timeout(const Duration(seconds: 18));
+      if (response.statusCode != 200) throw Exception('تعذر تحويل الملاحظة إلى مهمة');
+      await _loadGrowthFeedback();
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
       }
     }
   }
