@@ -774,7 +774,12 @@ test("repository reconciliation reports oversized existing files as skipped, not
         return new Response(JSON.stringify({
           sha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
           truncated: false,
-          tree: [{ type: "blob", path: "docs/large.md", size: 130000 }]
+          tree: [
+            { type: "blob", path: "docs/large.md", size: 130000 },
+            { type: "blob", path: "README.rst", size: 500 },
+            { type: "blob", path: "secrets/private.md", size: 80 },
+            { type: "blob", path: "docs/no-size.md" }
+          ]
         }), { status: 200 });
       }
       if (url.pathname.endsWith("/admin/v1/knowledge")) {
@@ -801,11 +806,12 @@ test("repository reconciliation reports oversized existing files as skipped, not
     });
 
     assert.deepEqual(report.missingFromRepository, []);
-    assert.deepEqual(report.skippedCurrentFiles, [{
-      relativePath: "docs/large.md",
-      reason: "oversized_file",
-      size: 130000
-    }]);
+    assert.deepEqual(report.skippedCurrentFiles, [
+      { relativePath: "docs/large.md", reason: "oversized_file", size: 130000 },
+      { relativePath: "README.rst", reason: "unsupported_extension", size: 500 },
+      { relativePath: "secrets/private.md", reason: "sensitive_path", size: 80 },
+      { relativePath: "docs/no-size.md", reason: "invalid_size" }
+    ]);
     assert.deepEqual(report.notYetIndexed, ["docs/large.md"]);
     assert.equal(report.chunkCompletenessVerified, false);
     assert.equal(report.destructiveChangesApplied, false);
