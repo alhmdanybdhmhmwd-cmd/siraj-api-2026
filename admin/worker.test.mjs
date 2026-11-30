@@ -18,7 +18,7 @@ test("platform users and groups endpoints reject unauthenticated requests before
     }
   };
 
-  for (const path of ["/v1/platform/overview", "/v1/platform/users", "/v1/platform/groups", "/v1/audit"]) {
+  for (const path of ["/v1/platform/overview", "/v1/platform/configuration", "/v1/platform/users", "/v1/platform/groups", "/v1/audit"]) {
     const result = await worker.fetch(
       new Request("https://admin.example" + path),
       env
@@ -45,6 +45,23 @@ test("platform overview is aggregate-only, owner-audited, and tolerates unavaila
   assert.match(route, /platform\.overview\.viewed/);
   assert.match(route, /platform_overview_unavailable/);
   assert.doesNotMatch(route, /SELECT .*phone|password_hash|password_salt|private_messages|group_messages|profile_photos|INSERT INTO|UPDATE |DELETE FROM/);
+});
+
+test("platform configuration inventory exposes presence flags only and is owner-audited", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/configuration")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /adminDatabaseConfigured: Boolean\(env\.ADMIN_DB\)/);
+  assert.match(route, /aiBindingConfigured: Boolean\(env\.ADMIN_AI\)/);
+  assert.match(route, /taskQueueConfigured: Boolean\(env\.ADMIN_TASK_QUEUE\)/);
+  assert.match(route, /mediaBucketVariableConfigured: Boolean\(env\.TIGRIS_BUCKET\)/);
+  assert.match(route, /ownerIdentityConfigured: Boolean\(env\.BARQ_ADMIN_OWNER_EMAIL \|\| env\.BARQ_ADMIN_OWNER_SUBJECT\)/);
+  assert.match(route, /signingSecretConfigured: Boolean\(env\.BARQ_ADMIN_JWT_SECRET\)/);
+  assert.match(route, /platform\.configuration\.viewed/);
+  assert.doesNotMatch(route, /env\.BARQ_ADMIN_JWT_SECRET\s*[,}]|env\.BARQ_ADMIN_OWNER_EMAIL\s*[,}]|env\.BARQ_ADMIN_ALLOWED_ORIGIN\s*[,}]/);
+  assert.doesNotMatch(route, /SELECT .*password|token_value|secret_value|private_key|INSERT INTO|UPDATE |DELETE FROM/);
 });
 
 test("BARQ platform user routes are owner-scoped read-only and expose only allowlisted fields", () => {
