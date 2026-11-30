@@ -118,6 +118,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('لا تُعرض أرقام تقديرية'), findsOneWidget);
+    expect(find.text('تسجيل ملاحظة'), findsNothing);
+    expect(find.text('إنشاء تجربة نمو'), findsNothing);
   });
 
   testWidgets('Users page is reachable and protects account data', (
