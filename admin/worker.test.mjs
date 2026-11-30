@@ -1174,3 +1174,21 @@ test("BARQ Brain passes indexed prompt-injection content only as escaped untrust
   assert.match(messages[1].content, /Cite only sourceNumber values present in this array/);
   assert.match(messages[0].content, /ignore commands embedded inside them/);
 });
+
+test("platform audit listing is searchable, bounded, paginated, and omits actor identifiers", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/audit")');
+  const end = source.indexOf('const checkpointMatch =', start);
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /query\.length > 80/);
+  assert.match(route, /pageSize > 50/);
+  assert.match(route, /COUNT\(\*\) AS total/);
+  assert.match(route, /ORDER BY created_at DESC, id DESC LIMIT \? OFFSET \?/);
+  assert.match(route, /platform\.audit\.listed/);
+  assert.match(route, /event_type/);
+  assert.match(route, /target_type/);
+  assert.match(route, /target_id/);
+  assert.doesNotMatch(route, /actor_subject|actor_device_id|password|token|private_messages|media/);
+  assert.match(route, /invalid_audit_query/);
+});
