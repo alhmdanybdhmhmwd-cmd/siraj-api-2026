@@ -31,7 +31,8 @@ void main() {
     expect(item.status, LaunchReadinessStatus.notStarted);
   });
 
-  test('campaign draft model preserves content and always defaults to draft', () {
+  test('campaign draft model preserves content and always defaults to draft',
+      () {
     final draft = CampaignDraft.fromJson({
       'id': 'draft-1',
       'title': 'BARQ launch',
@@ -45,18 +46,21 @@ void main() {
     expect(draft.status, 'draft');
   });
 
-  test('default launch checklist keeps external and approval gates explicit', () {
+  test('default launch checklist keeps external and approval gates explicit',
+      () {
     final items = defaultLaunchReadinessItems();
     final byId = {for (final item in items) item.id: item};
 
-    expect(byId.keys, containsAll([
-      'source_ci',
-      'preview',
-      'device',
-      'security_privacy',
-      'recovery',
-      'release_approval',
-    ]));
+    expect(
+        byId.keys,
+        containsAll([
+          'source_ci',
+          'preview',
+          'device',
+          'security_privacy',
+          'recovery',
+          'release_approval',
+        ]));
     expect(byId['preview']!.status, LaunchReadinessStatus.blocked);
     expect(byId['device']!.status, LaunchReadinessStatus.blocked);
     expect(
