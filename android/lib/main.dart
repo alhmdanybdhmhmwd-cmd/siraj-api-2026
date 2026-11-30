@@ -12616,6 +12616,10 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
   Future<void> loadMessages({bool silent = false}) async {
     if (refreshing) return;
     refreshing = true;
+    final pendingBeforeSyncFuture = BarqOfflineQueue.groupConversation(
+      groupId,
+      widget.currentUserId,
+    );
     try {
       if (!silent && messages.isEmpty) {
         final cached = await loadBarqCachedMessages(_messageCacheKey);
@@ -12626,10 +12630,6 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
       // Read queued messages alongside the server request. Show them promptly
       // if storage responds first, but never make the server page wait for it.
       var serverPageLoaded = false;
-      final pendingBeforeSyncFuture = BarqOfflineQueue.groupConversation(
-        groupId,
-        widget.currentUserId,
-      );
       unawaited(pendingBeforeSyncFuture.then((pending) {
         if (!serverPageLoaded && mounted && pending.isNotEmpty) {
           setState(() => messages = mergeMessages(messages, pending));
