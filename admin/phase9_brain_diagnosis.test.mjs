@@ -78,8 +78,12 @@ test("diagnosis, repair and evidence APIs require owner authentication before da
     throw new Error("unauthenticated_brain_request_must_not_query_database");
   } } };
   const repairPath = "https://admin.example/v1/brain/repairs/" + uuid + "/branch";
+  const diagnosisPath = "https://admin.example/v1/brain/diagnoses/" + uuid;
+  const repairEventsPath = "https://admin.example/v1/brain/repairs/" + uuid + "/events";
   for (const request of [
     new Request("https://admin.example/v1/brain/diagnoses"),
+    new Request(diagnosisPath),
+    new Request(repairEventsPath),
     new Request("https://admin.example/v1/brain/diagnoses", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(validDiagnosis)
     }),
