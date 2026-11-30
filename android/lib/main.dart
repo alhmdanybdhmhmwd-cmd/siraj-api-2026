@@ -8989,7 +8989,7 @@ class _BarqVoiceRecordButtonState extends State<BarqVoiceRecordButton> {
                 style: const TextStyle(color: Colors.redAccent, fontSize: 11, fontFeatures: [FontFeature.tabularFigures()])),
               IconButton(
                 tooltip: 'إلغاء التسجيل', visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                 onPressed: _busy ? null : _cancelRecording,
                 icon: const Icon(Icons.delete_outline_rounded, color: Colors.white70, size: 19),
               ),
@@ -9006,6 +9006,8 @@ class _BarqVoiceRecordButtonState extends State<BarqVoiceRecordButton> {
         else
           IconButton(
             tooltip: 'تسجيل رسالة صوتية',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
             onPressed: _busy || widget.disabled ? null : _toggleRecording,
             icon: _busy
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
@@ -9149,9 +9151,9 @@ Widget _barqAttachmentTile(Map<String, dynamic> attachment,
     final isVideo = type.startsWith('video/');
     final isAudio = type.startsWith('audio/');
     return Container(
-      constraints: BoxConstraints(maxWidth: isImage || isVideo ? 250 : 260),
-      padding: const EdgeInsets.all(7),
-      decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(14)),
+      constraints: BoxConstraints(maxWidth: isImage || isVideo ? 226 : 224),
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(11)),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (isImage || isVideo)
           Stack(alignment: Alignment.center, children: [
@@ -9159,23 +9161,23 @@ Widget _barqAttachmentTile(Map<String, dynamic> attachment,
               borderRadius: BorderRadius.circular(11),
               child: isImage
                   ? (bytes != null
-                      ? Image.memory(bytes, width: 244, height: 176, fit: BoxFit.cover)
+                      ? Image.memory(bytes, width: 220, height: 154, fit: BoxFit.cover)
                       : attachment['localPath'] is String && (attachment['localPath'] as String).isNotEmpty
-                          ? Image.file(File(attachment['localPath'] as String), width: 244, height: 176, fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(width: 244, height: 176, color: Colors.black45,
+                          ? Image.file(File(attachment['localPath'] as String), width: 220, height: 154, fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(width: 220, height: 154, color: Colors.black45,
                                 child: const Icon(Icons.image_outlined, color: Colors.white70, size: 42)))
-                          : Container(width: 244, height: 176, color: Colors.black45,
+                          : Container(width: 220, height: 154, color: Colors.black45,
                               child: const Icon(Icons.image_outlined, color: Colors.white70, size: 42)))
                   : attachment['localPath'] is String && (attachment['localPath'] as String).isNotEmpty
                       ? SizedBox(
-                          width: 244, height: 150,
+                          width: 220, height: 138,
                           child: _BarqPickedVideoThumbnail(file: PlatformFile(
                             name: field(attachment, ['fileName'], 'barq-video'),
                             path: attachment['localPath'] as String,
                             size: bytes?.length ?? (attachment['size'] is int ? attachment['size'] as int : 0),
                           )),
                         )
-                      : Container(width: 244, height: 150, color: Colors.black45,
+                      : Container(width: 220, height: 138, color: Colors.black45,
                           child: const Icon(Icons.play_circle_fill, color: Colors.white, size: 58)),
             ),
             Container(
@@ -9193,7 +9195,7 @@ Widget _barqAttachmentTile(Map<String, dynamic> attachment,
           ])
         else
           Row(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(width: 52, height: 52,
+            SizedBox(width: 42, height: 42,
               child: Stack(alignment: Alignment.center, children: [
                 if (!failed) CircularProgressIndicator(value: progress > 0 ? progress : null,
                   strokeWidth: 2.5, color: Colors.white),
@@ -9207,7 +9209,7 @@ Widget _barqAttachmentTile(Map<String, dynamic> attachment,
           ]),
         if (isAudio) ...[
           const SizedBox(height: 4),
-          const _BarqWaveform(phase: 0, color: Colors.white70, count: 25),
+          const _BarqWaveform(phase: 0, color: Colors.white70, count: 19),
         ],
         if (field(attachment, ['caption']).isNotEmpty) ...[
           const SizedBox(height: 5),
@@ -9570,8 +9572,8 @@ class _AttachmentTileState extends State<_AttachmentTile> {
                 onTap: () => _openImage(snapshot.data!),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.memory(snapshot.data!, width: 244, height: 176, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox(width: 244, height: 176, child: Icon(Icons.broken_image_outlined))),
+                  child: Image.memory(snapshot.data!, width: 220, height: 154, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(width: 220, height: 154, child: Icon(Icons.broken_image_outlined))),
                 ),
               );
             }
@@ -9605,15 +9607,15 @@ class _AttachmentTileState extends State<_AttachmentTile> {
           onTap: _audioLoading ? null : _toggleAudio,
           customBorder: const CircleBorder(),
           child: SizedBox(
-            width: 48,
-            height: 48,
+            width: 42,
+            height: 42,
             child: Stack(
               clipBehavior: Clip.none,
               alignment: Alignment.center,
               children: [
                 Container(
-                  width: 42,
-                  height: 42,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
                     color: audioAccent.withValues(alpha: .16),
                     shape: BoxShape.circle,
@@ -9625,7 +9627,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
                             child: CircularProgressIndicator(strokeWidth: 2, color: audioAccent))
                         : Icon(
                             _audioPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                            size: 27,
+                            size: 23,
                             color: audioAccent,
                           ),
                   ),
@@ -9634,14 +9636,14 @@ class _AttachmentTileState extends State<_AttachmentTile> {
                   right: -1,
                   bottom: 0,
                   child: Container(
-                    width: 18,
-                    height: 18,
+                    width: 15,
+                    height: 15,
                     decoration: BoxDecoration(
                       color: Theme.of(context).colorScheme.surface,
                       shape: BoxShape.circle,
                       border: Border.all(color: audioAccent, width: 1),
                     ),
-                    child: Icon(Icons.bolt_rounded, size: 12, color: audioAccent),
+                    child: Icon(Icons.bolt_rounded, size: 10, color: audioAccent),
                   ),
                 ),
               ],
@@ -9659,9 +9661,9 @@ class _AttachmentTileState extends State<_AttachmentTile> {
     }
 
     return Container(
-      constraints: BoxConstraints(maxWidth: _isImage ? 250 : 260),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+      constraints: BoxConstraints(maxWidth: _isImage ? 226 : 224),
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -11360,9 +11362,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                             return Align(
                               alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                               child: Container(
-                                constraints: const BoxConstraints(maxWidth: 300),
-                                margin: const EdgeInsets.symmetric(vertical: 5),
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                constraints: const BoxConstraints(maxWidth: 286),
+                                margin: const EdgeInsets.symmetric(vertical: 3),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     begin: Alignment.topRight,
@@ -11378,10 +11380,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                           ],
                                   ),
                                   borderRadius: BorderRadius.only(
-                                    topLeft: const Radius.circular(18),
-                                    topRight: const Radius.circular(18),
-                                    bottomLeft: Radius.circular(mine ? 18 : 5),
-                                    bottomRight: Radius.circular(mine ? 5 : 18),
+                                    topLeft: const Radius.circular(16),
+                                    topRight: const Radius.circular(16),
+                                    bottomLeft: Radius.circular(mine ? 16 : 5),
+                                    bottomRight: Radius.circular(mine ? 5 : 16),
                                   ),
                                   border: Border.all(
                                     color: mine
@@ -11393,8 +11395,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                       color: mine
                                           ? const Color(0xFF168BFF).withValues(alpha: .16)
                                           : Colors.black.withValues(alpha: .14),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 4),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
                                     ),
                                   ],
                                 ),
@@ -11402,6 +11404,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    Align(alignment: AlignmentDirectional.centerStart,
+                                      child: Icon(Icons.bolt_rounded, size: 10,
+                                        color: Colors.white.withValues(alpha: .34))),
                                     if (m['is_pinned'] == true)
                                       Padding(
                                         padding: const EdgeInsets.only(bottom: 5),
@@ -13117,9 +13122,9 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                     return Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                       child: Container(
-                        constraints: const BoxConstraints(maxWidth: 280),
-                        margin: const EdgeInsets.symmetric(vertical: 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        constraints: const BoxConstraints(maxWidth: 268),
+                        margin: const EdgeInsets.symmetric(vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topRight,
@@ -13135,10 +13140,10 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                   ],
                           ),
                           borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(18),
-                            topRight: const Radius.circular(18),
-                            bottomLeft: Radius.circular(mine ? 18 : 5),
-                            bottomRight: Radius.circular(mine ? 5 : 18),
+                            topLeft: const Radius.circular(16),
+                            topRight: const Radius.circular(16),
+                            bottomLeft: Radius.circular(mine ? 16 : 5),
+                            bottomRight: Radius.circular(mine ? 5 : 16),
                           ),
                           border: Border.all(
                             color: mine
@@ -13149,11 +13154,14 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                             color: mine
                                 ? Theme.of(context).colorScheme.primary.withValues(alpha: .07)
                                 : Colors.black.withValues(alpha: .07),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
                           )],
                         ),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Align(alignment: AlignmentDirectional.centerStart,
+                            child: Icon(Icons.bolt_rounded, size: 10,
+                              color: Colors.white.withValues(alpha: .34))),
                           if (field(m, ['reply_to_id']).isNotEmpty)
                             Container(
                               width: double.infinity,
