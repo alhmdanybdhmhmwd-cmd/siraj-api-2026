@@ -155,6 +155,24 @@ test("campaign drafts remain owner/workspace-scoped and draft-only with atomic a
   assert.doesNotMatch(route, /publish|send_email|external_message|campaign\.sent/i);
 });
 
+test("growth metrics are audited and never fabricate unavailable analytics values", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/launch/growth-metrics")');
+  const end = source.indexOf("const launchReadinessDefaults = [");
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /launch\.growth_metrics\.viewed/);
+  assert.match(route, /trusted_analytics_source_not_connected/);
+  assert.match(route, /value: null/);
+  assert.match(route, /status: "unavailable"/);
+  assert.match(route, /source: \{ id: sourceId, status: "not_configured" \}/);
+  assert.match(route, /period: \{ key: "last_30_days", from: null, to: null \}/);
+  assert.match(route, /scope: "workspace"/);
+  assert.match(route, /confidence: "none"/);
+  assert.match(route, /growth_metrics_audit_unavailable/);
+  assert.doesNotMatch(route, /Math\.random|faker|synthetic|estimatedValue/);
+});
+
 test("BARQ platform user routes are owner-scoped read-only and expose only allowlisted fields", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const listStart = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/users")');
