@@ -2075,38 +2075,28 @@ class Api {
       );
       return;
     }
-    final uri = Uri.parse('$apiBase/api/media');
-    final client = http.Client();
+    final response = await _postMediaPathResponse(
+      '/api/media',
+      headers: {
+        if (token != null) 'Authorization': 'Bearer $token',
+        'Content-Type': contentType,
+        'X-File-Name': Uri.encodeComponent(fileName),
+        if (recipientId != null) 'X-Recipient-Id': recipientId,
+        if (groupId != null) 'X-Group-Id': groupId,
+        if (caption.trim().isNotEmpty) 'X-Caption': Uri.encodeComponent(caption.trim()),
+      },
+      bytes: bytes,
+      timeout: const Duration(minutes: 3),
+    );
+    Map<String, dynamic> data = {};
     try {
-      final upload = http.StreamedRequest('POST', uri)
-        ..headers.addAll({
-          if (token != null) 'Authorization': 'Bearer $token',
-          'Content-Type': contentType,
-          'X-File-Name': Uri.encodeComponent(fileName),
-          if (recipientId != null) 'X-Recipient-Id': recipientId,
-          if (groupId != null) 'X-Group-Id': groupId,
-          if (caption.trim().isNotEmpty) 'X-Caption': Uri.encodeComponent(caption.trim()),
-        })
-        ..contentLength = bytes.length;
-      final responseFuture = client.send(upload);
-      // The request sink only queues bytes; it does not report network delivery.
-      // Keep the UI indeterminate until the server confirms the upload.
-      upload.sink.add(bytes);
-      await upload.sink.close();
-      final streamed = await responseFuture.timeout(const Duration(minutes: 3));
-      final response = await http.Response.fromStream(streamed);
-      Map<String, dynamic> data = {};
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map<String, dynamic>) data = decoded;
-      } catch (_) {}
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception((data['error'] ?? 'تعذر إرسال الملف (${response.statusCode})').toString());
-      }
-      onProgress?.call(1);
-    } finally {
-      client.close();
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) data = decoded;
+    } catch (_) {}
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception((data['error'] ?? 'تعذر إرسال الملف (${response.statusCode})').toString());
     }
+    onProgress?.call(1);
   }
 
   // Small binary uploads use Vercel first for restricted networks; large
@@ -3344,6 +3334,21 @@ Future<void> showMessageActions(
                 ),
               ),
               Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.5)),
+              if (onReact != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: barqReactionEmojis.map((emoji) => InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => Navigator.pop(sheetContext, 'emoji:$emoji'),
+                      child: Padding(
+                        padding: const EdgeInsets.all(7),
+                        child: Text(emoji, style: const TextStyle(fontSize: 24)),
+                      ),
+                    )).toList(),
+                  ),
+                ),
               if (onReply != null)
                 item(value: 'reply', icon: Icons.reply_rounded, label: 'الرد على الرسالة'),
               item(value: 'copy', icon: Icons.copy_all_outlined, label: 'نسخ الرسالة'),
@@ -3833,9 +3838,18 @@ List<Map<String, dynamic>> mergeMessages(
 
 int? _ephemeralDeleteAt(Map<String, dynamic> message) {
   if (message['is_ephemeral'] != true) return null;
-  final value = message['delete_at'];
-  if (value is num) return value.toInt();
-  if (value is String) return int.tryParse(value);
+  final value = message['delete_at'] ?? message['deleteAt'] ??
+      message['expires_at'] ?? message['expiresAt'];
+  if (value is num) {
+    final timestamp = value.toInt();
+    return timestamp > 1000000000000 ? timestamp ~/ 1000 : timestamp;
+  }
+  if (value is String) {
+    final numeric = int.tryParse(value.trim());
+    if (numeric != null) return numeric > 1000000000000 ? numeric ~/ 1000 : numeric;
+    final parsed = DateTime.tryParse(value.trim());
+    if (parsed != null) return parsed.toUtc().millisecondsSinceEpoch ~/ 1000;
+  }
   return null;
 }
 
@@ -9282,13 +9296,13 @@ Widget _barqAttachmentTile(Map<String, dynamic> attachment,
               child: Stack(alignment: Alignment.center, children: [
                 if (!failed) CircularProgressIndicator(value: progress > 0 ? progress : null,
                   strokeWidth: 2.5, color: Colors.white),
-                Icon(failed ? Icons.refresh_rounded : isAudio ? Icons.graphic_eq_rounded : Icons.bolt_rounded,
+                Icon(isAudio ? Icons.graphic_eq_rounded : failed ? Icons.refresh_rounded : Icons.bolt_rounded,
                   color: Colors.white, size: 27),
               ])),
             const SizedBox(width: 9),
-            Flexible(child: Text(field(attachment, ['fileName'], 'مرفق'),
-              style: const TextStyle(color: Colors.white), maxLines: 2,
-              overflow: TextOverflow.ellipsis)),
+            Flexible(child: Text(isAudio ? 'رسالة صوتية' : field(attachment, ['fileName'], 'مرفق'),
+              style: TextStyle(color: Colors.white, fontWeight: isAudio ? FontWeight.w700 : FontWeight.normal),
+              maxLines: 2, overflow: TextOverflow.ellipsis)),
           ]),
         if (isAudio) ...[
           const SizedBox(height: 4),
@@ -9302,7 +9316,7 @@ Widget _barqAttachmentTile(Map<String, dynamic> attachment,
         ],
         const SizedBox(height: 5),
         Row(children: [
-          Expanded(child: Text(failed ? 'تعذر الإرسال — أعد المحاولة'
+          Expanded(child: Text(failed ? (isAudio ? 'تعذر إرسال التسجيل الصوتي' : 'تعذر الإرسال — أعد المحاولة')
               : preparing ? 'جارٍ تجهيز الوسائط...'
               : progress > 0 ? 'جارٍ الإرسال ${(progress * 100).round()}%'
               : 'جارٍ الإرسال...', style: const TextStyle(color: Colors.white70, fontSize: 11))),
@@ -10808,6 +10822,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         final visible = filterExpiredEphemeralMessages(messages);
         if (visible.length != messages.length) {
           setState(() => messages = visible);
+          unawaited(saveBarqCachedMessages(_messageCacheKey, visible));
         }
         _scheduleEphemeralExpiry();
       },
@@ -10837,9 +10852,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   Future<void> _translateSingleMessage(Map<String, dynamic> message) async {
     final id = field(message, ['id', 'message_id']);
-    final original = field(message, ['body', 'content', 'message']).trim();
-    if (id.isEmpty || original.isEmpty || _attachmentData(message) != null) {
-      if (mounted) showMsg(context, 'لا يوجد نص قابل للترجمة في هذه الرسالة.');
+    final attachment = _attachmentData(message);
+    final original = attachment == null
+        ? field(message, ['body', 'content', 'message']).trim()
+        : field(attachment, ['caption']).trim();
+    if (id.isEmpty || original.isEmpty) {
+      if (mounted) showMsg(context, 'لا يوجد نص أو وصف قابل للترجمة في هذه الرسالة.');
       return;
     }
     if (translatingMessageIds.contains(id)) return;
@@ -11548,6 +11566,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                             if (context.mounted) showMsg(context, cleanError(error));
                                           }
                                         },
+                                        behavior: HitTestBehavior.opaque,
                                         onLongPress: () => showMessageActions(
                                           context,
                                           message: m,
@@ -11595,7 +11614,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                                    await Api.savePrivateMemory(title: 'رسالة محفوظة', content: content, sourceType: 'message');
                                                    if (context.mounted) showMsg(context, 'تم حفظ الرسالة في ذكرياتك الخاصة.');
                                                  } : null,
-                                           onTranslate: field(m, ['body', 'content', 'message']).trim().isNotEmpty && _attachmentData(m) == null ? () => _translateSingleMessage(m) : null,
+                                           onTranslate: barqMessageTextContent(m).trim().isNotEmpty ? () => _translateSingleMessage(m) : null,
                                           isPinned: m['is_pinned'] == true,
                                         ),
                                         child: _barqAttachmentTile(attachment, (onProgress) => Api.downloadAttachment(
@@ -11641,6 +11660,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                             if (context.mounted) showMsg(context, cleanError(error));
                                           }
                                         },
+                                        behavior: HitTestBehavior.opaque,
                                         onLongPress: () => showMessageActions(
                                           context,
                                           message: m,
@@ -11689,7 +11709,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                                   if (context.mounted) showMsg(context, 'تم حفظ الرسالة في ذكرياتك الخاصة.');
                                                 }
                                               : null,
-                                          onTranslate: field(m, ['body', 'content', 'message']).trim().isNotEmpty && _attachmentData(m) == null ? () => _translateSingleMessage(m) : null,
+                                          onTranslate: barqMessageTextContent(m).trim().isNotEmpty ? () => _translateSingleMessage(m) : null,
                                           isPinned: m['is_pinned'] == true,
                                         ),
                                         child: sparkReply == null
@@ -12569,9 +12589,12 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
 
   Future<void> _translateSingleMessage(Map<String, dynamic> message) async {
     final id = field(message, ['id', 'message_id']);
-    final original = field(message, ['body', 'content', 'message']).trim();
-    if (id.isEmpty || original.isEmpty || _attachmentData(message) != null) {
-      if (mounted) showMsg(context, 'لا يوجد نص قابل للترجمة في هذه الرسالة.');
+    final attachment = _attachmentData(message);
+    final original = attachment == null
+        ? field(message, ['body', 'content', 'message']).trim()
+        : field(attachment, ['caption']).trim();
+    if (id.isEmpty || original.isEmpty) {
+      if (mounted) showMsg(context, 'لا يوجد نص أو وصف قابل للترجمة في هذه الرسالة.');
       return;
     }
     if (translatingMessageIds.contains(id)) return;
@@ -13312,7 +13335,8 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                   if (context.mounted) showMsg(context, cleanError(error));
                                 }
                               },
-                              onLongPress: () => showMessageActions(
+                              behavior: HitTestBehavior.opaque,
+                                        onLongPress: () => showMessageActions(
                                 context,
                                 message: m,
                                 currentUserId: widget.currentUserId,
@@ -13360,7 +13384,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                          await Api.savePrivateMemory(title: 'رسالة محفوظة', content: content, sourceType: 'message');
                                          if (context.mounted) showMsg(context, 'تم حفظ الرسالة في ذكرياتك الخاصة.');
                                        } : null,
-                                 onTranslate: field(m, ['body', 'content', 'message']).trim().isNotEmpty && _attachmentData(m) == null ? () => _translateSingleMessage(m) : null,
+                                 onTranslate: barqMessageTextContent(m).trim().isNotEmpty ? () => _translateSingleMessage(m) : null,
                                 isPinned: m['is_pinned'] == true,
                               ),
                               child: _barqAttachmentTile(attachment, (onProgress) => Api.downloadAttachment(
@@ -13406,7 +13430,8 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                   if (context.mounted) showMsg(context, cleanError(error));
                                 }
                               },
-                              onLongPress: () => showMessageActions(
+                              behavior: HitTestBehavior.opaque,
+                                        onLongPress: () => showMessageActions(
                                 context,
                                 message: m,
                                 currentUserId: widget.currentUserId,
@@ -13454,7 +13479,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                         if (context.mounted) showMsg(context, 'تم حفظ الرسالة في ذكرياتك الخاصة.');
                                       }
                                     : null,
-                                onTranslate: field(m, ['body', 'content', 'message']).trim().isNotEmpty && _attachmentData(m) == null ? () => _translateSingleMessage(m) : null,
+                                onTranslate: barqMessageTextContent(m).trim().isNotEmpty ? () => _translateSingleMessage(m) : null,
                                 isPinned: m['is_pinned'] == true,
                               ),
                               child: BarqMessageBody(text: field(m, ['body'])),
