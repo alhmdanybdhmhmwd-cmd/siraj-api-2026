@@ -503,8 +503,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       });
     } catch (error) {
       if (!mounted || requestVersion != _healthRequestVersion) return;
-      setState(() => _healthError =
-          error.toString().replaceFirst('Exception: ', ''));
+      setState(() =>
+          _healthError = error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted && requestVersion == _healthRequestVersion) {
         setState(() => _healthLoading = false);
@@ -554,6 +554,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           return 'غير معروف؛ لا يوجد تحقق';
       }
     }
+
     String configured(dynamic value) => value == true ? 'مهيأ' : 'غير مهيأ';
     Widget metric(String title, String value, IconData icon) => Card(
           child: ListTile(
@@ -626,8 +627,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           _emptyState('تعذر تحميل تشخيص الخدمات', _healthError),
         if (_platformHealth.isNotEmpty) ...[
           const SizedBox(height: 12),
-          const Text('تشخيص الخدمات', style: TextStyle(
-            fontSize: 16, fontWeight: FontWeight.w700)),
+          const Text('تشخيص الخدمات',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           metric('قاعدة بيانات الإدارة', healthLabel(healthDetails['status']),
               Icons.storage_outlined),
           metric('خدمة BARQ Brain', healthLabel(aiHealth['status']),
@@ -637,7 +638,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           metric('حالة النشر', healthLabel(deploymentHealth['status']),
               Icons.cloud_outlined),
           Text(
-            'معرّف التتبع: ' + (_platformHealth['correlationId']?.toString() ?? '—'),
+            'معرّف التتبع: ' +
+                (_platformHealth['correlationId']?.toString() ?? '—'),
             style: const TextStyle(color: Colors.white54, fontSize: 10),
           ),
           Text(
