@@ -108,6 +108,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _healthLoading = false;
   String _healthError = '';
   int _healthRequestVersion = 0;
+  List<Map<String, dynamic>> _platformIncidents = [];
+  bool _incidentsLoading = false;
+  String _incidentsError = '';
+  int _incidentsRequestVersion = 0;
   bool _overviewLoading = false;
   String _overviewError = '';
   int _overviewRequestVersion = 0;
@@ -159,6 +163,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     _overviewRequestVersion++;
     _configurationRequestVersion++;
     _healthRequestVersion++;
+    _incidentsRequestVersion++;
     _usersRequestVersion++;
     _groupsRequestVersion++;
   }
@@ -172,6 +177,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     _platformHealth = {};
     _healthLoading = false;
     _healthError = '';
+    _platformIncidents = [];
+    _incidentsLoading = false;
+    _incidentsError = '';
     _overviewLoading = false;
     _overviewError = '';
     _platformUsers = [];
@@ -430,6 +438,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       });
       await _loadPlatformConfiguration();
       await _loadPlatformHealth();
+      await _loadPlatformIncidents();
     } catch (error) {
       if (!mounted || requestVersion != _overviewRequestVersion) return;
       setState(() =>
@@ -508,6 +517,43 @@ class _AdminHomePageState extends State<AdminHomePage>
     } finally {
       if (mounted && requestVersion == _healthRequestVersion) {
         setState(() => _healthLoading = false);
+      }
+    }
+  }
+
+  Future<void> _loadPlatformIncidents() async {
+    final requestVersion = ++_incidentsRequestVersion;
+    if (_token.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _platformIncidents = [];
+          _incidentsLoading = false;
+          _incidentsError = 'سجّل الدخول بحساب المالك لعرض سجل الحوادث';
+        });
+      }
+      return;
+    }
+    setState(() {
+      _incidentsLoading = true;
+      _incidentsError = '';
+    });
+    try {
+      final data = await _getJson('/v1/platform/incidents');
+      if (!mounted || requestVersion != _incidentsRequestVersion) return;
+      final items = data['incidents'] as List? ?? const [];
+      setState(() {
+        _platformIncidents = items
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _incidentsRequestVersion) return;
+      setState(() => _incidentsError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _incidentsRequestVersion) {
+        setState(() => _incidentsLoading = false);
       }
     }
   }
@@ -685,6 +731,50 @@ class _AdminHomePageState extends State<AdminHomePage>
               configured(ownerAccess['signingSecretConfigured']),
               Icons.lock_outline),
         ],
+        const SizedBox(height: 14),
+        const Text('سجل الحوادث التشغيلية',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        const Text(
+          'يعرض أحداث المهام المتعثرة أو المستعادة ضمن مساحة العمل الحالية، دون محتوى المهام أو تفاصيلها الخاصة.',
+          style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
+        ),
+        if (_incidentsLoading) const LinearProgressIndicator(),
+        if (_incidentsError.isNotEmpty)
+          _emptyState('تعذر تحميل سجل الحوادث', _incidentsError),
+        if (!_incidentsLoading && _incidentsError.isEmpty &&
+            _platformIncidents.isEmpty)
+          const ListTile(
+            leading: Icon(Icons.check_circle_outline),
+            title: Text('لا توجد حوادث مسجلة'),
+            subtitle: Text('لم تُسجل مهام متعثرة أو مستعادة في آخر الأحداث المتاحة.'),
+          ),
+        for (final incident in _platformIncidents)
+          Card(
+            child: ListTile(
+              leading: Icon(
+                incident['status'] == 'recovered'
+                    ? Icons.check_circle_outline
+                    : Icons.warning_amber_outlined,
+                color: incident['status'] == 'recovered' ? _blue : Colors.orange,
+              ),
+              title: Text(
+                incident['status'] == 'recovered'
+                    ? 'تمت استعادة المهمة'
+                    : 'مهمة تحتاج إلى مراجعة',
+              ),
+              subtitle: Text(
+                'معرّف المهمة: ${incident['taskId'] ?? '—'}\\n'
+                'آخر حدث: ${incident['lastEvent'] ?? '—'}\\n'
+                'الوقت: ${incident['occurredAt'] ?? '—'}',
+              ),
+            ),
+          ),
+        if (_token.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: _incidentsLoading ? null : _loadPlatformIncidents,
+            icon: const Icon(Icons.history),
+            label: const Text('تحديث سجل الحوادث'),
+          ),
         const SizedBox(height: 12),
         if (_token.isNotEmpty)
           OutlinedButton.icon(
