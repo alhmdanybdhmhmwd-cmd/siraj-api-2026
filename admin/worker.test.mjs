@@ -75,6 +75,8 @@ test("platform health diagnostics report evidence levels, audit reads, and never
   assert.match(route, /"configured_unverified"/);
   assert.match(route, /deployment_provider_not_connected/);
   assert.match(route, /platform\.health\.checked/);
+  assert.match(route, /platform_health_audit_unavailable/);
+  assert.match(route, /return response\(\{ error: "platform_health_audit_unavailable", correlationId \}, 503/);
   assert.match(route, /correlationId/);
   assert.doesNotMatch(route, /password_hash|password_salt|private_messages|group_messages|secret_value|token_value|INSERT INTO|UPDATE |DELETE FROM/);
 });
