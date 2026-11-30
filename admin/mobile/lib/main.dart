@@ -4732,7 +4732,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                             .isNotEmpty)
                           Text(
                             'نسخة الاختبار: ${diagnosis['head_commit_short']}',
-                            style: const TextStyle(color: Colors.white54, fontSize: 11),
+                            style: const TextStyle(
+                                color: Colors.white54, fontSize: 11),
                           ),
                       ],
                     ),
