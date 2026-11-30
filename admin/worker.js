@@ -66,6 +66,59 @@ export function validatePlatformObservationInput(value) {
 const PLATFORM_ALERT_SEVERITIES = new Set(["info", "warning", "error", "critical"]);
 const PLATFORM_ALERT_STATUSES = new Set(["open", "acknowledged", "resolved"]);
 
+
+
+const PLATFORM_CI_WORKFLOWS = new Set(["admin_quality", "backend_tests"]);
+const PLATFORM_CI_STATUSES = new Set(["queued", "in_progress", "completed"]);
+const PLATFORM_CI_CONCLUSIONS = new Set(["success", "failure", "cancelled", "skipped"]);
+
+export function validatePlatformCiRunInput(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "invalid_body" };
+  const workflowKey = typeof value.workflowKey === "string" ? value.workflowKey : "";
+  const runId = value.runId;
+  const commitSha = typeof value.commitSha === "string" ? value.commitSha : "";
+  const status = typeof value.status === "string" ? value.status : "";
+  const conclusion = value.conclusion == null ? null : value.conclusion;
+  const startedAt = typeof value.startedAt === "string" ? value.startedAt : "";
+  const completedAt = value.completedAt == null ? null : value.completedAt;
+  const validTime = input => typeof input === "string" && Number.isFinite(Date.parse(input)) &&
+    new Date(Date.parse(input)).toISOString() === input && Date.parse(input) <= Date.now() + 5 * 60 * 1000;
+  if (!PLATFORM_CI_WORKFLOWS.has(workflowKey) || !Number.isSafeInteger(runId) || runId < 1 ||
+      !/^[a-f0-9]{40}$/i.test(commitSha) || !PLATFORM_CI_STATUSES.has(status) ||
+      (conclusion !== null && !PLATFORM_CI_CONCLUSIONS.has(conclusion)) ||
+      !validTime(startedAt) || (completedAt !== null && !validTime(completedAt)) ||
+      (status === "completed" && (!conclusion || completedAt === null)) ||
+      (status !== "completed" && (conclusion !== null || completedAt !== null)) ||
+      (completedAt !== null && Date.parse(completedAt) < Date.parse(startedAt))) {
+    return { ok: false, error: "invalid_platform_ci_run" };
+  }
+  return { ok: true, value: { workflowKey, runId, commitSha: commitSha.toLowerCase(),
+    status, conclusion, startedAt, completedAt } };
+}
+
+function parsePlatformReportWindow(url) {
+  const from = url.searchParams.get("from") || "";
+  const to = url.searchParams.get("to") || "";
+  const valid = value => typeof value === "string" && Number.isFinite(Date.parse(value)) &&
+    new Date(Date.parse(value)).toISOString() === value;
+  if (!valid(from) || !valid(to)) return { ok: false, error: "invalid_report_window" };
+  const start = Date.parse(from), end = Date.parse(to);
+  if (end <= start || end - start > 31 * 24 * 60 * 60 * 1000 || end > Date.now() + 5 * 60 * 1000) {
+    return { ok: false, error: "report_window_out_of_bounds" };
+  }
+  return { ok: true, from, to };
+}
+
+function parseReportPagination(url) {
+  const pageRaw = url.searchParams.get("page") || "1";
+  const sizeRaw = url.searchParams.get("pageSize") || "25";
+  const page = /^[0-9]+$/.test(pageRaw) ? Number(pageRaw) : 0;
+  const pageSize = /^[0-9]+$/.test(sizeRaw) ? Number(sizeRaw) : 0;
+  return Number.isSafeInteger(page) && page >= 1 && page <= 100000 &&
+    Number.isSafeInteger(pageSize) && pageSize >= 1 && pageSize <= 50
+    ? { ok: true, page, pageSize } : { ok: false };
+}
+
 export function validatePlatformAlertInput(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "invalid_body" };
   const sourceId = typeof value.sourceId === "string" ? value.sourceId : "";
@@ -2439,6 +2492,126 @@ async function handle(request, env) {
     }
     return response({ task: { id: taskId, status: nextStatus },
       execution: dispatched ? "queued_for_server_worker" : undefined }, 200, allowedOrigin);
+  }
+
+
+  if (request.method === "POST" && url.pathname === "/v1/platform/ci-runs") {
+    const parsed = validatePlatformCiRunInput(await readJson(request));
+    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const item = parsed.value;
+    try {
+      const saved = await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_platform_ci_runs
+          (id, workspace_id, workflow_key, run_id, commit_sha, status, conclusion,
+           started_at, completed_at, reported_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(workspace_id, run_id) DO UPDATE SET
+          workflow_key = excluded.workflow_key, commit_sha = excluded.commit_sha,
+          status = excluded.status, conclusion = excluded.conclusion,
+          started_at = excluded.started_at, completed_at = excluded.completed_at,
+          reported_by = excluded.reported_by, updated_at = CURRENT_TIMESTAMP
+        WHERE admin_platform_ci_runs.workflow_key = excluded.workflow_key
+          AND admin_platform_ci_runs.commit_sha = excluded.commit_sha
+          AND admin_platform_ci_runs.started_at = excluded.started_at
+          AND (admin_platform_ci_runs.completed_at IS NULL OR
+               admin_platform_ci_runs.completed_at = excluded.completed_at)
+          AND (
+            admin_platform_ci_runs.status = excluded.status OR
+            (admin_platform_ci_runs.status = 'queued' AND excluded.status IN ('in_progress', 'completed')) OR
+            (admin_platform_ci_runs.status = 'in_progress' AND excluded.status = 'completed')
+          )
+          AND (admin_platform_ci_runs.status <> 'completed' OR
+               (admin_platform_ci_runs.conclusion = excluded.conclusion
+                AND admin_platform_ci_runs.completed_at = excluded.completed_at))
+        RETURNING run_id, workflow_key, commit_sha, status, conclusion, started_at, completed_at, updated_at
+      `).bind(crypto.randomUUID(), workspace, item.workflowKey, item.runId, item.commitSha,
+        item.status, item.conclusion, item.startedAt, item.completedAt, actor.subject).first();
+      if (!saved) return response({ error: "ci_run_conflict" }, 409, allowedOrigin);
+      await audit(env, workspace, actor, "platform.ci_run.recorded", "platform_ci_run",
+        String(item.runId), { workflowKey: item.workflowKey, status: item.status, conclusion: item.conclusion });
+      return response({ run: { ...saved, commit_sha: saved.commit_sha.slice(0, 12) } }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin CI report ingestion failed");
+      return response({ error: "platform_ci_run_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "GET" && url.pathname.startsWith("/v1/platform/reports/")) {
+    const reportType = url.pathname.slice("/v1/platform/reports/".length);
+    if (!["summary", "health", "incidents", "ci"].includes(reportType)) {
+      return response({ error: "not_found" }, 404, allowedOrigin);
+    }
+    const window = parsePlatformReportWindow(url);
+    if (!window.ok) return response({ error: window.error }, 400, allowedOrigin);
+    const paging = parseReportPagination(url);
+    if (["incidents", "health", "ci"].includes(reportType) && !paging.ok) {
+      return response({ error: "invalid_report_pagination" }, 400, allowedOrigin);
+    }
+    const { from, to } = window;
+    try {
+      if (reportType === "summary") {
+        const [health, incidents, ci] = await Promise.all([
+          env.ADMIN_DB.prepare(`SELECT status, COUNT(*) AS count FROM admin_platform_observations
+            WHERE workspace_id = ? AND observed_at >= ? AND observed_at <= ? GROUP BY status`).bind(workspace, from, to).all(),
+          env.ADMIN_DB.prepare(`SELECT status, severity, COUNT(*) AS count FROM admin_platform_incidents
+            WHERE workspace_id = ? AND last_seen_at >= ? AND last_seen_at <= ? GROUP BY status, severity`).bind(workspace, from, to).all(),
+          env.ADMIN_DB.prepare(`SELECT status, conclusion, COUNT(*) AS count FROM admin_platform_ci_runs
+            WHERE workspace_id = ? AND started_at >= ? AND started_at <= ? GROUP BY status, conclusion`).bind(workspace, from, to).all()
+        ]);
+        const healthRows = health.results || [], incidentRows = incidents.results || [], ciRows = ci.results || [];
+        const count = rows => rows.reduce((sum, row) => sum + Number(row.count || 0), 0);
+        const report = {
+          window: { from, to }, generatedAt: new Date().toISOString(),
+          health: { available: healthRows.length > 0, total: count(healthRows),
+            byStatus: Object.fromEntries(healthRows.map(row => [row.status, Number(row.count)])) },
+          incidents: { available: true, total: count(incidentRows),
+            byStatusSeverity: incidentRows.map(row => ({ status: row.status, severity: row.severity, count: Number(row.count) })) },
+          ci: { available: ciRows.length > 0, total: count(ciRows),
+            byStatusConclusion: ciRows.map(row => ({ status: row.status, conclusion: row.conclusion, count: Number(row.count) })),
+            unavailableReason: ciRows.length ? null : "no_ci_runs_recorded_in_window" }
+        };
+        await audit(env, workspace, actor, "platform.report.generated", "platform_report", "summary", { from, to });
+        return response({ report }, 200, allowedOrigin);
+      }
+      const { page, pageSize } = paging;
+      const offset = (page - 1) * pageSize;
+      let countQuery, rowsQuery, binds;
+      if (reportType === "health") {
+        countQuery = "SELECT COUNT(*) AS total FROM admin_platform_observations WHERE workspace_id = ? AND observed_at >= ? AND observed_at <= ?";
+        rowsQuery = `SELECT id, source_id, status, scope, observed_at, freshness_seconds, confidence, reason_code
+          FROM admin_platform_observations WHERE workspace_id = ? AND observed_at >= ? AND observed_at <= ?
+          ORDER BY observed_at DESC, id DESC LIMIT ? OFFSET ?`;
+        binds = [workspace, from, to];
+      } else if (reportType === "incidents") {
+        countQuery = "SELECT COUNT(*) AS total FROM admin_platform_incidents WHERE workspace_id = ? AND last_seen_at >= ? AND last_seen_at <= ?";
+        rowsQuery = `SELECT id, source_id, severity, reason_code, status, first_seen_at, last_seen_at,
+          recurrence_count, acknowledged_at, resolved_at, created_at, updated_at
+          FROM admin_platform_incidents WHERE workspace_id = ? AND last_seen_at >= ? AND last_seen_at <= ?
+          ORDER BY last_seen_at DESC, id DESC LIMIT ? OFFSET ?`;
+        binds = [workspace, from, to];
+      } else {
+        countQuery = "SELECT COUNT(*) AS total FROM admin_platform_ci_runs WHERE workspace_id = ? AND started_at >= ? AND started_at <= ?";
+        rowsQuery = `SELECT run_id, workflow_key, substr(commit_sha, 1, 12) AS commit_short,
+          status, conclusion, started_at, completed_at, updated_at
+          FROM admin_platform_ci_runs WHERE workspace_id = ? AND started_at >= ? AND started_at <= ?
+          ORDER BY started_at DESC, run_id DESC LIMIT ? OFFSET ?`;
+        binds = [workspace, from, to];
+      }
+      const [totalRow, rows] = await Promise.all([
+        env.ADMIN_DB.prepare(countQuery).bind(...binds).first(),
+        env.ADMIN_DB.prepare(rowsQuery).bind(...binds, pageSize, offset).all()
+      ]);
+      const total = Math.max(0, Number(totalRow?.total || 0));
+      await audit(env, workspace, actor, "platform.report.generated", "platform_report", reportType,
+        { from, to, page, pageSize, returned: (rows.results || []).length });
+      return response({ report: { type: reportType, window: { from, to },
+        generatedAt: new Date().toISOString(), records: rows.results || [], page, pageSize,
+        total, totalPages: Math.ceil(total / pageSize), hasPrevious: page > 1,
+        hasNext: page * pageSize < total, redaction: "owner-identifiers-and-opaque-fingerprints-excluded" } }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin report generation failed");
+      return response({ error: "platform_report_unavailable" }, 503, allowedOrigin);
+    }
   }
 
   if (request.method === "POST" && url.pathname === "/v1/platform/alerts") {
