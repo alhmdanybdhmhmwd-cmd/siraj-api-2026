@@ -118,7 +118,10 @@ test("repository reconciliation fetches every indexed page and reports stale and
       const url = new URL(String(input));
       calls.push(url);
       if (url.pathname.endsWith("/commits/main")) {
-        return new Response(JSON.stringify({ sha: revision }), { status: 200 });
+        return new Response(JSON.stringify({
+          sha: revision,
+          commit: { tree: { sha: "ffffffffffffffffffffffffffffffffffffffff" } }
+        }), { status: 200 });
       }
       if (url.pathname.endsWith("/git/trees/" + revision)) {
         return new Response(JSON.stringify({
@@ -160,6 +163,7 @@ test("repository reconciliation fetches every indexed page and reports stale and
     assert.deepEqual(report.repositorySnapshot, {
       commitSha: revision,
       treeSha: "ffffffffffffffffffffffffffffffffffffffff",
+      commitTreeSha: "ffffffffffffffffffffffffffffffffffffffff",
       truncated: false
     });
     assert.equal(report.staleRevisions.length, 1);
@@ -459,6 +463,7 @@ test("knowledge reconciliation confirms only immutable Git rename evidence and k
     {
       commitSha: revision,
       treeSha: "d".repeat(40),
+      commitTreeSha: "d".repeat(40),
       truncated: false,
       renames: [{
         previousPath: "docs/guide.md",
@@ -497,6 +502,7 @@ test("knowledge reconciliation rejects rename evidence without an exact merge-ba
     {
       commitSha: revision,
       treeSha: "e".repeat(40),
+      commitTreeSha: "e".repeat(40),
       truncated: false,
       renames: [{
         previousPath: "docs/old.md",
@@ -523,7 +529,10 @@ test("repository reconciliation confirms GitHub-reported renames but does not ma
       const url = new URL(String(input));
       calls.push(url);
       if (url.pathname.endsWith("/commits/main")) {
-        return new Response(JSON.stringify({ sha: revision }), { status: 200 });
+        return new Response(JSON.stringify({
+          sha: revision,
+          commit: { tree: { sha: treeSha } }
+        }), { status: 200 });
       }
       if (url.pathname.endsWith("/git/trees/" + revision)) {
         return new Response(JSON.stringify({
@@ -739,7 +748,10 @@ test("repository reconciliation reports oversized existing files as skipped, not
     globalThis.fetch = async input => {
       const url = new URL(String(input));
       if (url.pathname.endsWith("/commits/main")) {
-        return new Response(JSON.stringify({ sha: revision }), { status: 200 });
+        return new Response(JSON.stringify({
+          sha: revision,
+          commit: { tree: { sha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" } }
+        }), { status: 200 });
       }
       if (url.pathname.endsWith("/git/trees/" + revision)) {
         return new Response(JSON.stringify({
