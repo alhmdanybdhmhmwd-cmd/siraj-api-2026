@@ -93,3 +93,17 @@ test("platform report route requires owner authentication before database access
   assert.deepEqual(await result.json(), { error: "unauthorized" });
   assert.equal(databaseCalls, 0);
 });
+
+test("platform report queries are workspace-scoped and export-safe", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('url.pathname === "/v1/platform/reports"');
+  const end = source.indexOf('return response({ error: "not_found" }, 404, allowedOrigin);', start);
+  assert.ok(start >= 0 && end > start, "report route must exist");
+  const route = source.slice(start, end);
+  assert.match(route, /admin_platform_observations WHERE workspace_id = \?/);
+  assert.match(route, /admin_platform_incidents WHERE workspace_id = \?/);
+  assert.match(route, /ORDER BY[\s\S]*LIMIT \? OFFSET \?/);
+  assert.match(route, /ci_results_not_ingested/);
+  assert.doesNotMatch(route, /SELECT[\s\S]{0,500}(?:fingerprint|actor_subject|evidence_observation_id|details_json|phone_number|message_body|media_url)/i);
+  assert.match(route, /redaction: "identifiers_and_private_content_excluded"/);
+});
