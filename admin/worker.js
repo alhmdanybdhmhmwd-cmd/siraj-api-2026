@@ -96,6 +96,89 @@ export function validatePlatformCiRunInput(value) {
     status, conclusion, startedAt, completedAt } };
 }
 
+const BRAIN_DIAGNOSIS_PROJECTS = new Set(["BARQ", "BARQ Admin"]);
+const BRAIN_DIAGNOSIS_CONFIDENCE = new Set(["high", "medium", "low"]);
+const BRAIN_EVIDENCE_TYPES = new Set(["observation", "incident", "ci_run"]);
+
+export function validateBrainDiagnosisInput(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "invalid_body" };
+  const projectKey = typeof value.projectKey === "string" ? value.projectKey : "";
+  const causeCode = typeof value.causeCode === "string" ? value.causeCode : "";
+  const summary = typeof value.summary === "string" ? value.summary.trim() : "";
+  const confidence = typeof value.confidence === "string" ? value.confidence : "";
+  const incidentId = value.incidentId == null ? null : value.incidentId;
+  const evidence = value.evidence;
+  if (!BRAIN_DIAGNOSIS_PROJECTS.has(projectKey) ||
+      !/^[a-z0-9][a-z0-9_.-]{0,79}$/.test(causeCode) ||
+      !summary || summary.length > 2400 ||
+      !BRAIN_DIAGNOSIS_CONFIDENCE.has(confidence) ||
+      (incidentId !== null && (typeof incidentId !== "string" || !/^[0-9a-f-]{36}$/i.test(incidentId))) ||
+      !Array.isArray(evidence) || evidence.length < 1 || evidence.length > 10) {
+    return { ok: false, error: "invalid_brain_diagnosis" };
+  }
+  const normalized = [];
+  const seen = new Set();
+  for (const item of evidence) {
+    if (!item || typeof item !== "object" || Array.isArray(item) ||
+        !BRAIN_EVIDENCE_TYPES.has(item.type) || typeof item.id !== "string" ||
+        !item.id || item.id.length > 80) return { ok: false, error: "invalid_brain_evidence" };
+    if (item.type === "ci_run" ? !/^[1-9][0-9]{0,17}$/.test(item.id) :
+        !/^[0-9a-f-]{36}$/i.test(item.id)) return { ok: false, error: "invalid_brain_evidence" };
+    const key = item.type + ":" + item.id;
+    if (seen.has(key)) return { ok: false, error: "duplicate_brain_evidence" };
+    seen.add(key);
+    normalized.push({ type: item.type, id: item.id });
+  }
+  return { ok: true, value: { projectKey, causeCode, summary, confidence, incidentId, evidence: normalized } };
+}
+
+export function validateBrainRepairPlanInput(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "invalid_body" };
+  const diagnosisId = typeof value.diagnosisId === "string" ? value.diagnosisId : "";
+  const summary = typeof value.summary === "string" ? value.summary.trim() : "";
+  const riskLevel = typeof value.riskLevel === "string" ? value.riskLevel : "";
+  if (!/^[0-9a-f-]{36}$/i.test(diagnosisId) || !summary || summary.length > 2400 ||
+      !["low", "medium", "high"].includes(riskLevel)) {
+    return { ok: false, error: "invalid_brain_repair_plan" };
+  }
+  return { ok: true, value: { diagnosisId, summary, riskLevel } };
+}
+
+export function validateBrainRepairBranchInput(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "invalid_body" };
+  const branchName = typeof value.branchName === "string" ? value.branchName : "";
+  const baseSha = typeof value.baseSha === "string" ? value.baseSha : "";
+  const headSha = value.headSha == null ? null : value.headSha;
+  if (!/^barq-brain\\/repair\\/[a-z0-9][a-z0-9-]{2,72}$/.test(branchName) ||
+      !/^[a-f0-9]{40}$/i.test(baseSha) ||
+      (headSha !== null && (typeof headSha !== "string" || !/^[a-f0-9]{40}$/i.test(headSha)))) {
+    return { ok: false, error: "invalid_brain_repair_branch" };
+  }
+  return { ok: true, value: { branchName, baseSha: baseSha.toLowerCase(), headSha: headSha?.toLowerCase() ?? null } };
+}
+
+export function validateBrainRepairEventInput(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "invalid_body" };
+  const eventType = typeof value.eventType === "string" ? value.eventType : "";
+  const testKey = value.testKey == null ? null : value.testKey;
+  const conclusion = value.conclusion == null ? null : value.conclusion;
+  const commitSha = value.commitSha == null ? null : value.commitSha;
+  const reasonCode = value.reasonCode == null ? null : value.reasonCode;
+  const validTypes = new Set(["tests.started", "tests.completed", "verification.passed",
+    "verification.failed", "repair.blocked", "rollback.recorded"]);
+  if (!validTypes.has(eventType) ||
+      (testKey !== null && !["backend_tests", "admin_quality", "admin_mobile_quality"].includes(testKey)) ||
+      (conclusion !== null && !["success", "failure", "cancelled", "skipped"].includes(conclusion)) ||
+      (commitSha !== null && (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/i.test(commitSha))) ||
+      (reasonCode !== null && (typeof reasonCode !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,79}$/.test(reasonCode))) ||
+      (eventType === "tests.completed" && (!testKey || !conclusion)) ||
+      (eventType === "rollback.recorded" && !reasonCode)) {
+    return { ok: false, error: "invalid_brain_repair_event" };
+  }
+  return { ok: true, value: { eventType, testKey, conclusion,
+    commitSha: commitSha?.toLowerCase() ?? null, reasonCode } };
+}
+
 function parsePlatformReportWindow(url) {
   const from = url.searchParams.get("from") || "";
   const to = url.searchParams.get("to") || "";
