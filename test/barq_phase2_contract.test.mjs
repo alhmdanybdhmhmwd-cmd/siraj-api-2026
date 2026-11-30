@@ -921,7 +921,7 @@ test("SPARK view tracking is unique per viewer and only the owner can inspect vi
   assert.ok(flutterApp.includes("widget.onNext?.call()"));
   assert.ok(flutterApp.includes("widget.onPrevious?.call()"));
   assert.ok(flutterApp.includes("'\u0024viewCount مشاهدة'"));
-  assert.ok(flutterApp.includes("else if (!widget.showViewCount)"));
+  assert.ok(flutterApp.includes("if (!canReply && !widget.showViewCount)"));
   assert.ok(flutterApp.includes("await Api.markSparkViewed(statusId)"));
   assert.ok(flutterApp.includes("latestViewCount = (await Api.sparkViewers(statusId)).length"));
   assert.ok(flutterApp.includes("Future<int?> Function()? onShowViewers"));
