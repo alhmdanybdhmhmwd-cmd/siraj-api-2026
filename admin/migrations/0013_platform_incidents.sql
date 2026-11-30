@@ -2,7 +2,7 @@
 CREATE TABLE IF NOT EXISTS admin_platform_incidents (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
-  fingerprint TEXT NOT NULL CHECK (length(fingerprint) BETWEEN 8 AND 96),
+  fingerprint TEXT NOT NULL CHECK (length(fingerprint) = 64 AND fingerprint NOT GLOB '*[^a-fA-F0-9]*'),
   source_id TEXT NOT NULL CHECK (source_id IN (
     'admin_database','ai_binding','task_queue','deployment','media_storage','barq_api'
   )),
