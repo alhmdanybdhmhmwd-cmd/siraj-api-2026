@@ -87,6 +87,13 @@ def fingerprint(db):
         counts[table] = len(rows)
         digest.update(table.encode("utf-8"))
         digest.update(json.dumps(rows, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    schema = db.execute("""
+        SELECT type, name, tbl_name, COALESCE(sql, '')
+        FROM sqlite_master
+        WHERE type IN ('table', 'index', 'trigger')
+        ORDER BY type, name
+    """).fetchall()
+    digest.update(json.dumps(schema, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
     return digest.hexdigest(), counts
 
 
@@ -119,7 +126,18 @@ def main():
         assert_integrity(restored, "restored")
         actual_fingerprint, actual_counts = fingerprint(restored)
         if actual_fingerprint != expected_fingerprint or actual_counts != expected_counts:
-            raise AssertionError("restored data fingerprint/counts do not match source")
+            raise AssertionError("restored schema/data fingerprint or row counts do not match source")
+
+        for statement in (
+            "UPDATE admin_audit_events SET event_type = 'tampered' WHERE id = 'audit:phase10'",
+            "DELETE FROM admin_audit_events WHERE id = 'audit:phase10'",
+        ):
+            try:
+                restored.execute(statement)
+            except sqlite3.IntegrityError:
+                continue
+            raise AssertionError("restored database lost an append-only audit trigger")
+        restored.rollback()
 
         tampered = sqlite3.connect(":memory:")
         restored.backup(tampered)
@@ -134,7 +152,7 @@ def main():
 
         print("Phase 10 isolated backup/restore checks passed.")
         print("Integrity and foreign keys: source, backup, restored.")
-        print("Table fingerprints and row counts match after restore.")
+        print("Schema, table fingerprints, and row counts match after restore.")\n        print("Restored append-only audit triggers still reject updates and deletes.")
         print("Synthetic post-backup tampering is detected.")
         print("No shared or production database was accessed.")
         tampered.close()
