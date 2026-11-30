@@ -672,6 +672,24 @@ test("knowledge freshness is verified only against a complete exact commit and t
   assert.equal(report.authoritativeFreshnessVerified, true);
 });
 
+test("missing and unknown source revisions remain stale and never count toward freshness", () => {
+  const revision = "7".repeat(40);
+  const report = planKnowledgeReconciliation(
+    "owner/repo",
+    revision,
+    ["docs/unknown.md"],
+    [
+      { sourcePath: "owner/repo/docs/unknown.md", title: "missing revision" },
+      { sourcePath: "owner/repo/docs/unknown.md#chunk-1", sourceRevision: "unknown", title: "docs/unknown.md [part 1 of 1]" }
+    ],
+    { commitSha: revision, treeSha: "8".repeat(40), truncated: false }
+  );
+  assert.deepEqual(report.staleRevisions.map(item => item.sourceRevision), [null, "unknown"]);
+  assert.deepEqual(report.notYetIndexed, ["docs/unknown.md"]);
+  assert.equal(report.freshness, "incomplete");
+  assert.equal(report.authoritativeFreshnessVerified, false);
+});
+
 test("mixed-revision chunks cannot claim authoritative freshness", () => {
   const revision = "4".repeat(40);
   const previousRevision = "5".repeat(40);
