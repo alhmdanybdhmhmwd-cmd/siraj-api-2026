@@ -9151,7 +9151,7 @@ Widget _barqAttachmentTile(Map<String, dynamic> attachment,
     final isVideo = type.startsWith('video/');
     final isAudio = type.startsWith('audio/');
     return Container(
-      constraints: BoxConstraints(maxWidth: isImage || isVideo ? 226 : 224),
+      constraints: BoxConstraints(maxWidth: isImage || isVideo ? 226 : isAudio ? 184 : 210),
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(11)),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -9209,7 +9209,7 @@ Widget _barqAttachmentTile(Map<String, dynamic> attachment,
           ]),
         if (isAudio) ...[
           const SizedBox(height: 4),
-          const _BarqWaveform(phase: 0, color: Colors.white70, count: 19),
+          const _BarqWaveform(phase: 0, color: Colors.white70, count: 15),
         ],
         if (field(attachment, ['caption']).isNotEmpty) ...[
           const SizedBox(height: 5),
@@ -9661,7 +9661,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
     }
 
     return Container(
-      constraints: BoxConstraints(maxWidth: _isImage ? 226 : 224),
+      constraints: BoxConstraints(maxWidth: _isImage ? 226 : _isAudio ? 184 : 210),
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)),
       child: Column(
@@ -9705,7 +9705,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
               leading,
               const SizedBox(width: 6),
               Flexible(child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 142),
+                constraints: BoxConstraints(maxWidth: _isAudio ? 88 : 142),
                 child: Text(_isAudio ? 'رسالة صوتية • BARQ' : name, maxLines: 2, overflow: TextOverflow.ellipsis),
               )),
               IconButton(
@@ -9742,7 +9742,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
               child: _BarqWaveform(
                 phase: _audioPosition.inMilliseconds / 135,
                 color: Theme.of(context).colorScheme.primary,
-                count: 23,
+                count: 17,
               ),
             ),
             Row(children: [
@@ -11411,7 +11411,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Align(alignment: AlignmentDirectional.centerStart,
+                                    Align(alignment: AlignmentDirectional.centerStart, widthFactor: 1,
                                       child: Icon(Icons.bolt_rounded, size: 10,
                                         color: Colors.white.withValues(alpha: .34))),
                                     if (m['is_pinned'] == true)
@@ -13166,7 +13166,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                           )],
                         ),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Align(alignment: AlignmentDirectional.centerStart,
+                          Align(alignment: AlignmentDirectional.centerStart, widthFactor: 1,
                             child: Icon(Icons.bolt_rounded, size: 10,
                               color: Colors.white.withValues(alpha: .34))),
                           if (field(m, ['reply_to_id']).isNotEmpty)
@@ -13379,7 +13379,7 @@ class _GroupChatPageState extends State<GroupChatPage> with WidgetsBindingObserv
                                 style: const TextStyle(color: Colors.white70, fontStyle: FontStyle.italic)),
                             ],
                           ],
-                          Align(alignment: Alignment.centerLeft, child: Row(
+                          Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(_messageTime(field(m, ['created_at'])),
