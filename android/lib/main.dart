@@ -3469,10 +3469,16 @@ Future<void> showMessageActions(
   }
 }
 
-Future<void> forwardBarqMessage(BuildContext context, Map<String, dynamic> message) async {
-  final body = field(message, ['body', 'content', 'message']).trim();
+String barqForwardMessageCaption(Map<String, dynamic> message) {
   final attachment = _attachmentData(message);
-  if (body.isEmpty && attachment == null) {
+  if (attachment != null) return field(attachment, ['caption']).trim();
+  return field(message, ['body', 'content', 'message']).trim();
+}
+
+Future<void> forwardBarqMessage(BuildContext context, Map<String, dynamic> message) async {
+  final attachment = _attachmentData(message);
+  final forwardedText = barqForwardMessageCaption(message);
+  if (forwardedText.isEmpty && attachment == null) {
     showMsg(context, 'لا يوجد محتوى قابل للتحويل في هذه الرسالة.');
     return;
   }
@@ -3510,15 +3516,9 @@ Future<void> forwardBarqMessage(BuildContext context, Map<String, dynamic> messa
       ),
     );
     if (target == null || target['id'] == null || !context.mounted) return;
-    if (body.isNotEmpty) {
-      final forwarded = '↪ رسالة محوّلة\\n$body';
-      if (target['type'] == 'group') {
-        await Api.sendGroupMessage(target['id']!, forwarded);
-      } else {
-        await Api.sendMessage(target['id']!, forwarded);
-      }
-    }
     if (attachment != null) {
+      // Keep the caption attached to the forwarded media instead of sending
+      // the serialized attachment JSON as a separate text message.
       final bytes = await Api.readAttachmentBytes(field(attachment, ['attachmentId']));
       await Api.uploadAttachment(
         bytes: bytes,
@@ -3526,7 +3526,15 @@ Future<void> forwardBarqMessage(BuildContext context, Map<String, dynamic> messa
         contentType: field(attachment, ['contentType'], 'application/octet-stream'),
         recipientId: target['type'] == 'person' ? target['id'] : null,
         groupId: target['type'] == 'group' ? target['id'] : null,
+        caption: forwardedText,
       );
+    } else if (forwardedText.isNotEmpty) {
+      final forwarded = '↪ رسالة محوّلة\\n$forwardedText';
+      if (target['type'] == 'group') {
+        await Api.sendGroupMessage(target['id']!, forwarded);
+      } else {
+        await Api.sendMessage(target['id']!, forwarded);
+      }
     }
     if (context.mounted) showMsg(context, 'تم تحويل الرسالة ومرفقاتها.');
   } catch (error) {
