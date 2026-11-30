@@ -49,6 +49,9 @@ void main() {
     expect(find.text('جرد الإعدادات والربط'), findsNothing);
     expect(find.text('تشخيص الخدمات'), findsNothing);
     expect(find.text('فحص الخدمات الآن'), findsNothing);
+    expect(find.text('سجل الحوادث التشغيلية'), findsOneWidget);
+    expect(find.text('تحديث سجل الحوادث'), findsNothing);
+    expect(find.text('سجّل الدخول بحساب المالك لعرض سجل الحوادث'), findsOneWidget);
     expect(find.text('سر التوقيع'), findsNothing);
     expect(
       find.textContaining('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
