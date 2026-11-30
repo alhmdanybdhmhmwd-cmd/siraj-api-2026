@@ -212,6 +212,7 @@ class GrowthMetric {
     required this.value,
     required this.unit,
     required this.status,
+    required this.sourceId,
     required this.sourceStatus,
     required this.periodKey,
     required this.scope,
@@ -225,6 +226,7 @@ class GrowthMetric {
   final num? value;
   final String unit;
   final String status;
+  final String sourceId;
   final String sourceStatus;
   final String periodKey;
   final String scope;
@@ -248,6 +250,7 @@ class GrowthMetric {
       value: json['value'] is num ? json['value'] as num : null,
       unit: (json['unit'] ?? '').toString(),
       status: (json['status'] ?? 'unavailable').toString(),
+      sourceId: (source['id'] ?? 'unknown').toString(),
       sourceStatus: (source['status'] ?? 'unknown').toString(),
       periodKey: (period['key'] ?? 'unknown').toString(),
       scope: (json['scope'] ?? 'unknown').toString(),
