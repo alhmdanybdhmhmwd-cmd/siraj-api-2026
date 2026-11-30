@@ -30,36 +30,39 @@ void main() {
     expect(normalized.single['priority'], 'normal');
   });
 
-  test('outbox merge keeps one local draft and does not duplicate synced task', () {
-    const serverTasks = [
-      AdminTask(
-        id: 'local-stable-1',
-        title: 'تمت مزامنتها',
-        status: 'queued',
-      ),
-    ];
-    final merged = mergeOutboxDrafts(serverTasks, [
-      {
-        'idempotencyKey': ' stable-1 ',
-        'title': 'مهمة محلية',
-      },
-      {
-        'idempotencyKey': 'stable-2',
-        'title': 'مهمة غير متصلة',
-      },
-      {
-        'idempotencyKey': ' stable-2 ',
-        'title': 'نسخة مكررة',
-      },
-    ]);
+  test(
+    'outbox merge keeps one local draft and does not duplicate synced task',
+    () {
+      const serverTasks = [
+        AdminTask(
+          id: 'local-stable-1',
+          title: 'تمت مزامنتها',
+          status: 'queued',
+        ),
+      ];
+      final merged = mergeOutboxDrafts(serverTasks, [
+        {
+          'idempotencyKey': ' stable-1 ',
+          'title': 'مهمة محلية',
+        },
+        {
+          'idempotencyKey': 'stable-2',
+          'title': 'مهمة غير متصلة',
+        },
+        {
+          'idempotencyKey': ' stable-2 ',
+          'title': 'نسخة مكررة',
+        },
+      ]);
 
-    expect(merged.map((task) => task.id).toList(), [
-      'local-stable-2',
-      'local-stable-1',
-    ]);
-    expect(merged.first.title, 'مهمة غير متصلة');
-    expect(merged.last.status, 'queued');
-  });
+      expect(merged.map((task) => task.id).toList(), [
+        'local-stable-2',
+        'local-stable-1',
+      ]);
+      expect(merged.first.title, 'مهمة غير متصلة');
+      expect(merged.last.status, 'queued');
+    },
+  );
 
   test('outbox normalization preserves explicit task priority and stable key', () {
     final normalized = normalizeOutboxDrafts([
@@ -74,4 +77,3 @@ void main() {
     expect(normalized.single['priority'], 'high');
   });
 }
-
