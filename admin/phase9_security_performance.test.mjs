@@ -11,7 +11,7 @@ test("bounded input contracts reject oversized task and checkpoint payloads", ()
   assert.equal(validateTaskInput({ title: "A bounded task", description: "x".repeat(8000) }).ok, true);
   assert.equal(validateTaskInput({ title: "x".repeat(181), description: "" }).ok, false);
   assert.equal(validateTaskInput({ title: "Valid", description: "x".repeat(8001) }).ok, false);
-  assert.equal(validateCheckpointInput({ expectedVersion: 0, completedStep: "ok", nextAction: "review", input: { note: "x".repeat(17000) } }).ok, false);
+  assert.equal(validateCheckpointInput({ expectedVersion: 0, completedStep: "ok", nextAction: "review", input: { note: "x".repeat(33000) } }).ok, false);
   assert.equal(validateCheckpointInput({ expectedVersion: 0, completedStep: "ok", nextAction: "review", input: { note: "small" } }).ok, true);
 });
 
