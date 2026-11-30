@@ -160,4 +160,6 @@ Latest mobile CI run `46483958621` failed at Dart formatting only; analyzer, wid
 - The query is workspace-scoped, bounded to the latest 100 audit records, ordered deterministically, and exposes only task ID, event type, derived status, and timestamp. It does not expose task payloads, user content, secrets, or raw error messages.
 - Every listing is audited. If the listing or its audit write fails, the endpoint returns a bounded 503 response with a correlation ID.
 - Added source-level regression coverage and added the route to the unauthenticated-before-database-access test list.
-- This is a read-only diagnostic signal, not a live queue-health probe or proof of end-to-end incident repair. Mobile UI and isolated Preview acceptance remain open.
+- This is a read-only diagnostic signal, not a live queue-health probe or proof of end-to-end incident repair.
+- Added an owner-gated Arabic RTL mobile section with loading, empty, error, manual refresh, task ID/event/time display, and request-version protection. Platform data is cleared on session invalidation.
+- Added a signed-out widget assertion for the incident feed. The UI/widget changes were committed after the previous successful exact-head CI; a fresh exact-head CI result is still pending.
