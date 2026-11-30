@@ -91,7 +91,6 @@ List<AdminTask> mergeOutboxDrafts(
   return [...drafts, ...serverTasks];
 }
 
-
 enum LaunchReadinessStatus {
   notStarted,
   inProgress,
@@ -179,7 +178,8 @@ List<LaunchReadinessItem> defaultLaunchReadinessItems() => const [
       LaunchReadinessItem(
         id: 'device',
         title: 'اختبار الهاتف الحقيقي',
-        description: 'تحقق من الدخول والتنقل والاستعادة والأداء على الجهاز المستهدف.',
+        description:
+            'تحقق من الدخول والتنقل والاستعادة والأداء على الجهاز المستهدف.',
         status: LaunchReadinessStatus.blocked,
         evidence: 'يتطلب موافقة المالك على نسخة اختبار محددة.',
       ),
@@ -192,17 +192,18 @@ List<LaunchReadinessItem> defaultLaunchReadinessItems() => const [
       LaunchReadinessItem(
         id: 'recovery',
         title: 'خطة الاستعادة والتراجع',
-        description: 'وثّق طريقة إيقاف التغيير واستعادة الخدمة دون فقد السجلات.',
+        description:
+            'وثّق طريقة إيقاف التغيير واستعادة الخدمة دون فقد السجلات.',
         status: LaunchReadinessStatus.notStarted,
       ),
       LaunchReadinessItem(
         id: 'release_approval',
         title: 'اعتماد الإصدار النهائي',
-        description: 'لا نشر ولا توزيع قبل مراجعة تفاصيل الإصدار والموافقة عليه.',
+        description:
+            'لا نشر ولا توزيع قبل مراجعة تفاصيل الإصدار والموافقة عليه.',
         status: LaunchReadinessStatus.ownerApprovalRequired,
       ),
     ];
-
 
 class CampaignDraft {
   const CampaignDraft({
