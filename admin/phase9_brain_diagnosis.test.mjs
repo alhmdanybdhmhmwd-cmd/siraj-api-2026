@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker, {
   validateBrainDiagnosisInput,
+  validateBrainDiagnosisRequest,
   validateBrainRepairPlanInput,
   validateBrainRepairBranchInput,
   validateBrainRepairEventInput
@@ -14,6 +15,20 @@ const validDiagnosis = {
   summary: "Queue lease expired before the task completed.", confidence: "medium",
   evidence: [{ type: "observation", id: uuid }, { type: "ci_run", id: "46513690800" }]
 };
+
+test("AI diagnosis request accepts only bounded project questions and typed evidence IDs", () => {
+  assert.equal(validateBrainDiagnosisRequest({
+    projectKey: "BARQ", question: "Why did the API health probe fail?",
+    evidence: [{ type: "observation", id: uuid }]
+  }).ok, true);
+  for (const value of [
+    { projectKey: "SPARK", question: "Diagnose", evidence: [{ type: "observation", id: uuid }] },
+    { projectKey: "BARQ", question: "Call +967 777 123 456", evidence: [{ type: "observation", id: uuid }] },
+    { projectKey: "BARQ", question: "Diagnose", evidence: [] },
+    { projectKey: "BARQ", question: "Diagnose", evidence: [{ type: "private_messages", id: uuid }] },
+    { projectKey: "BARQ", question: "x".repeat(2001), evidence: [{ type: "observation", id: uuid }] }
+  ]) assert.equal(validateBrainDiagnosisRequest(value).ok, false);
+});
 
 test("BARQ Brain diagnosis contract requires bounded, typed evidence references", () => {
   const result = validateBrainDiagnosisInput(validDiagnosis);
@@ -86,6 +101,10 @@ test("diagnosis, repair and evidence APIs require owner authentication before da
   const diagnosisPath = "https://admin.example/v1/brain/diagnoses/" + uuid;
   const repairEventsPath = "https://admin.example/v1/brain/repairs/" + uuid + "/events";
   for (const request of [
+    new Request("https://admin.example/v1/brain/diagnose", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ projectKey: "BARQ", question: "Diagnose", evidence: [{ type: "observation", id: uuid }] })
+    }),
     new Request("https://admin.example/v1/brain/diagnoses"),
     new Request(diagnosisPath),
     new Request(repairEventsPath),
