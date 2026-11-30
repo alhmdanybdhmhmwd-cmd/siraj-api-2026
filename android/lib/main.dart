@@ -9595,7 +9595,7 @@ class _AttachmentTileState extends State<_AttachmentTile> {
               onPressed: () => setState(() => _loadPreview()),
               icon: const Icon(Icons.refresh));
           }
-          return SizedBox(width: _isImage ? 244 : 76, height: _isImage ? 176 : 76,
+          return SizedBox(width: _isImage ? 220 : 76, height: _isImage ? 154 : 76,
             child: const Center(child: CircularProgressIndicator(strokeWidth: 2)));
         },
       );
@@ -9703,12 +9703,19 @@ class _AttachmentTileState extends State<_AttachmentTile> {
           ] else
             Row(mainAxisSize: MainAxisSize.min, children: [
               leading,
-              const SizedBox(width: 9),
+              const SizedBox(width: 6),
               Flexible(child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
+                constraints: const BoxConstraints(maxWidth: 142),
                 child: Text(_isAudio ? 'رسالة صوتية • BARQ' : name, maxLines: 2, overflow: TextOverflow.ellipsis),
               )),
-              IconButton(onPressed: _downloadLoading ? null : _download, icon: _downloadLoading ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download_rounded), tooltip: 'تنزيل الملف'),
+              IconButton(
+                onPressed: _downloadLoading ? null : _download,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                icon: _downloadLoading
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.download_rounded, size: 18),
+                tooltip: 'تنزيل الملف'),
             ]),
           if (caption.isNotEmpty) ...[
             const SizedBox(height: 6),
