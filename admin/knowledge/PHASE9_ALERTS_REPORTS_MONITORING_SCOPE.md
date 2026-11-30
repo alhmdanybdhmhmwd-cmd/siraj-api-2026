@@ -102,3 +102,21 @@ Start with typed contracts, privacy-safe health observation storage/read APIs, a
 - Branch registration is deliberately separate from branch creation: an isolated Git branch must exist first; the API records its name and exact base/head SHAs. Tests and verification are recorded as allowlisted metadata, not raw CI logs.
 - Added contract/auth/schema tests and extended isolated CI schema checks. Exact-head CI for 9.4 is pending.
 - No Preview/production migration, GitHub branch auto-creation from the Worker, merge, deployment, APK, or production change has occurred. Full workflow integration and UI remain open.
+
+
+## 9.4 verification follow-up — 2026-12-01
+
+- On PR #22 HEAD `3c87b99`, backend tests and `admin-quality` passed; Flutter analysis/format passed but one widget test failed because the dashboard test attempted to scroll before a scrollable dashboard was available.
+- A test-only correction was committed to PR #22 as `03ba0f3`: wait for the dashboard list, drag it into view, then tap the BARQ Brain card. This is not yet verified by a subsequent exact-HEAD CI run.
+- No feature assertion was removed or skipped. 9.4 remains open pending exact-HEAD CI.
+
+## 9.5 implementation started — 2026-12-01
+
+- Branch: `barq-admin-phase9-5-background-sync-2026-12-01`, based on 9.4 source head `3c87b99`; Draft PR creation and exact-head CI are pending.
+- Added source-only migration 0016 for owner-opt-in per-workspace monitoring schedules (disabled by default), bounded intervals (15–1440 minutes), unique schedule-slot execution records, and immutable run deletion protection.
+- Added owner-authenticated GET/PUT `/v1/platform/schedule`; enabling is explicit and interval input is validated. No production scheduler or binding is configured by this code change.
+- Added a Cloudflare Worker `scheduled()` handler with a maximum of 20 due workspaces per invocation and unique workspace/slot claims to avoid duplicate runs. It records a real D1 `SELECT 1` result; queue and AI binding presence are recorded as unknown/unverified, never as healthy reachability.
+- Added a 15-minute cron only to the isolated example Wrangler configuration. This does not deploy or configure any live Worker.
+- Added an Arabic RTL settings screen for enabling/disabling checks and selecting intervals. Added an explicit stale-snapshot banner with the last successful sync timestamp when the phone is offline. The existing local task outbox retains its stable idempotency key and only removes items after a successful server response.
+- Added Node tests for bounded opt-in schedule input, owner authentication, no-DB safe skip, schema isolation, and duplicate-slot protection; extended isolated schema CI to migration 0016 and added a mobile widget test for schedule guidance.
+- Exact-HEAD CI is pending. Migration 0016 is source-only; no migration, Preview, shared database, production service, or real scheduled trigger has been changed.
