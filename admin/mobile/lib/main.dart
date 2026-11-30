@@ -100,6 +100,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   List<Map<String, dynamic>> _platformUsers = [];
   List<Map<String, dynamic>> _platformGroups = [];
   Map<String, dynamic> _platformOverview = {};
+  Map<String, dynamic> _platformConfiguration = {};
+  bool _configurationLoading = false;
+  String _configurationError = '';
+  int _configurationRequestVersion = 0;
   bool _overviewLoading = false;
   String _overviewError = '';
   int _overviewRequestVersion = 0;
@@ -149,6 +153,7 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   void _invalidatePlatformRequests() {
     _overviewRequestVersion++;
+    _configurationRequestVersion++;
     _usersRequestVersion++;
     _groupsRequestVersion++;
   }
@@ -156,6 +161,9 @@ class _AdminHomePageState extends State<AdminHomePage>
   void _clearPlatformData() {
     _invalidatePlatformRequests();
     _platformOverview = {};
+    _platformConfiguration = {};
+    _configurationLoading = false;
+    _configurationError = '';
     _overviewLoading = false;
     _overviewError = '';
     _platformUsers = [];
@@ -412,6 +420,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       setState(() {
         _platformOverview = Map<String, dynamic>.from(data);
       });
+      await _loadPlatformConfiguration();
     } catch (error) {
       if (!mounted || requestVersion != _overviewRequestVersion) return;
       setState(() =>
@@ -419,6 +428,40 @@ class _AdminHomePageState extends State<AdminHomePage>
     } finally {
       if (mounted && requestVersion == _overviewRequestVersion) {
         setState(() => _overviewLoading = false);
+      }
+    }
+  }
+
+  Future<void> _loadPlatformConfiguration() async {
+    final requestVersion = ++_configurationRequestVersion;
+    if (_token.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _platformConfiguration = {};
+          _configurationLoading = false;
+          _configurationError = 'سجّل الدخول بحساب المالك لعرض الإعدادات';
+        });
+      }
+      return;
+    }
+    setState(() {
+      _configurationLoading = true;
+      _configurationError = '';
+    });
+    try {
+      final data = await _getJson('/v1/platform/configuration');
+      if (!mounted || requestVersion != _configurationRequestVersion) return;
+      setState(() {
+        _platformConfiguration =
+            Map<String, dynamic>.from(data['configuration'] as Map? ?? {});
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _configurationRequestVersion) return;
+      setState(() => _configurationError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _configurationRequestVersion) {
+        setState(() => _configurationLoading = false);
       }
     }
   }
@@ -433,6 +476,13 @@ class _AdminHomePageState extends State<AdminHomePage>
     final health = Map<String, dynamic>.from(
       _platformOverview['health'] as Map? ?? {},
     );
+    final bindings = Map<String, dynamic>.from(
+      _platformConfiguration['bindings'] as Map? ?? {},
+    );
+    final ownerAccess = Map<String, dynamic>.from(
+      _platformConfiguration['ownerAccess'] as Map? ?? {},
+    );
+    String configured(dynamic value) => value == true ? 'مهيأ' : 'غير مهيأ';
     Widget metric(String title, String value, IconData icon) => Card(
           child: ListTile(
             leading: Icon(icon, color: _blue, size: 28),
@@ -498,6 +548,30 @@ class _AdminHomePageState extends State<AdminHomePage>
             'حالة ربط BARQ Brain تعني أن إعداد الربط موجود فقط، ولا تثبت وحدها أن خدمة الذكاء الاصطناعي تستجيب.',
             style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
           ),
+        ],
+        if (_platformConfiguration.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const Text('جرد الإعدادات والربط',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const Text(
+            'يعرض وجود الإعداد فقط دون إظهار أي مفاتيح أو قيم سرية.',
+            style: TextStyle(color: Colors.white54, fontSize: 11),
+          ),
+          if (_configurationLoading) const LinearProgressIndicator(),
+          if (_configurationError.isNotEmpty)
+            _emptyState('تعذر تحميل جرد الإعدادات', _configurationError),
+          metric('قاعدة بيانات الإدارة', configured(bindings['adminDatabaseConfigured']),
+              Icons.storage_outlined),
+          metric('ربط الذكاء الاصطناعي', configured(bindings['aiBindingConfigured']),
+              Icons.psychology_outlined),
+          metric('طابور المهام', configured(bindings['taskQueueConfigured']),
+              Icons.queue_outlined),
+          metric('متغير مخزن الوسائط', configured(bindings['mediaBucketVariableConfigured']),
+              Icons.perm_media_outlined),
+          metric('هوية المالك', configured(ownerAccess['ownerIdentityConfigured']),
+              Icons.verified_user_outlined),
+          metric('سر التوقيع', configured(ownerAccess['signingSecretConfigured']),
+              Icons.lock_outline),
         ],
         const SizedBox(height: 12),
         OutlinedButton.icon(
