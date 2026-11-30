@@ -1822,7 +1822,6 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   Future<void> _logout() async {
-    _cancelOutboxRetry();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1843,6 +1842,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       ),
     );
     if (confirmed != true) return;
+    _cancelOutboxRetry();
     _clearPlatformData();
     final prefs = await SharedPreferences.getInstance();
     if (_sessionId.isNotEmpty &&
