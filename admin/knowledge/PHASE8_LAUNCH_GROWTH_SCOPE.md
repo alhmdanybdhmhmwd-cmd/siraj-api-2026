@@ -1,0 +1,53 @@
+# BARQ Admin — Phase 8: launch, marketing, and growth companion
+
+Status: **started in parallel by explicit owner direction on 2026-11-30**  
+Working PR: #11 — `barq-admin-foundation-2026-11-23`  
+Product: BARQ / برق. SPARK / سبارك is the stories feature only. BARQ Admin is the separate owner application; its assistant is BARQ Brain.
+
+## Purpose
+
+Give the owner a practical, evidence-based launch and growth workspace inside BARQ Admin. It should help prepare releases, organize launch tasks, draft approved marketing materials, understand adoption, collect feedback, and recommend safe improvements without changing production or publishing externally on its own.
+
+## Phase 8 workstreams
+
+1. **Launch readiness:** release checklist, blockers, owner approvals, version/build evidence, rollback notes, supported-device/network checklist, and clear separation between source/CI/Preview/device/release status.
+2. **Marketing workspace:** campaign briefs, audience hypotheses, channel plans, content drafts in Arabic and English, localization notes, and asset checklist. Drafting is allowed; publishing, external messaging, paid promotion, and account access require explicit owner approval.
+3. **Growth experiments:** documented hypothesis, target cohort, success metric, duration, risk, and stop condition. No experiment may silently alter onboarding, permissions, pricing, user data, or production behavior.
+4. **Adoption analytics:** privacy-preserving aggregate metrics only where a trusted source exists; show unavailable/unknown rather than fabricate numbers. No private messages, media, contact lists, or unnecessary personal data.
+5. **Feedback and quality loop:** collect owner-approved feedback records, classify themes, link them to tasks/issues, and preserve traceability from feedback to proposed change and verification.
+6. **BARQ Brain recommendations:** turn evidence into prioritized actions with impact, effort, risks, dependencies, exact target/environment, and approval requirement. Continue safe work only within granted permissions.
+
+## Initial implementation order
+
+- 8.1 Define launch readiness model and typed checklist states: not_started, in_progress, blocked, verified, and owner_approval_required.
+- 8.2 Add a persisted, workspace-scoped launch board using Admin-owned `admin_*` records only; every consequential change must be audited.
+- 8.3 Add a draft-only campaign/content workspace with Arabic/English fields and explicit draft status. No publish/send integration in this slice.
+- 8.4 Add aggregate growth metric contracts with source/evidence timestamp and unavailable state. Do not invent analytics or introduce tracking without approval.
+- 8.5 Add feedback-to-task linking and a traceable experiment register.
+- 8.6 Add focused Worker/mobile tests for authorization, workspace isolation, audit, privacy, loading/error/empty states, and session invalidation.
+
+## Data, privacy, and safety rules
+
+- Reuse the existing BARQ Admin architecture and namespaced Admin records; do not create a parallel BARQ consumer platform or duplicate consumer identity store.
+- Do not expose or ingest private messages, private media, phone/contact books, credentials, tokens, or unnecessary personal data for growth analytics.
+- Every owner-only read/write must enforce owner authentication, workspace scoping, bounded input, and append-only audit where applicable.
+- Keep all marketing content as drafts until the owner explicitly approves the exact content, audience, channel, and send/publish action.
+- No paid resources, campaigns, external communications, public release, production deployment, production migration, or production data mutation without specific owner approval.
+- Preserve all existing features and historical records. No feature removal to reduce size.
+- Do not claim a launch is ready based only on code or CI; distinguish source, CI, Preview, device, and owner release approval.
+
+## Dependencies and parallel phase status
+
+- Phase 7 remains open with delegated external/provider/Preview/device acceptance tasks assigned to the owner and BARQ Brain in `PHASE6_OWNER_HANDOFF.md`. Phase 8 starts in parallel by explicit owner decision; this does not close or waive Phase 7 gates.
+- Phase 5 and Phase 6 acceptance evidence remains independently tracked. BARQ Brain continues its assigned knowledge and operations work when access is available.
+- PR #11 remains Draft/open. No merge, APK, production deploy, public campaign, paid spend, or external publication is authorized.
+
+## Acceptance gates
+
+- Launch board and checklist are owner/workspace-scoped, audited, and tested for unauthorized access.
+- Marketing workspace is draft-only and cannot publish/send without a separate explicit approval gate.
+- Growth metrics are sourced, aggregate, timestamped, privacy-reviewed, and show unknown/unavailable when evidence is absent.
+- Experiments include hypothesis, metric, duration, risk, stop condition, and owner approval for any production exposure.
+- Feedback links remain traceable to tasks, changes, and verification results.
+- Flutter UI covers signed-out, loading, empty, success, error, and expired-session behavior.
+- Exact-head CI passes before any feature is called verified; Preview/device/release gates remain separate.
