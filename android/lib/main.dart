@@ -1515,7 +1515,7 @@ class Api {
 
   static Future<Map<String, dynamic>> messagesPage(
     String friendId, {
-    int limit = 100,
+    int limit = 50,
     Map<String, dynamic>? before,
   }) async {
     final query = <String, String>{
@@ -1827,7 +1827,7 @@ class Api {
 
   static Future<Map<String, dynamic>> groupMessagesPage(
     String groupId, {
-    int limit = 100,
+    int limit = 50,
     Map<String, dynamic>? before,
   }) async {
     final query = <String, String>{
