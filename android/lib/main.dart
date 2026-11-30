@@ -6332,7 +6332,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ? ''
           : field(status!, ['photoUrl', 'photo_url']);
       final viewed = !own && (status!['isViewed'] == true ||
-          status['isViewed'] == 1 || status['isViewed'] == '1');
+          status!['isViewed'] == 1 || status!['isViewed'] == '1');
       final count = own
           ? ownStatuses.length
           : 0;
@@ -12277,18 +12277,9 @@ class _SparkMediaViewerState extends State<SparkMediaViewer> {
                     ),
                   ]),
                 ),
-              ] else
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    const Icon(Icons.visibility_rounded, color: gold, size: 17),
-                    const SizedBox(width: 7),
-                    Text(
-                      'اضغط على عدد المشاهدات لمعرفة من شاهد SPARK',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11),
-                    ),
-                  ]),
+              ] else if (!widget.showViewCount)
+                const SizedBox(height: 4),
+            ]),
                 ),
             ]),
           ),
