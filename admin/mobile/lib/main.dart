@@ -158,6 +158,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   String? _cacheSavedAt;
   Timer? _outboxRetryTimer;
   int _outboxRetryAttempt = 0;
+  bool _loadInProgress = false;
+  DateTime? _lastResumeSyncAt;
   Map<String, dynamic> _platformSchedule = {
     'enabled': false,
     'intervalMinutes': 60,
@@ -187,7 +189,15 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _load();
+    if (state == AppLifecycleState.resumed) {
+      final now = DateTime.now();
+      final last = _lastResumeSyncAt;
+      if (last != null && now.difference(last) < const Duration(seconds: 25)) {
+        return;
+      }
+      _lastResumeSyncAt = now;
+      unawaited(_load());
+    }
   }
 
   // BARQ API hosts Admin under the isolated /admin namespace.
@@ -266,6 +276,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       };
 
   Future<void> _load() async {
+    if (_loadInProgress) return;
     final prefs = await SharedPreferences.getInstance();
     _apiBase = prefs.getString('barq_admin_api_base') ?? '';
     _token = await _secure.read(key: 'barq_admin_owner_token') ?? '';
@@ -297,36 +308,44 @@ class _AdminHomePageState extends State<AdminHomePage>
         });
       return;
     }
+    final hasUsableCache = _workspace.isNotEmpty || _tasks.isNotEmpty;
+    _loadInProgress = true;
     if (mounted)
       setState(() {
-        _loading = true;
-        _connectionMessage = 'جارٍ المزامنة';
+        // Keep the cached workspace visible while refreshing in the background.
+        _loading = !hasUsableCache;
+        _connectionMessage = 'جارٍ تحديث البيانات';
       });
     try {
-      await _syncOutbox(prefs);
-      var workspaceResponse = await http
-          .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
-          .timeout(const Duration(seconds: 18));
-      if (workspaceResponse.statusCode == 401 && await _refreshSession()) {
-        workspaceResponse = await http
+      Future<Map<String, dynamic>> loadWorkspace() async {
+        var response = await http
             .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
             .timeout(const Duration(seconds: 18));
+        if (response.statusCode == 401 && await _refreshSession()) {
+          response = await http
+              .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
+              .timeout(const Duration(seconds: 18));
+        }
+        if (response.statusCode == 401) {
+          throw Exception('انتهت جلسة المالك؛ أدخل رمز المالك مجددًا');
+        }
+        if (response.statusCode != 200) {
+          throw Exception('تعذر تحميل مساحة العمل (' + response.statusCode.toString() + ')');
+        }
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
       }
-      if (workspaceResponse.statusCode == 401) {
-        throw Exception('انتهت جلسة المالك؛ أدخل رمز المالك مجددًا');
-      }
-      if (workspaceResponse.statusCode != 200) {
-        throw Exception(
-          'تعذر تحميل مساحة العمل (' +
-              workspaceResponse.statusCode.toString() +
-              ')',
-        );
-      }
-      final workspaceData =
-          jsonDecode(workspaceResponse.body) as Map<String, dynamic>;
-      final taskData = await _getJson('/v1/tasks');
-      final approvalData = await _getJson('/v1/approvals');
-      final auditData = await _getJson('/v1/audit');
+
+      // Independent reads run together instead of making four network round trips serially.
+      final responses = await Future.wait([
+        loadWorkspace(),
+        _getJson('/v1/tasks'),
+        _getJson('/v1/approvals'),
+        _getJson('/v1/audit'),
+      ]);
+      final workspaceData = responses[0];
+      final taskData = responses[1];
+      final approvalData = responses[2];
+      final auditData = responses[3];
       _workspace = Map<String, dynamic>.from(
         workspaceData['workspace'] as Map? ?? {},
       );
@@ -363,10 +382,13 @@ class _AdminHomePageState extends State<AdminHomePage>
       await prefs.setString(_cacheSavedAtKey, _cacheSavedAt!);
       _online = true;
       _connectionMessage = 'متصل ومتزامن';
+      // Retry queued tasks after the primary screen has fresh server data.
+      unawaited(_syncOutbox(prefs));
     } catch (error) {
       _online = false;
       _connectionMessage = error.toString().replaceFirst('Exception: ', '');
     } finally {
+      _loadInProgress = false;
       if (mounted) setState(() => _loading = false);
     }
   }
