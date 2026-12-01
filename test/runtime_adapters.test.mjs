@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createAiProvider,
+  createOpenAiCompatibleAiProvider,
   createDatabaseProvider,
   createLibsqlDatabaseProvider,
   createObjectStorageClient,
@@ -22,6 +23,56 @@ test("AI provider preserves the binding context and fails closed when absent", a
   });
   assert.equal(createAiProvider(null).isAvailable(), false);
   await assert.rejects(() => createAiProvider(null).run("model-a", {}), /not configured/);
+});
+
+test("OpenAI-compatible AI provider sends secure chat requests and normalizes the answer", async () => {
+  const calls = [];
+  const provider = createOpenAiCompatibleAiProvider({
+    apiKey: "server-only-test-key",
+    baseUrl: "https://ai.example/v1/",
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init, payload: JSON.parse(init.body) });
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "  Brain response  " } }]
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+  });
+  assert.equal(provider.isAvailable(), true);
+  const result = await provider.run("test-model", {
+    messages: [
+      { role: "system", content: "Be safe" },
+      { role: "user", content: "Hello" }
+    ],
+    max_tokens: 3000
+  });
+  assert.deepEqual(result, { response: "Brain response" });
+  assert.equal(calls[0].url, "https://ai.example/v1/chat/completions");
+  assert.equal(calls[0].init.headers.Authorization, "Bearer server-only-test-key");
+  assert.equal(calls[0].payload.model, "test-model");
+  assert.equal(calls[0].payload.max_tokens, 3000);
+  assert.deepEqual(calls[0].payload.messages[1], { role: "user", content: "Hello" });
+  assert.equal(createOpenAiCompatibleAiProvider({ apiKey: "" }), null);
+  assert.throws(() => createOpenAiCompatibleAiProvider({
+    apiKey: "key", baseUrl: "http://remote.example/v1"
+  }), /HTTPS/);
+  await assert.rejects(() => provider.run("test-model", { messages: [] }), /valid chat messages/);
+});
+
+test("OpenAI-compatible AI provider fails closed on provider and response errors", async () => {
+  const failed = createOpenAiCompatibleAiProvider({
+    apiKey: "secret",
+    fetchImpl: async () => new Response("private provider details", { status: 429 })
+  });
+  await assert.rejects(() => failed.run("model", {
+    messages: [{ role: "user", content: "Hi" }]
+  }), /ai_provider_http_429/);
+  const empty = createOpenAiCompatibleAiProvider({
+    apiKey: "secret",
+    fetchImpl: async () => new Response(JSON.stringify({ choices: [] }), { status: 200 })
+  });
+  await assert.rejects(() => empty.run("model", {
+    messages: [{ role: "user", content: "Hi" }]
+  }), /ai_provider_empty_response/);
 });
 
 test("database provider exposes the supported SQL operations", async () => {
