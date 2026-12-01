@@ -12,9 +12,18 @@ void main() {
     expect(isValidAdminApiBase('http://admin.example.com'), isFalse);
     expect(isValidAdminApiBase('admin.example.com'), isFalse);
     expect(isValidAdminApiBase('https:///missing-host'), isFalse);
-    expect(isValidAdminApiBase('https://user:pass@admin.example.com'), isFalse);
-    expect(isValidAdminApiBase('https://admin.example.com?token=secret'), isFalse);
-    expect(isValidAdminApiBase('https://admin.example.com#fragment'), isFalse);
+    expect(
+      isValidAdminApiBase('https://user:pass@admin.example.com'),
+      isFalse,
+    );
+    expect(
+      isValidAdminApiBase('https://admin.example.com?token=secret'),
+      isFalse,
+    );
+    expect(
+      isValidAdminApiBase('https://admin.example.com#fragment'),
+      isFalse,
+    );
     expect(isValidAdminApiBase(''), isFalse);
   });
 
@@ -27,7 +36,13 @@ void main() {
     expect(isValidMasterOwnerCode('short'), isFalse);
     expect(isValidMasterOwnerCode(''), isFalse);
     expect(isValidMasterOwnerCode(List.filled(129, 'A').join()), isFalse);
-    expect(isValidMasterOwnerCode('owner code with spaces'), isFalse);
-    expect(isValidMasterOwnerCode('owner/code?token=x'), isFalse);
+    expect(
+      isValidMasterOwnerCode('owner code with spaces'),
+      isFalse,
+    );
+    expect(
+      isValidMasterOwnerCode('owner/code?token=x'),
+      isFalse,
+    );
   });
 }
