@@ -4,6 +4,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:barq_admin/models.dart';
 
 void main() {
+  test('admin task serialization preserves recovery checkpoint fields', () {
+    final task = AdminTask.fromJson({
+      'id': 'task-1',
+      'title': 'مراجعة الاستعادة',
+      'status': 'queued',
+      'description': 'اختبار حفظ البيانات',
+      'next_action': 'إعادة المحاولة',
+      'priority': 'high',
+      'checkpoint_version': 3,
+    });
+
+    final restored = AdminTask.fromJson(task.toJson());
+    expect(restored.id, 'task-1');
+    expect(restored.title, 'مراجعة الاستعادة');
+    expect(restored.nextAction, 'إعادة المحاولة');
+    expect(restored.priority, 'high');
+    expect(restored.checkpointVersion, 3);
+  });
+
+  test('launch readiness status wire values survive serialization', () {
+    for (final status in LaunchReadinessStatus.values) {
+      final item = LaunchReadinessItem(
+        id: 'gate-${status.name}',
+        title: 'بوابة اختبار',
+        description: 'تحقق من الحالة',
+        status: status,
+        evidence: 'evidence',
+      );
+
+      final restored = LaunchReadinessItem.fromJson(item.toJson());
+      expect(restored.status, status);
+      expect(restored.id, item.id);
+      expect(restored.evidence, item.evidence);
+    }
+  });
+
   test('offline outbox normalization trims keys and titles before replay', () {
     final normalized = normalizeOutboxDrafts([
       {
