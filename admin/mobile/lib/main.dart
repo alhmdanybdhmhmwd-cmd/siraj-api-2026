@@ -1848,6 +1848,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         prefs.getString('barq_admin_brain_conversation_id');
     final controller = TextEditingController();
     final messages = <Map<String, String>>[];
+    final taskCards = <Map<String, dynamic>>[];
     var sending = false;
 
     if (conversationId != null && conversationId.isNotEmpty) {
@@ -1878,6 +1879,21 @@ class _AdminHomePageState extends State<AdminHomePage>
       } catch (_) {
         conversationId = null;
         await prefs.remove('barq_admin_brain_conversation_id');
+      }
+    }
+
+    if (conversationId != null && conversationId.isNotEmpty) {
+      try {
+        final taskHistory = await _getJson(
+          '/v1/brain/conversations/$conversationId/tasks',
+        );
+        taskCards.addAll(
+          (taskHistory['tasks'] as List? ?? const [])
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item)),
+        );
+      } catch (_) {
+        // Keep the conversation readable if task-card refresh is temporarily unavailable.
       }
     }
 
@@ -1957,6 +1973,82 @@ class _AdminHomePageState extends State<AdminHomePage>
             }
           }
 
+          Future<void> sendTask() async {
+            final prompt = controller.text.trim();
+            if (prompt.isEmpty || sending) return;
+            if (conversationId == null || conversationId!.isEmpty) {
+              ScaffoldMessenger.of(dialogContext).showSnackBar(
+                const SnackBar(content: Text('أرسل رسالة أولًا لبدء محادثة محفوظة')),
+              );
+              return;
+            }
+            controller.clear();
+            setDialogState(() => sending = true);
+            final idempotencyKey =
+                '\u0024{DateTime.now().microsecondsSinceEpoch}-\u0024{Random.secure().nextInt(1 << 32)}';
+            try {
+              Future<http.Response> submitTask() => http
+                  .post(
+                    Uri.parse(_base + '/v1/tasks'),
+                    headers: {
+                      ..._headers,
+                      'X-Idempotency-Key': idempotencyKey,
+                    },
+                    body: jsonEncode({
+                      'title': prompt.length > 180 ? prompt.substring(0, 180) : prompt,
+                      'description': prompt,
+                      'priority': 'normal',
+                      'conversationId': conversationId,
+                    }),
+                  )
+                  .timeout(const Duration(seconds: 18));
+              var response = await submitTask();
+              if (response.statusCode == 401 && await _refreshSession()) {
+                response = await submitTask();
+              }
+              final data = Map<String, dynamic>.from(
+                jsonDecode(response.body) as Map,
+              );
+              if (response.statusCode < 200 || response.statusCode >= 300) {
+                throw Exception(
+                  (data['error'] ?? 'تعذر إرسال المهمة إلى BARQ Brain').toString(),
+                );
+              }
+              final task = data['task'];
+              if (task is! Map) throw Exception('لم يُرجع الخادم بطاقة المهمة');
+              setDialogState(() {
+                taskCards.add(Map<String, dynamic>.from(task));
+              });
+            } catch (error) {
+              setDialogState(() {
+                messages.add({
+                  'role': 'error',
+                  'content': error.toString().replaceFirst('Exception: ', ''),
+                });
+              });
+            } finally {
+              setDialogState(() => sending = false);
+            }
+          }
+
+          Future<void> refreshTaskCards() async {
+            if (conversationId == null || conversationId!.isEmpty) return;
+            try {
+              final latest = await _getJson(
+                '/v1/brain/conversations/$conversationId/tasks',
+              );
+              setDialogState(() {
+                taskCards
+                  ..clear()
+                  ..addAll(
+                    (latest['tasks'] as List? ?? const [])
+                        .whereType<Map>()
+                        .map((item) => Map<String, dynamic>.from(item)),
+                  );
+              });
+            } catch (_) {}
+          }
+
           return Dialog(
             insetPadding: const EdgeInsets.all(12),
             child: SizedBox(
@@ -1980,11 +2072,17 @@ class _AdminHomePageState extends State<AdminHomePage>
                                 fontWeight: FontWeight.bold, fontSize: 17),
                           ),
                         ),
+                        IconButton(
+                          tooltip: 'تحديث بطاقات المهام',
+                          onPressed: sending ? null : refreshTaskCards,
+                          icon: const Icon(Icons.refresh),
+                        ),
                         TextButton(
                           onPressed: sending
                               ? null
                               : () async {
                                   conversationId = null;
+                                  taskCards.clear();
                                   messages.clear();
                                   await prefs.remove(
                                       'barq_admin_brain_conversation_id');
@@ -2002,16 +2100,80 @@ class _AdminHomePageState extends State<AdminHomePage>
                     ),
                     const Divider(),
                     Expanded(
-                      child: messages.isEmpty
+                      child: messages.isEmpty && taskCards.isEmpty
                           ? const Center(
                               child: Text(
-                                'ابدأ بسؤالي عن برق أو اطلب مني مراجعة مشكلة أو بناء ميزة. سأستند إلى مصادر المشروع المفهرسة وأوضح ما لم أتحقق منه.',
+                                'ابدأ بسؤالي عن برق أو اطلب مني مراجعة مشكلة أو بناء ميزة. يمكنك أيضًا إرسال مهمة لي لتظهر هنا كبطاقة واحدة مع حالتها وتقدمها.',
                                 textAlign: TextAlign.center,
                               ),
                             )
                           : ListView.builder(
-                              itemCount: messages.length,
+                              itemCount: messages.length + taskCards.length,
                               itemBuilder: (context, index) {
+                                if (index >= messages.length) {
+                                  final task = taskCards[index - messages.length];
+                                  final status = (task['status'] ?? 'queued').toString();
+                                  final statusLabel = switch (status) {
+                                    'queued' => 'في الانتظار',
+                                    'running' => 'قيد التنفيذ',
+                                    'paused' => 'متوقفة مؤقتًا',
+                                    'needs_approval' => 'بانتظار موافقتك',
+                                    'failed' => 'تعذّر التنفيذ',
+                                    'completed' => 'مكتملة',
+                                    'cancelled' => 'أُلغيت',
+                                    _ => status,
+                                  };
+                                  final checkpoint = (task['checkpoint_version'] ?? 0).toString();
+                                  final nextAction = (task['next_action'] ?? '').toString();
+                                  return Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Container(
+                                      width: 520,
+                                      margin: const EdgeInsets.symmetric(vertical: 7),
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        color: _blue.withValues(alpha: .12),
+                                        border: Border.all(color: _blue.withValues(alpha: .45)),
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              const Icon(Icons.task_alt, color: _blue),
+                                              const SizedBox(width: 8),
+                                              const Expanded(
+                                                child: Text('مهمة BARQ Brain',
+                                                  style: TextStyle(fontWeight: FontWeight.bold)),
+                                              ),
+                                              Text(statusLabel,
+                                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text((task['title'] ?? 'مهمة جديدة').toString(),
+                                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                                          if (nextAction.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            Text('الخطوة التالية: \u0024nextAction'),
+                                          ],
+                                          const SizedBox(height: 6),
+                                          Text('نقاط التقدم: \u0024checkpoint',
+                                            style: const TextStyle(fontSize: 12, color: Colors.white60)),
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: TextButton.icon(
+                                              onPressed: refreshTaskCards,
+                                              icon: const Icon(Icons.refresh, size: 16),
+                                              label: const Text('تحديث الحالة'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }
                                 final item = messages[index];
                                 final role = item['role'];
                                 final isOwner = role == 'user';
@@ -2067,13 +2229,24 @@ class _AdminHomePageState extends State<AdminHomePage>
                       ),
                     ),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: sending ? null : sendMessage,
-                        icon: const Icon(Icons.send),
-                        label: const Text('إرسال'),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: sending ? null : sendMessage,
+                            icon: const Icon(Icons.send),
+                            label: const Text('إرسال رسالة'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: sending ? null : sendTask,
+                            icon: const Icon(Icons.assignment_add),
+                            label: const Text('إرسال كمهمة'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
