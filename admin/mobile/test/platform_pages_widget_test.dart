@@ -22,6 +22,18 @@ void main() {
         .setMockMethodCallHandler(secureStorage, null);
   });
 
+  testWidgets('owner sign-in shows only the master code flow', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const BarqAdminApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('دخول مالك BARQ Admin'), findsOneWidget);
+    expect(find.text('رمز المالك الرئيسي'), findsOneWidget);
+    expect(find.textContaining('Google'), findsNothing);
+    expect(find.textContaining('رمز التفعيل'), findsNothing);
+  });
+
   Future<void> openAdminTab(WidgetTester tester, String label) async {
     await tester.pumpWidget(const BarqAdminApp());
     await tester.pumpAndSettle();
