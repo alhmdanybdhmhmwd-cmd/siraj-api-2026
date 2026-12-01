@@ -331,9 +331,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         }
         if (response.statusCode != 200) {
           throw Exception(
-            'تعذر تحميل مساحة العمل (' +
-                response.statusCode.toString() +
-                ')',
+            'تعذر تحميل مساحة العمل (' + response.statusCode.toString() + ')',
           );
         }
         return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
