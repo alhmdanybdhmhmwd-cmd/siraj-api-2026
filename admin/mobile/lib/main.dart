@@ -6,7 +6,6 @@ import 'dart:io' show Platform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
@@ -19,9 +18,6 @@ const _blue = Color(0xFF2785FF);
 const _gold = Color(0xFFE8B95B);
 const _surface = Color(0xFF151E31);
 const _background = Color(0xFF0A1020);
-const _googleOidcClientId = String.fromEnvironment(
-  'BARQ_GOOGLE_OIDC_CLIENT_ID',
-);
 
 void main() => runApp(const BarqAdminApp());
 
@@ -74,7 +70,6 @@ class AdminHomePage extends StatefulWidget {
 class _AdminHomePageState extends State<AdminHomePage>
     with WidgetsBindingObserver {
   static const _secure = FlutterSecureStorage();
-  static final _appAuth = FlutterAppAuth();
   static const _cacheWorkspace = 'barq_admin_workspace_cache';
   static const _cacheTasks = 'barq_admin_tasks_cache';
   static const _cacheApprovals = 'barq_admin_approvals_cache';
@@ -270,8 +265,6 @@ class _AdminHomePageState extends State<AdminHomePage>
     _token = await _secure.read(key: 'barq_admin_owner_token') ?? '';
     _refreshToken = await _secure.read(key: 'barq_admin_refresh_token') ?? '';
     _sessionId = await _secure.read(key: 'barq_admin_session_id') ?? '';
-    _activationCode =
-        await _secure.read(key: 'barq_admin_activation_code') ?? '';
     _readCache(prefs);
     _mergeOutboxDrafts(prefs);
     if (_apiBase.isEmpty || _token.isEmpty) {
@@ -1345,8 +1338,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         await _secure.delete(key: 'barq_admin_owner_token');
         await _secure.delete(key: 'barq_admin_refresh_token');
         await _secure.delete(key: 'barq_admin_session_id');
-        await _secure.delete(key: 'barq_admin_activation_code');
-        _token = '';
+            _token = '';
         _refreshToken = '';
         _sessionId = '';
         _clearPlatformData();
@@ -1371,287 +1363,6 @@ class _AdminHomePageState extends State<AdminHomePage>
     } catch (_) {
       return false;
     }
-  }
-
-  Future<void> _loginWithGoogle() async {
-    if (!isValidAdminApiBase(_apiBase)) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'أدخل عنوان خادم BARQ Admin من إعدادات الاتصال أولًا',
-            ),
-          ),
-        );
-      return;
-    }
-    if (_googleOidcClientId.isEmpty) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'لم يُضبط Google OAuth Client ID في نسخة التطبيق بعد',
-            ),
-          ),
-        );
-      return;
-    }
-    try {
-      final nonce = createOidcNonce();
-      final redirectUri = googleOidcRedirectUri(_googleOidcClientId);
-      final result = await _appAuth.authorizeAndExchangeCode(
-        AuthorizationTokenRequest(
-          _googleOidcClientId,
-          redirectUri,
-          issuer: 'https://accounts.google.com',
-          scopes: const ['openid', 'email', 'profile'],
-          nonce: nonce,
-        ),
-      );
-      final idToken = result.idToken;
-      if (idToken == null || idToken.isEmpty) {
-        throw Exception('لم يُرجع Google إثبات هوية صالحًا');
-      }
-      final response = await http
-          .post(
-            Uri.parse(_base + '/v1/auth/exchange'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'idToken': idToken,
-              'nonce': nonce,
-              'deviceName': Platform.isIOS
-                  ? 'BARQ Admin — iPhone'
-                  : 'BARQ Admin — Android',
-              'platform': Platform.isIOS ? 'ios' : 'android',
-            }),
-          )
-          .timeout(const Duration(seconds: 25));
-      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
-      if (response.statusCode != 200) {
-        throw Exception(
-          data['error'] == 'identity_verification_failed'
-              ? 'رفض الخادم إثبات Google؛ تحقق من حساب المالك وإعدادات Preview'
-              : 'تعذر إنشاء جلسة الإدارة (' +
-                  response.statusCode.toString() +
-                  ')',
-        );
-      }
-      _token = (data['accessToken'] ?? '').toString();
-      _refreshToken = (data['refreshToken'] ?? '').toString();
-      _sessionId = (data['sessionId'] ?? '').toString();
-      if (_token.isEmpty || _refreshToken.isEmpty || _sessionId.isEmpty) {
-        throw Exception('استجابة إنشاء الجلسة غير مكتملة');
-      }
-      await _secure.write(key: 'barq_admin_owner_token', value: _token);
-      await _secure.write(
-        key: 'barq_admin_refresh_token',
-        value: _refreshToken,
-      );
-      await _secure.write(key: 'barq_admin_session_id', value: _sessionId);
-      await _load();
-    } catch (error) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(error.toString().replaceFirst('Exception: ', '')),
-          ),
-        );
-    }
-  }
-
-  Future<void> _rotateActivationCode() async {
-    if (_token.isEmpty || !isValidAdminApiBase(_apiBase)) return;
-    try {
-      final response = await http
-          .post(
-            Uri.parse(_base + '/v1/auth/activation-code/rotate'),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 20));
-      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
-      if (response.statusCode != 200 ||
-          (data['code'] ?? '').toString().isEmpty) {
-        throw Exception('تعذر إنشاء رمز التفعيل');
-      }
-      _activationCode = data['code'].toString();
-      await _secure.write(
-        key: 'barq_admin_activation_code',
-        value: _activationCode,
-      );
-      if (mounted) setState(() {});
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString())),
-        );
-      }
-    }
-  }
-
-  Future<void> _revokeActivationCode() async {
-    try {
-      final response = await http
-          .post(
-            Uri.parse(_base + '/v1/auth/activation-code/revoke'),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) {
-        throw Exception('تعذر إلغاء رمز التفعيل');
-      }
-      _activationCode = '';
-      await _secure.delete(key: 'barq_admin_activation_code');
-      if (mounted) setState(() {});
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString())),
-        );
-      }
-    }
-  }
-
-  Future<void> _activateWithCode(String rawCode) async {
-    if (!isValidAdminApiBase(_apiBase)) return;
-    final code = rawCode.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
-    if (!RegExp(r'^[A-F0-9]{48}$').hasMatch(code)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('رمز التفعيل غير مكتمل')),
-      );
-      return;
-    }
-    try {
-      final response = await http
-          .post(
-            Uri.parse(_base + '/v1/auth/activate'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'code': code,
-              'deviceName': Platform.isIOS
-                  ? 'BARQ Admin — iPhone'
-                  : 'BARQ Admin — Android',
-              'platform': Platform.isIOS ? 'ios' : 'android',
-            }),
-          )
-          .timeout(const Duration(seconds: 25));
-      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
-      if (response.statusCode != 200) {
-        throw Exception(
-          response.statusCode == 429
-              ? 'محاولات كثيرة؛ انتظر دقيقة'
-              : 'رمز التفعيل غير صحيح أو ملغى',
-        );
-      }
-      _token = (data['accessToken'] ?? '').toString();
-      _refreshToken = (data['refreshToken'] ?? '').toString();
-      _sessionId = (data['sessionId'] ?? '').toString();
-      if (_token.isEmpty || _refreshToken.isEmpty || _sessionId.isEmpty) {
-        throw Exception('استجابة التفعيل غير مكتملة');
-      }
-      await _secure.write(key: 'barq_admin_owner_token', value: _token);
-      await _secure.write(
-          key: 'barq_admin_refresh_token', value: _refreshToken);
-      await _secure.write(key: 'barq_admin_session_id', value: _sessionId);
-      if (mounted) Navigator.of(context).pop();
-      await _load();
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString())),
-        );
-      }
-    }
-  }
-
-  Future<void> _showActivationEntry() async {
-    final controller = TextEditingController();
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('تفعيل BARQ Admin'),
-        content: TextField(
-          controller: controller,
-          textCapitalization: TextCapitalization.characters,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: const InputDecoration(labelText: 'رمز التفعيل'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => _activateWithCode(controller.text),
-            child: const Text('تفعيل'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-  }
-
-  Widget _activationCodeCard() {
-    final grouped = _activationCode
-        .replaceAllMapped(
-          RegExp(r'.{1,6}'),
-          (match) => match.group(0)! + ' ',
-        )
-        .trim();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'رمز تفعيل هاتف آخر',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'يعمل على أي هاتف تثبّت عليه BARQ Admin حتى تجدده أو تلغيه.',
-              style: TextStyle(color: Colors.white70, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            if (_activationCode.isEmpty)
-              const Text('لم يتم إنشاء رمز بعد', textAlign: TextAlign.center)
-            else
-              SelectableText(
-                grouped,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1,
-                ),
-              ),
-            FilledButton.icon(
-              onPressed: _rotateActivationCode,
-              icon: const Icon(Icons.autorenew),
-              label: Text(
-                _activationCode.isEmpty ? 'إنشاء رمز التفعيل' : 'تجديد الرمز',
-              ),
-            ),
-            if (_activationCode.isNotEmpty)
-              TextButton.icon(
-                onPressed: () async {
-                  await Clipboard.setData(
-                    ClipboardData(text: _activationCode),
-                  );
-                },
-                icon: const Icon(Icons.copy),
-                label: const Text('نسخ الرمز'),
-              ),
-            if (_activationCode.isNotEmpty)
-              TextButton(
-                onPressed: _revokeActivationCode,
-                child: const Text('إلغاء الرمز'),
-              ),
-          ],
-        ),
-      ),
-    );
   }
 
   void _cancelOutboxRetry() {
@@ -1899,7 +1610,6 @@ class _AdminHomePageState extends State<AdminHomePage>
       _token = '';
       _refreshToken = '';
       _sessionId = '';
-      _activationCode = '';
       _cacheSavedAt = null;
       _workspace = {};
       _tasks = [];
