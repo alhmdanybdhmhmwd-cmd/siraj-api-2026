@@ -1508,9 +1508,10 @@ class _AdminHomePageState extends State<AdminHomePage>
       'priority': 'normal',
       'idempotencyKey': idempotencyKey,
     };
-    if (_online && _apiBase.isNotEmpty && _token.isNotEmpty) {
+    String? deliveryIssue;
+    if (_apiBase.isNotEmpty && _token.isNotEmpty) {
       try {
-        final response = await http
+        Future<http.Response> send() => http
             .post(
               Uri.parse(_base + '/v1/tasks'),
               headers: {..._headers, 'X-Idempotency-Key': idempotencyKey},
@@ -1521,14 +1522,24 @@ class _AdminHomePageState extends State<AdminHomePage>
               }),
             )
             .timeout(const Duration(seconds: 18));
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw Exception('تعذر إرسال المهمة');
+        var response = await send();
+        if (response.statusCode == 401 && await _refreshSession()) {
+          response = await send();
         }
-        await _load();
-        return;
-      } catch (_) {
-        // Save locally and retry synchronization when a connection returns.
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          await _load();
+          return;
+        }
+        deliveryIssue = 'HTTP ${response.statusCode}';
+      } on TimeoutException {
+        deliveryIssue = 'انتهت مهلة الاتصال بالخادم';
+      } on http.ClientException {
+        deliveryIssue = 'تعذر الوصول إلى خادم BARQ Admin';
+      } catch (error) {
+        deliveryIssue = error.toString().replaceFirst('Exception: ', '');
       }
+    } else {
+      deliveryIssue = 'لا توجد جلسة اتصال بالخادم';
     }
     final raw = prefs.getString(_outboxKey);
     final pending = normalizeOutboxDrafts(
@@ -1555,9 +1566,9 @@ class _AdminHomePageState extends State<AdminHomePage>
         ];
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'حُفظت المهمة على هذا الهاتف وستُزامن عند عودة الاتصال',
+            'لم يؤكد الخادم استلام المهمة (${deliveryIssue ?? 'سبب غير معروف'}). حُفظت محليًا وستُعاد محاولة إرسالها.',
           ),
         ),
       );
