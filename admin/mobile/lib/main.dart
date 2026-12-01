@@ -1916,62 +1916,68 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _showSettings() async {
     final baseController = TextEditingController(text: _apiBase);
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _surface,
-      builder: (context) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          MediaQuery.of(context).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'إعداد الاتصال الآمن',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+    bool? saved;
+    try {
+      saved = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: _surface,
+          title: const Text('إعداد الاتصال الآمن'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'أدخل عنوان خادم الإدارة فقط. تسجيل الدخول يتم عبر Google ولا تُدخل أي رمز يدويًا.',
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: baseController,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'عنوان خادم BARQ Admin',
+                    hintText: 'https://example.com/admin',
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'عنوان خادم الإدارة فقط. تسجيل الدخول يتم عبر Google ولا تُدخل أي رمز يدويًا.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('إلغاء'),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: baseController,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'عنوان خادم BARQ Admin',
-              ),
-            ),
-            const SizedBox(height: 16),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
               child: const Text('حفظ الاتصال'),
             ),
           ],
         ),
-      ),
-    );
-    if (saved == true) {
+      );
+      if (!mounted || saved != true) return;
       final base = baseController.text.trim().replaceFirst(RegExp(r'/+$'), '');
       if (!isValidAdminApiBase(base)) {
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('أدخل عنوان HTTPS صحيحًا لخادم الإدارة'),
-            ),
-          );
-      } else {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('barq_admin_api_base', base);
-        await _load();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('أدخل عنوان HTTPS صحيحًا لخادم الإدارة'),
+          ),
+        );
+        return;
       }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('barq_admin_api_base', base);
+      // Let the dialog route finish its teardown before rebuilding the page
+      // and starting network requests. This avoids overlapping route cleanup
+      // with the page's inherited-widget dependents on older Android devices.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
+      await _load();
+    } finally {
+      baseController.dispose();
     }
-    baseController.dispose();
   }
 
   Future<String> _requestImageAnalysis(
