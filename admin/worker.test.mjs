@@ -81,8 +81,9 @@ test("master owner login creates an isolated device session and returns usable t
   assert.equal(claims.did, payload.deviceId);
   assert.equal(persisted.some(item => item.sql.includes("INSERT INTO admin_owner_devices") &&
     item.args.includes("Trusted Android")), true);
+  const refreshHash = await sha256Hex(payload.refreshToken);
   assert.equal(persisted.some(item => item.sql.includes("INSERT INTO admin_owner_sessions") &&
-    item.args.includes(await sha256Hex(payload.refreshToken))), true);
+    item.args.includes(refreshHash)), true);
   assert.equal(persisted.some(item => item.args.includes(ownerCode)), false);
 });
 
