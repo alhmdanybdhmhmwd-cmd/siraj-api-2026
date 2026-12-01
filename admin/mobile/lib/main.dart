@@ -1728,8 +1728,20 @@ class _AdminHomePageState extends State<AdminHomePage>
           return response.statusCode >= 200 && response.statusCode < 300;
         },
       );
-      await prefs.setString(_outboxKey, jsonEncode(remaining));
-      if (remaining.isEmpty) {
+      final latestRaw = prefs.getString(_outboxKey);
+      final latest = latestRaw == null
+          ? <Map<String, dynamic>>[]
+          : (jsonDecode(latestRaw) as List)
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList();
+      final safeRemaining = mergeOutboxAfterSync(
+        attempted: pending,
+        remaining: remaining,
+        latest: latest,
+      );
+      await prefs.setString(_outboxKey, jsonEncode(safeRemaining));
+      if (safeRemaining.isEmpty) {
         _cancelOutboxRetry();
       } else {
         _scheduleOutboxRetry(prefs);
