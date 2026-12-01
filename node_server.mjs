@@ -1,11 +1,49 @@
 import http from "node:http";
 import { Readable } from "node:stream";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { readdir, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { createClient } from "@libsql/client";
 import worker from "./src/src/index.js";
 import { createLibsqlDatabaseProvider } from "./src/src/runtime_adapters.js";
 
 const REQUIRED_ENV = ["JWT_SECRET"];
+const SERVER_DIRECTORY = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Apply the additive BARQ Admin schema only to an explicitly opted-in
+ * Railway Preview database. This is intentionally never enabled for production.
+ * Every migration is tracked after execution; the SQL files use IF NOT EXISTS
+ * so a restart after a partial migration is safe to retry.
+ */
+export async function applyAdminPreviewMigrations(client, directory = join(SERVER_DIRECTORY, "admin", "migrations")) {
+  if (!client || typeof client.execute !== "function" || typeof client.executeMultiple !== "function") {
+    throw new TypeError("A libSQL client with execute and executeMultiple is required");
+  }
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS admin_schema_migrations (
+      migration_name TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  const files = (await readdir(directory))
+    .filter(name => /^\\d{4}_[a-z0-9_]+\\.sql$/i.test(name))
+    .sort();
+  for (const name of files) {
+    const existing = await client.execute({
+      sql: "SELECT migration_name FROM admin_schema_migrations WHERE migration_name = ?",
+      args: [name]
+    });
+    if (existing.rows?.length) continue;
+    const sql = await readFile(join(directory, name), "utf8");
+    if (sql.trim()) await client.executeMultiple(sql);
+    await client.execute({
+      sql: "INSERT INTO admin_schema_migrations (migration_name) VALUES (?)",
+      args: [name]
+    });
+  }
+  return files.length;
+}
 
 export function createNodeEnvironment(source = process.env, overrides = {}) {
   const url = source.LIBSQL_URL || source.DATABASE_URL;
@@ -45,6 +83,8 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_AI_MODEL: source.BARQ_ADMIN_AI_MODEL,
     BARQ_ADMIN_TASK_QUEUE_NAME: source.BARQ_ADMIN_TASK_QUEUE_NAME,
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
+    BARQ_ADMIN_AUTO_MIGRATE: source.BARQ_ADMIN_AUTO_MIGRATE === "true",
+    RAILWAY_ENVIRONMENT_NAME: source.RAILWAY_ENVIRONMENT_NAME || "",
     __databaseClient: client
   };
 }
@@ -127,6 +167,12 @@ export async function startNodeApiServer(options = {}) {
   const env = options.env || createNodeEnvironment();
   if (typeof env.DB.healthCheck === "function" && !(await env.DB.healthCheck())) {
     throw new Error("Standalone BARQ database readiness check failed");
+  }
+  if (env.BARQ_ADMIN_AUTO_MIGRATE) {
+    if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
+      throw new Error("BARQ Admin automatic migrations are restricted to Railway Preview");
+    }
+    await applyAdminPreviewMigrations(env.__databaseClient);
   }
   const server = createNodeApiServer({ env, logger: options.logger || console });
   const port = Number(options.port ?? process.env.PORT ?? 8787);
