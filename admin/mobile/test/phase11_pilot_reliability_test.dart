@@ -82,7 +82,9 @@ void main() {
     },
   );
 
-  test('restored outbox drafts remain stable and deduplicated after restart', () {
+  test(
+    'restored outbox drafts remain stable and deduplicated after restart',
+    () {
     final persisted = jsonEncode([
       {
         'idempotencyKey': ' restart-key ',
@@ -106,6 +108,7 @@ void main() {
     expect(restored, hasLength(1));
     expect(restored.single['idempotencyKey'], 'restart-key');
     expect(restored.single['title'], 'مهمة بعد إعادة التشغيل');
-    expect(restored.single['priority'], 'high');
-  });
+      expect(restored.single['priority'], 'high');
+    },
+  );
 }
