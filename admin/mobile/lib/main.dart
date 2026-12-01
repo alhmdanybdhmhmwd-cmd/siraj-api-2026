@@ -1209,8 +1209,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           title: const Text('تفاصيل المستخدم'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('الاسم: ' + (user['displayName']?.toString() ?? '—')),
               const SizedBox(height: 8),
@@ -1998,7 +1997,6 @@ class _AdminHomePageState extends State<AdminHomePage>
                   throw Exception(
                     (conversationData['error'] ?? 'تعذر بدء محادثة BARQ Brain')
                         .toString(),
-
                   );
                 }
                 conversationId =
@@ -2039,7 +2037,6 @@ class _AdminHomePageState extends State<AdminHomePage>
                 throw Exception(
                   (data['error'] ?? 'تعذر إرسال المهمة إلى BARQ Brain')
                       .toString(),
-
                 );
               }
               final task = data['task'];
@@ -2181,8 +2178,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                       decoration: BoxDecoration(
                                         color: _blue.withValues(alpha: .12),
                                         border: Border.all(
-                                            color:
-                                                _blue.withValues(alpha: .45)),
+                                            color: _blue.withValues(alpha: .45)),
+
 
                                         borderRadius: BorderRadius.circular(16),
                                       ),
@@ -2202,7 +2199,7 @@ class _AdminHomePageState extends State<AdminHomePage>
 
                                               ),
                                               Text(statusLabel,
-                                                style: const TextStyle(
+                                                  style: const TextStyle(
                                                       fontSize: 12,
                                                       fontWeight:
                                                           FontWeight.w600)),
@@ -2223,14 +2220,14 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           ],
                                           const SizedBox(height: 6),
                                           Text('نقاط التقدم: ${checkpoint}',
-                                            style: const TextStyle(
+                                              style: const TextStyle(
                                                   fontSize: 12,
                                                   color: Colors.white60)),
 
                                           if (resultText.isNotEmpty) ...[
                                             const Divider(height: 18),
                                             const Text('رد BARQ Brain:',
-                                              style: TextStyle(
+                                                style: TextStyle(
                                                     fontWeight:
                                                         FontWeight.bold)),
 
