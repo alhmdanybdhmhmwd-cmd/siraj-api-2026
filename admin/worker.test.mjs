@@ -7,6 +7,40 @@ import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validat
 
 
 
+test("master owner login fails closed when the server-side owner code is not configured", async () => {
+  let databaseCalls = 0;
+  const result = await worker.fetch(
+    new Request("https://admin.example/v1/auth/master-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: "A".repeat(32), deviceName: "Test phone", platform: "android" })
+    }),
+    {
+      ADMIN_DB: { prepare() { databaseCalls += 1; throw new Error("unexpected_database_call"); } },
+      BARQ_ADMIN_JWT_SECRET: "x".repeat(40),
+      BARQ_ADMIN_OWNER_SUBJECT: "owner-test"
+    }
+  );
+  assert.equal(result.status, 503);
+  assert.deepEqual(await result.json(), { error: "owner_master_code_not_configured" });
+  assert.equal(databaseCalls, 0);
+});
+
+test("master owner login is a separate route and never embeds its secret in the worker source", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "POST" && url.pathname === "/v1/auth/master-login")');
+  const end = source.indexOf('if (request.method === "POST" && url.pathname === "/v1/auth/exchange")');
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /BARQ_ADMIN_MASTER_CODE_HASH/);
+  assert.match(route, /consumeAdminAuthRateLimit\(env, loginBucket, 5\)/);
+  assert.match(route, /master_code_invalid/);
+  assert.match(route, /admin_owner_sessions/);
+  assert.match(route, /admin_owner_refresh_token_history/);
+  assert.match(route, /createAdminAccessToken/);
+  assert.doesNotMatch(route, /console\.(log|warn|error).*code/i);
+});
+
 test("platform users and groups endpoints reject unauthenticated requests before querying BARQ data", async () => {
   let databaseCalls = 0;
   const env = {
