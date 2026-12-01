@@ -36,13 +36,7 @@ void main() {
     expect(isValidMasterOwnerCode('short'), isFalse);
     expect(isValidMasterOwnerCode(''), isFalse);
     expect(isValidMasterOwnerCode(List.filled(129, 'A').join()), isFalse);
-    expect(
-      isValidMasterOwnerCode('owner code with spaces'),
-      isFalse,
-    );
-    expect(
-      isValidMasterOwnerCode('owner/code?token=x'),
-      isFalse,
-    );
+    expect(isValidMasterOwnerCode('owner code with spaces'), isFalse);
+    expect(isValidMasterOwnerCode('owner/code?token=x'), isFalse);
   });
 }
