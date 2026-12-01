@@ -38,6 +38,28 @@ void main() {
     },
   );
 
+
+  test('outbox sync preserves drafts added while a request is in flight', () {
+    final attempted = [
+      {'idempotencyKey': 'sending-1', 'title': 'قيد الإرسال'},
+    ];
+    final remaining = <Map<String, dynamic>>[];
+    final latest = [
+      {'idempotencyKey': 'sending-1', 'title': 'قيد الإرسال'},
+      {'idempotencyKey': 'new-while-sending', 'title': 'أضيفت أثناء الإرسال'},
+    ];
+
+    final merged = mergeOutboxAfterSync(
+      attempted: attempted,
+      remaining: remaining,
+      latest: latest,
+    );
+
+    expect(merged, hasLength(1));
+    expect(merged.single['idempotencyKey'], 'new-while-sending');
+    expect(merged.single['title'], 'أضيفت أثناء الإرسال');
+  });
+
   test('admin task serialization preserves recovery checkpoint fields', () {
     final task = AdminTask.fromJson({
       'id': 'task-1',
