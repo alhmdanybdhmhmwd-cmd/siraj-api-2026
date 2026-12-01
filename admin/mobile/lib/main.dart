@@ -2145,6 +2145,16 @@ class _AdminHomePageState extends State<AdminHomePage>
                                   };
                                   final checkpoint = (task['checkpoint_version'] ?? 0).toString();
                                   final nextAction = (task['next_action'] ?? '').toString();
+                                  var resultText = '';
+                                  final resultJson = (task['result_json'] ?? '').toString();
+                                  if (resultJson.isNotEmpty) {
+                                    try {
+                                      final result = jsonDecode(resultJson);
+                                      if (result is Map) {
+                                        resultText = (result['answer'] ?? '').toString();
+                                      }
+                                    } catch (_) {}
+                                  }
                                   return Align(
                                     alignment: Alignment.centerRight,
                                     child: Container(
@@ -2181,6 +2191,13 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           const SizedBox(height: 6),
                                           Text('نقاط التقدم: ${checkpoint}',
                                             style: const TextStyle(fontSize: 12, color: Colors.white60)),
+                                          if (resultText.isNotEmpty) ...[
+                                            const Divider(height: 18),
+                                            const Text('رد BARQ Brain:',
+                                              style: TextStyle(fontWeight: FontWeight.bold)),
+                                            const SizedBox(height: 5),
+                                            SelectableText(resultText),
+                                          ],
                                           Align(
                                             alignment: Alignment.centerLeft,
                                             child: TextButton.icon(
