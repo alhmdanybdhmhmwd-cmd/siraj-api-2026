@@ -850,12 +850,12 @@ test("BARQ Brain chat input is bounded and conversation-scoped", () => {
 test("BARQ Brain task cards stay linked to owner-scoped conversations and task lifecycle", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const migration = readFileSync(new URL("./migrations/0018_brain_task_cards.sql", import.meta.url), "utf8");
-  assert.match(source, /SELECT id FROM admin_brain_conversations WHERE id = \\? AND workspace_id = \\?/);
-  assert.match(source, /JOIN admin_tasks t ON t.id = c.task_id AND t.workspace_id = c.workspace_id/);
-  assert.match(source, /WHERE c.workspace_id = \\? AND c.conversation_id = \\?/);
-  assert.match(source, /INSERT INTO admin_brain_task_cards \\(task_id, conversation_id, workspace_id\\)/);
-  assert.match(migration, /FOREIGN KEY \\(task_id\\) REFERENCES admin_tasks\\(id\\) ON DELETE CASCADE/);
-  assert.match(migration, /FOREIGN KEY \\(conversation_id\\) REFERENCES admin_brain_conversations\\(id\\) ON DELETE CASCADE/);
+  assert.ok(source.includes("SELECT id FROM admin_brain_conversations WHERE id = ? AND workspace_id = ?"));
+  assert.ok(source.includes("JOIN admin_tasks t ON t.id = c.task_id AND t.workspace_id = c.workspace_id"));
+  assert.ok(source.includes("WHERE c.workspace_id = ? AND c.conversation_id = ?"));
+  assert.ok(source.includes("INSERT INTO admin_brain_task_cards (task_id, conversation_id, workspace_id)"));
+  assert.ok(migration.includes("FOREIGN KEY (task_id) REFERENCES admin_tasks(id) ON DELETE CASCADE"));
+  assert.ok(migration.includes("FOREIGN KEY (conversation_id) REFERENCES admin_brain_conversations(id) ON DELETE CASCADE"));
 });
 
 test("indexed knowledge stays outside system authority and remains explicitly untrusted", () => {
