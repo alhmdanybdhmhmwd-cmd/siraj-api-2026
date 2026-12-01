@@ -1917,6 +1917,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _showSettings() async {
     final baseController = TextEditingController(text: _apiBase);
     bool? saved;
+    var enteredBase = '';
     try {
       saved = await showModalBottomSheet<bool>(
         context: context,
@@ -1958,6 +1959,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           ),
         ),
       );
+      enteredBase = baseController.text;
     } finally {
       // Dispose the field controller as soon as the sheet route completes;
       // never keep it alive while the page starts rebuilding/loading.
