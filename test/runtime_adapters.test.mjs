@@ -58,6 +58,46 @@ test("OpenAI-compatible AI provider sends secure chat requests and normalizes th
   await assert.rejects(() => provider.run("test-model", { messages: [] }), /valid chat messages/);
 });
 
+test("OpenAI-compatible provider keeps vision and image generation on their matching endpoints", async () => {
+  const calls = [];
+  const provider = createOpenAiCompatibleAiProvider({
+    apiKey: "server-only-test-key",
+    visionModel: "vision-model",
+    imageModel: "image-model",
+    fetchImpl: async (url, init) => {
+      const body = JSON.parse(init.body);
+      calls.push({ url, body });
+      return new Response(JSON.stringify(
+        url.endsWith("/images/generations")
+          ? { data: [{ b64_json: "aGVsbG8=" }] }
+          : { choices: [{ message: { content: "Image understood" } }] }
+      ), { status: 200 });
+    }
+  });
+  const vision = await provider.run("cloudflare-vision-model", {
+    messages: [{ role: "user", content: "Describe this" }],
+    image: "data:image/png;base64,aGVsbG8="
+  });
+  assert.deepEqual(vision, { response: "Image understood" });
+  assert.equal(calls[0].body.model, "vision-model");
+  assert.deepEqual(calls[0].body.messages[0].content[1], {
+    type: "image_url",
+    image_url: { url: "data:image/png;base64,aGVsbG8=" }
+  });
+
+  const generated = await provider.run("cloudflare-image-model", {
+    prompt: "A simple test image",
+    steps: 4
+  });
+  assert.deepEqual(generated, { image: "aGVsbG8=" });
+  assert.equal(calls[1].url, "https://api.openai.com/v1/images/generations");
+  assert.equal(calls[1].body.model, "image-model");
+  const noImageModel = createOpenAiCompatibleAiProvider({ apiKey: "key" });
+  await assert.rejects(() => noImageModel.run("model", {
+    prompt: "test", steps: 4
+  }), /ai_image_model_not_configured/);
+});
+
 test("OpenAI-compatible AI provider fails closed on provider and response errors", async () => {
   const failed = createOpenAiCompatibleAiProvider({
     apiKey: "secret",
