@@ -38,7 +38,8 @@ export function createOpenAiCompatibleAiProvider({
   if (!secret) return null;
   if (typeof fetchImpl !== "function") throw new TypeError("AI transport must be fetch-compatible");
 
-  const endpoint = String(baseUrl || "").trim().replace(/\\/+$/, "");
+  let endpoint = String(baseUrl || "").trim();
+  while (endpoint.endsWith("/")) endpoint = endpoint.slice(0, -1);
   const parsedEndpoint = new URL(endpoint);
   if (parsedEndpoint.protocol !== "https:" && parsedEndpoint.hostname !== "localhost" &&
       parsedEndpoint.hostname !== "127.0.0.1") {
