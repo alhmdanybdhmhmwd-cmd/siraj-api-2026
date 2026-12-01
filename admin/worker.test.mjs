@@ -1,5 +1,6 @@
 import test from "node:test";
 import worker from "./worker.js";
+import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateImageGenerationInput, validateGeneratedImage, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
@@ -24,6 +25,65 @@ test("master owner login fails closed when the server-side owner code is not con
   assert.equal(result.status, 503);
   assert.deepEqual(await result.json(), { error: "owner_master_code_not_configured" });
   assert.equal(databaseCalls, 0);
+});
+
+test("master owner login creates an isolated device session and returns usable tokens", async () => {
+  const ownerCode = "BARQ-OWNER-TEST-CODE-2026";
+  const persisted = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async run() {
+              persisted.push({ sql, args, kind: "run" });
+              return { meta: { changes: 1 } };
+            },
+            async first() {
+              persisted.push({ sql, args, kind: "first" });
+              if (sql.includes("INSERT INTO admin_auth_rate_limits")) return { request_count: 1 };
+              return null;
+            }
+          };
+        }
+      };
+    },
+    async batch(statements) {
+      for (const statement of statements) {
+        await statement.run();
+      }
+      return statements.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
+  const response = await worker.fetch(
+    new Request("https://admin.example/v1/auth/master-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.10" },
+      body: JSON.stringify({ code: ownerCode, deviceName: "Trusted Android", platform: "android" })
+    }),
+    {
+      ADMIN_DB: db,
+      BARQ_ADMIN_MASTER_CODE_HASH: await sha256Hex(ownerCode),
+      BARQ_ADMIN_OWNER_SUBJECT: "barq-owner-test",
+      BARQ_ADMIN_JWT_SECRET: "x".repeat(40)
+    }
+  );
+
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.ok(payload.accessToken.split(".").length === 3);
+  assert.ok(payload.refreshToken.length >= 40);
+  assert.ok(payload.sessionId);
+  assert.ok(payload.deviceId);
+  const claims = JSON.parse(Buffer.from(payload.accessToken.split(".")[1], "base64url").toString());
+  assert.equal(claims.sub, "barq-owner-test");
+  assert.equal(claims.sid, payload.sessionId);
+  assert.equal(claims.did, payload.deviceId);
+  assert.equal(persisted.some(item => item.sql.includes("INSERT INTO admin_owner_devices") &&
+    item.args.includes("Trusted Android")), true);
+  assert.equal(persisted.some(item => item.sql.includes("INSERT INTO admin_owner_sessions") &&
+    item.args.includes(await sha256Hex(payload.refreshToken))), true);
+  assert.equal(persisted.some(item => item.args.includes(ownerCode)), false);
 });
 
 test("master owner login is a separate route and never embeds its secret in the worker source", () => {
