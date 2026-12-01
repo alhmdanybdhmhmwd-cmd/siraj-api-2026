@@ -2739,6 +2739,9 @@ async function handle(request, env) {
               INSERT OR IGNORE INTO admin_brain_task_cards (task_id, conversation_id, workspace_id)
               VALUES (?, ?, ?)
             `).bind(existing.id, conversationId, workspace).run();
+            await env.ADMIN_DB.prepare(
+              "UPDATE admin_brain_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?"
+            ).bind(conversationId, workspace).run();
           }
           return response({ task: existing, duplicate: true, conversationId,
             execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 200, allowedOrigin);
@@ -2751,6 +2754,9 @@ async function handle(request, env) {
         INSERT INTO admin_brain_task_cards (task_id, conversation_id, workspace_id)
         VALUES (?, ?, ?)
       `).bind(id, conversationId, workspace).run();
+      await env.ADMIN_DB.prepare(
+        "UPDATE admin_brain_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?"
+      ).bind(conversationId, workspace).run();
     }
     await audit(env, workspace, actor, "task.created", "task", id,
       { priority: parsed.value.priority, conversationId });
