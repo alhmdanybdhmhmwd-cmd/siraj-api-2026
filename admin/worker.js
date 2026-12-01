@@ -1105,6 +1105,65 @@ async function handle(request, env) {
   if (url.pathname === "/health") return response({ ok: true, service: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "barq-admin" : "barq-admin-preview" });
   if (!env.ADMIN_DB) return response({ error: "admin_database_unavailable" }, 503, allowedOrigin);
 
+  if (request.method === "POST" && url.pathname === "/v1/auth/master-login") {
+    const configuredHash = env.BARQ_ADMIN_MASTER_CODE_HASH || "";
+    const ownerSubject = env.BARQ_ADMIN_OWNER_SUBJECT || "";
+    if (!/^[a-f0-9]{64}$/i.test(configuredHash) || !ownerSubject ||
+        ownerSubject.length > 255 || !env.BARQ_ADMIN_JWT_SECRET ||
+        env.BARQ_ADMIN_JWT_SECRET.length < 32) {
+      return response({ error: "owner_master_code_not_configured" }, 503, allowedOrigin);
+    }
+    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    const loginBucket = "master-login:" + await authSha256Hex(clientIp);
+    if (!await consumeAdminAuthRateLimit(env, loginBucket, 5)) {
+      return response({ error: "auth_rate_limited", retryAfterSeconds: 60 }, 429, allowedOrigin);
+    }
+    const body = await readJson(request);
+    const code = typeof body?.code === "string" ? body.code : "";
+    if (code.length < 16 || code.length > 128 || !/^[A-Za-z0-9_-]+$/.test(code)) {
+      return response({ error: "master_code_invalid" }, 401, allowedOrigin);
+    }
+    const suppliedHash = await authSha256Hex(code);
+    let mismatch = 0;
+    for (let index = 0; index < 64; index++) {
+      mismatch |= suppliedHash.charCodeAt(index) ^ configuredHash.toLowerCase().charCodeAt(index);
+    }
+    if (mismatch !== 0) return response({ error: "master_code_invalid" }, 401, allowedOrigin);
+
+    const deviceId = crypto.randomUUID();
+    const sessionId = crypto.randomUUID();
+    const refreshToken = createRefreshToken();
+    const refreshHash = await authSha256Hex(refreshToken);
+    const deviceName = typeof body.deviceName === "string" ? body.deviceName.trim().slice(0, 80) : "";
+    const platform = body.platform === "ios" ? "ios" : "android";
+    await env.ADMIN_DB.batch([
+      env.ADMIN_DB.prepare(`
+        INSERT INTO admin_owner_devices (id, owner_subject, device_name, platform)
+        VALUES (?, ?, ?, ?)
+      `).bind(deviceId, ownerSubject,
+        deviceName || (platform === "ios" ? "iPhone" : "Android device"), platform),
+      env.ADMIN_DB.prepare(`
+        INSERT INTO admin_owner_sessions
+          (id, owner_subject, device_id, refresh_token_hash, refresh_expires_at)
+        VALUES (?, ?, ?, ?, datetime('now', '+30 days'))
+      `).bind(sessionId, ownerSubject, deviceId, refreshHash),
+      env.ADMIN_DB.prepare(`
+        INSERT INTO admin_owner_refresh_token_history (token_hash, session_id)
+        VALUES (?, ?)
+      `).bind(refreshHash, sessionId)
+    ]);
+    const workspace = await ensureWorkspace(env, { subject: ownerSubject });
+    await audit(env, workspace, { subject: ownerSubject, deviceId },
+      "auth.device.signed_in_with_master_code", "device", deviceId, { platform });
+    const accessToken = await createAdminAccessToken(
+      env.BARQ_ADMIN_JWT_SECRET, ownerSubject, sessionId, deviceId
+    );
+    return response({
+      accessToken, refreshToken, sessionId, deviceId, expiresIn: 600,
+      owner: { subject: ownerSubject }
+    }, 200, allowedOrigin);
+  }
+
   if (request.method === "POST" && url.pathname === "/v1/auth/exchange") {
     if (!env.BARQ_ADMIN_JWT_SECRET || env.BARQ_ADMIN_JWT_SECRET.length < 32 ||
         (!env.BARQ_ADMIN_OWNER_EMAIL && !env.BARQ_ADMIN_OWNER_SUBJECT)) {
