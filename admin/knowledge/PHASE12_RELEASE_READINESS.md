@@ -41,3 +41,14 @@
 
 ## العلاقة بالمرحلة 11
 بدء المرحلة 12 لا يغلق المرحلة 11 ولا ينقل نتائج CI تلقائياً. تبقى بوابات المرحلة 11 المفتوحة مسجلة حتى إتمامها بدليلها وموافقة المالك.
+
+## دفعة التنفيذ الأولى — تدقيق مسار النشر
+
+- أضيف workflow `.github/workflows/barq-cloudflare-wrangler-deploy.yml` إلى فرع المرحلة 12.
+- قُيد deploy الإنتاج بشرط تشغيل يدوي من `main` فقط، وربط بوابة GitHub Environment باسم `barq-production`.
+- رُبط deploy Preview ببوابة GitHub Environment باسم `barq-preview`.
+- أضيف فرع المرحلة 11 إلى فروع PR التي تشغل فحوص Wrangler dry-run فقط.
+- لم يُشغّل workflow يدوياً؛ لم يحدث deploy أو إنشاء موارد أو migrations.
+- **شرط خارجي غير منفذ:** يلزم ضبط Required reviewers وقواعد الحماية على GitHub Environments `barq-preview` و`barq-production`. وجود الاسم في YAML لا يضمن وجود مراجعين فعليين.
+- يجب اختبار فحوص dry-run على PR قبل اعتبار تعديل workflow متحققاً. لم تُنقل نتيجة run سابق إلى هذا التعديل.
+- نقطة المراجعة: PR #15 كان يسمح بتشغيل production deploy من workflow_dispatch بمجرد اختيار boolean؛ التعديل الحالي يضيف قيد الفرع وEnvironment protection، لكنه لا يعوض ضبط المراجعين في إعدادات المستودع.
