@@ -5,8 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:barq_admin/models.dart';
 
 void main() {
-
-  test('outbox keeps the same idempotency key after an interrupted request', () async {
+  test(
+    'outbox keeps the same idempotency key after an interrupted request',
+    () async {
     final pending = [
       {
         'idempotencyKey': 'stable-after-timeout',
@@ -32,8 +33,9 @@ void main() {
       return true;
     });
     expect(completed, isEmpty);
-    expect(attempts, 1);
-  });
+      expect(attempts, 1);
+    },
+  );
 
   test('admin task serialization preserves recovery checkpoint fields', () {
     final task = AdminTask.fromJson({
