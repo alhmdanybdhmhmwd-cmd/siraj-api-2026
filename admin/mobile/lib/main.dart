@@ -1916,7 +1916,872 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _showSettings() async {
     final baseController = TextEditingController(text: _apiBase);
-    final saved = await showModalBottomSheet<bool>(
+    bool? saved;
+    try {
+      saved = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: _surface,
+        builder: (sheetContext) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'إعداد الاتصال الآمن',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'عنوان خادم الإدارة فقط. تسجيل الدخول يتم عبر Google ولا تُدخل أي رمز يدويًا.',
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: baseController,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'عنوان خادم BARQ Admin',
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+                child: const Text('حفظ الاتصال'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      // Dispose the field controller as soon as the sheet route completes;
+      // never keep it alive while the page starts rebuilding/loading.
+      baseController.dispose();
+    }
+
+    if (!mounted || saved != true) return;
+
+    final base = baseController.text.trim().replaceFirst(RegExp(r'/+
+
+  Future<String> _requestImageAnalysis(
+    Uint8List bytes,
+    String mimeType,
+    String prompt,
+  ) async {
+    if (_apiBase.isEmpty || _token.isEmpty || !isValidAdminApiBase(_apiBase)) {
+      throw Exception('أكمل إعداد اتصال HTTPS وجلسة المالك أولًا');
+    }
+    if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) {
+      throw Exception('حجم الصورة يجب ألا يتجاوز 4 ميغابايت');
+    }
+    final response = await http
+        .post(
+          Uri.parse(_base + '/v1/brain/vision'),
+          headers: _headers,
+          body: jsonEncode({
+            'prompt': prompt.trim().isEmpty
+                ? 'حلل هذه الصورة واشرح ما يظهر فيها.'
+                : prompt.trim(),
+            'image': 'data:' + mimeType + ';base64,' + base64Encode(bytes),
+          }),
+        )
+        .timeout(const Duration(seconds: 90));
+    dynamic data;
+    try {
+      data = jsonDecode(response.body);
+    } on FormatException {
+      throw Exception(
+        'استجابة الخادم غير مفهومة؛ تحقق من اتصال Preview ثم أعد المحاولة',
+      );
+    }
+    if (response.statusCode != 200) {
+      final message = data is Map && data['error'] == 'admin_ai_unavailable'
+          ? 'خدمة الذكاء الاصطناعي غير مهيأة على الخادم بعد'
+          : data is Map && data['error'] == 'vision_model_license_required'
+              ? 'يلزم تفعيل اتفاقية ترخيص نموذج الرؤية في حساب Cloudflare قبل استخدام تحليل الصور'
+              : data is Map && data['error'] == 'image_too_large'
+                  ? 'الصورة أكبر من الحد المسموح'
+                  : data is Map && data['error'] == 'invalid_image_or_prompt'
+                      ? 'صيغة الصورة غير مدعومة أو لا يطابق محتواها نوعها؛ استخدم JPEG أو PNG أو WebP'
+                      : data is Map && data['error'] == 'vision_analysis_failed'
+                          ? 'تعذر على نموذج الرؤية تحليل الصورة؛ جرّب صورة أوضح أو أعد المحاولة'
+                          : 'تعذر تحليل الصورة (' +
+                              response.statusCode.toString() +
+                              ')';
+      throw Exception(message);
+    }
+    final answer = data is Map ? (data['answer'] ?? '').toString().trim() : '';
+    if (answer.isEmpty) throw Exception('لم يُرجع المساعد نتيجة');
+    return answer;
+  }
+
+  Future<Uint8List> _requestImageGeneration(String prompt) async {
+    if (_apiBase.isEmpty || _token.isEmpty || !isValidAdminApiBase(_apiBase)) {
+      throw Exception('أكمل إعداد اتصال HTTPS وجلسة المالك أولًا');
+    }
+    final response = await http
+        .post(
+          Uri.parse(_base + '/v1/brain/generate-image'),
+          headers: _headers,
+          body: jsonEncode({'prompt': prompt.trim()}),
+        )
+        .timeout(const Duration(seconds: 180));
+    dynamic data;
+    try {
+      data = jsonDecode(response.body);
+    } on FormatException {
+      throw Exception(
+        'استجابة الخادم غير مفهومة؛ تحقق من اتصال Preview ثم أعد المحاولة',
+      );
+    }
+    if (response.statusCode != 200) {
+      final message = data is Map && data['error'] == 'admin_ai_unavailable'
+          ? 'خدمة الذكاء الاصطناعي غير مهيأة على الخادم بعد'
+          : data is Map && data['error'] == 'invalid_image_prompt'
+              ? 'اكتب وصفًا للصورة لا يتجاوز 1600 حرف'
+              : data is Map &&
+                      data['error'] == 'image_generation_model_terms_required'
+                  ? 'يلزم قبول شروط نموذج إنشاء الصور في حساب Cloudflare قبل استخدامه'
+                  : data is Map && data['error'] == 'image_generation_failed'
+                      ? 'تعذر إنشاء الصورة؛ تحقق من تفعيل Workers AI ثم أعد المحاولة'
+                      : 'تعذر إنشاء الصورة (' +
+                          response.statusCode.toString() +
+                          ')';
+      throw Exception(message);
+    }
+    final imageUri = data is Map ? (data['image'] ?? '').toString() : '';
+    const prefix = 'data:image/jpeg;base64,';
+    if (!imageUri.startsWith(prefix))
+      throw Exception('لم يُرجع المساعد ملف صورة صالحًا');
+    final bytes = base64Decode(imageUri.substring(prefix.length));
+    if (bytes.length < 4 ||
+        bytes.length > 8 * 1024 * 1024 ||
+        bytes[0] != 0xff ||
+        bytes[1] != 0xd8 ||
+        bytes[2] != 0xff) {
+      throw Exception('ملف الصورة الناتج غير صالح أو يتجاوز الحجم المسموح');
+    }
+    return bytes;
+  }
+
+  Future<void> _showBrainChat() async {
+    if (_token.isEmpty || !_online) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('اتصل بخادم BARQ Admin أولًا لبدء محادثة محفوظة'),
+        ),
+      );
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    String? conversationId =
+        prefs.getString('barq_admin_brain_conversation_id');
+    final controller = TextEditingController();
+    final messages = <Map<String, String>>[];
+    var sending = false;
+
+    if (conversationId != null && conversationId.isNotEmpty) {
+      try {
+        final history = await _getJson(
+          '/v1/brain/conversations/$conversationId/messages',
+        );
+        for (final item in (history['messages'] as List? ?? const [])) {
+          if (item is Map) {
+            var content = (item['content'] ?? '').toString();
+            final sources = item['sources'];
+            if (sources is List && sources.isNotEmpty) {
+              final references = sources.whereType<Map>().map((source) {
+                final path = (source['sourcePath'] ?? '').toString();
+                final revision = (source['sourceRevision'] ?? '').toString();
+                return revision.isEmpty
+                    ? '• ' + path
+                    : '• ' + path + ' @ ' + revision;
+              }).join('\\n');
+              content += '\\n\\nالمصادر التي استند إليها:\\n' + references;
+            }
+            messages.add({
+              'role': (item['role'] ?? 'assistant').toString(),
+              'content': content,
+            });
+          }
+        }
+      } catch (_) {
+        conversationId = null;
+        await prefs.remove('barq_admin_brain_conversation_id');
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          Future<void> sendMessage() async {
+            final prompt = controller.text.trim();
+            if (prompt.isEmpty || sending) return;
+            controller.clear();
+            setDialogState(() {
+              messages.add({'role': 'user', 'content': prompt});
+              sending = true;
+            });
+            try {
+              Future<http.Response> submit() => http
+                  .post(
+                    Uri.parse(_base + '/v1/brain/chat'),
+                    headers: _headers,
+                    body: jsonEncode({
+                      'message': prompt,
+                      if (conversationId != null)
+                        'conversationId': conversationId,
+                    }),
+                  )
+                  .timeout(const Duration(seconds: 90));
+              var response = await submit();
+              if (response.statusCode == 401 && await _refreshSession()) {
+                response = await submit();
+              }
+              final data = Map<String, dynamic>.from(
+                jsonDecode(response.body) as Map,
+              );
+              final returnedConversationId =
+                  (data['conversationId'] ?? '').toString();
+              if (returnedConversationId.isNotEmpty) {
+                conversationId = returnedConversationId;
+                await prefs.setString(
+                  'barq_admin_brain_conversation_id',
+                  returnedConversationId,
+                );
+              }
+              if (response.statusCode != 200) {
+                throw Exception(
+                  (data['error'] ?? 'تعذر الحصول على رد المساعد').toString(),
+                );
+              }
+              if (conversationId == null || conversationId!.isEmpty) {
+                throw Exception('لم يُرجع الخادم رقم المحادثة');
+              }
+              var answer = (data['answer'] ?? '').toString();
+              final sources = data['sources'];
+              if (sources is List && sources.isNotEmpty) {
+                final references = sources.whereType<Map>().map((source) {
+                  final path = (source['sourcePath'] ?? '').toString();
+                  final revision = (source['sourceRevision'] ?? '').toString();
+                  return revision.isEmpty
+                      ? '• ' + path
+                      : '• ' + path + ' @ ' + revision;
+                }).join('\n');
+                answer += '\n\nالمصادر التي استند إليها:\n' + references;
+              }
+              setDialogState(() {
+                messages.add({'role': 'assistant', 'content': answer});
+              });
+            } catch (error) {
+              setDialogState(() {
+                messages.add({
+                  'role': 'error',
+                  'content': error.toString().replaceFirst('Exception: ', ''),
+                });
+              });
+            } finally {
+              setDialogState(() => sending = false);
+            }
+          }
+
+          return Dialog(
+            insetPadding: const EdgeInsets.all(12),
+            child: SizedBox(
+              width: 620,
+              height: MediaQuery.of(dialogContext).size.height * .82,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        const CircleAvatar(
+                          backgroundColor: Color(0x332785FF),
+                          child: Icon(Icons.auto_awesome, color: _blue),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'محادثة BARQ Brain',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 17),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: sending
+                              ? null
+                              : () async {
+                                  conversationId = null;
+                                  messages.clear();
+                                  await prefs.remove(
+                                      'barq_admin_brain_conversation_id');
+                                  setDialogState(() {});
+                                },
+                          child: const Text('محادثة جديدة'),
+                        ),
+                        IconButton(
+                          onPressed: sending
+                              ? null
+                              : () => Navigator.pop(dialogContext),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    const Divider(),
+                    Expanded(
+                      child: messages.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'ابدأ بسؤالي عن برق أو اطلب مني مراجعة مشكلة أو بناء ميزة. سأستند إلى مصادر المشروع المفهرسة وأوضح ما لم أتحقق منه.',
+                                textAlign: TextAlign.center,
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: messages.length,
+                              itemBuilder: (context, index) {
+                                final item = messages[index];
+                                final role = item['role'];
+                                final isOwner = role == 'user';
+                                final isError = role == 'error';
+                                return Align(
+                                  alignment: isOwner
+                                      ? Alignment.centerLeft
+                                      : Alignment.centerRight,
+                                  child: Container(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 520),
+                                    margin:
+                                        const EdgeInsets.symmetric(vertical: 5),
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: isError
+                                          ? Colors.red.withValues(alpha: .15)
+                                          : isOwner
+                                              ? _blue.withValues(alpha: .20)
+                                              : _surface,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child:
+                                        SelectableText(item['content'] ?? ''),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                    if (sending)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 10),
+                            Text('BARQ Brain يراجع سياق المشروع ويكتب الرد...'),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: controller,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.newline,
+                      decoration: const InputDecoration(
+                        hintText: 'اكتب رسالتك إلى BARQ Brain...',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: sending ? null : sendMessage,
+                        icon: const Icon(Icons.send),
+                        label: const Text('إرسال'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    controller.dispose();
+  }
+
+  Future<void> _showImageGeneration() async {
+    if (_apiBase.isEmpty || _token.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اضبط اتصال الخادم وجلسة المالك أولًا')),
+      );
+      return;
+    }
+    final promptController = TextEditingController();
+    Uint8List? generatedBytes;
+    bool busy = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _surface,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              18,
+              18,
+              MediaQuery.of(context).viewInsets.bottom + 20,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * .86,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'إنشاء صورة مع BARQ Brain',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'اكتب وصفًا واضحًا للصورة. سيُنشئها المساعد ثم يعرضها هنا لتتمكن من مشاركتها أو إرسالها من هاتفك.',
+                      style: TextStyle(color: Colors.white60, fontSize: 12),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: promptController,
+                      maxLines: 4,
+                      maxLength: 1600,
+                      decoration: const InputDecoration(
+                        labelText: 'صف الصورة التي تريد إنشاءها',
+                        hintText:
+                            'مثال: مشهد سينمائي لمدينة مستقبلية يضيئها البرق الأزرق...',
+                      ),
+                    ),
+                    if (generatedBytes != null) ...[
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.memory(
+                          generatedBytes!,
+                          fit: BoxFit.contain,
+                          height: 300,
+                          width: double.infinity,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          try {
+                            await Share.shareXFiles([
+                              XFile.fromData(
+                                generatedBytes!,
+                                mimeType: 'image/jpeg',
+                                name: 'barq-brain-image.jpg',
+                              ),
+                            ], text: 'صورة أنشأها BARQ Brain');
+                          } catch (error) {
+                            if (mounted)
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'تعذرت مشاركة الصورة: ' + error.toString(),
+                                  ),
+                                ),
+                              );
+                          }
+                        },
+                        icon: const Icon(Icons.share_outlined),
+                        label: const Text('مشاركة الصورة أو إرسالها'),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              final prompt = promptController.text.trim();
+                              if (prompt.isEmpty) {
+                                ScaffoldMessenger.of(this.context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('اكتب وصف الصورة أولًا'),
+                                  ),
+                                );
+                                return;
+                              }
+                              setSheetState(() {
+                                busy = true;
+                                generatedBytes = null;
+                              });
+                              try {
+                                final image = await _requestImageGeneration(
+                                  prompt,
+                                );
+                                if (sheetContext.mounted)
+                                  setSheetState(() {
+                                    generatedBytes = image;
+                                    busy = false;
+                                  });
+                              } catch (error) {
+                                if (sheetContext.mounted)
+                                  setSheetState(() => busy = false);
+                                if (mounted)
+                                  ScaffoldMessenger.of(this.context)
+                                      .showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        error.toString().replaceFirst(
+                                              'Exception: ',
+                                              '',
+                                            ),
+                                      ),
+                                    ),
+                                  );
+                              }
+                            },
+                      icon: busy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.auto_awesome),
+                      label: Text(
+                        busy
+                            ? 'جارٍ إنشاء الصورة...'
+                            : generatedBytes == null
+                                ? 'أنشئ الصورة'
+                                : 'أنشئ صورة أخرى',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed:
+                          busy ? null : () => Navigator.pop(sheetContext),
+                      child: const Text('إغلاق'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    promptController.dispose();
+  }
+
+  Future<void> _showVisionAnalysis() async {
+    if (_apiBase.isEmpty || _token.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اضبط اتصال الخادم وجلسة المالك أولًا')),
+      );
+      return;
+    }
+    final picker = ImagePicker();
+    final promptController = TextEditingController(
+      text: 'حلل الصورة بالتفصيل، واشرح العناصر المهمة وأي نص ظاهر فيها.',
+    );
+    Uint8List? selectedBytes;
+    String selectedMime = 'image/jpeg';
+    String selectedName = '';
+    bool busy = false;
+    String? result;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _surface,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              18,
+              18,
+              MediaQuery.of(context).viewInsets.bottom + 20,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * .82,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'تحليل صورة مع BARQ Brain',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'اختر صورة من المعرض أو التقط صورة بالكاميرا. الحد الأقصى 4 ميغابايت، ولا تُحفظ الصورة على الخادم.',
+                      style: TextStyle(color: Colors.white60, fontSize: 12),
+                    ),
+                    const SizedBox(height: 14),
+                    if (selectedBytes == null)
+                      Container(
+                        height: 150,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF202B42),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 42,
+                              color: Colors.white54,
+                            ),
+                            SizedBox(height: 8),
+                            Text(
+                              'لم يتم اختيار صورة بعد',
+                              style: TextStyle(color: Colors.white60),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.memory(
+                          selectedBytes!,
+                          height: 210,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    if (selectedName.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        selectedName,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.white54,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () async {
+                                    final file = await picker.pickImage(
+                                      source: ImageSource.gallery,
+                                      imageQuality: 82,
+                                      maxWidth: 1920,
+                                      maxHeight: 1920,
+                                    );
+                                    if (file == null) return;
+                                    final bytes = await file.readAsBytes();
+                                    final ext =
+                                        file.name.toLowerCase().split('.').last;
+                                    final mime = ext == 'png'
+                                        ? 'image/png'
+                                        : ext == 'webp'
+                                            ? 'image/webp'
+                                            : (ext == 'jpg' || ext == 'jpeg')
+                                                ? 'image/jpeg'
+                                                : '';
+                                    if (mime.isEmpty) {
+                                      ScaffoldMessenger.of(this.context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'صيغة الصورة غير مدعومة؛ استخدم JPEG أو PNG أو WebP',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    if (bytes.length > 4 * 1024 * 1024) {
+                                      ScaffoldMessenger.of(
+                                        this.context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'اختر صورة لا تتجاوز 4 ميغابايت',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    setSheetState(() {
+                                      selectedBytes = bytes;
+                                      selectedMime = mime;
+                                      selectedName = file.name;
+                                    });
+                                  },
+                            icon: const Icon(Icons.photo_library_outlined),
+                            label: const Text('المعرض'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () async {
+                                    final file = await picker.pickImage(
+                                      source: ImageSource.camera,
+                                      imageQuality: 82,
+                                      maxWidth: 1920,
+                                      maxHeight: 1920,
+                                    );
+                                    if (file == null) return;
+                                    final bytes = await file.readAsBytes();
+                                    final ext =
+                                        file.name.toLowerCase().split('.').last;
+                                    final mime = ext == 'png'
+                                        ? 'image/png'
+                                        : ext == 'webp'
+                                            ? 'image/webp'
+                                            : (ext == 'jpg' || ext == 'jpeg')
+                                                ? 'image/jpeg'
+                                                : '';
+                                    if (mime.isEmpty) {
+                                      ScaffoldMessenger.of(this.context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'صيغة الصورة غير مدعومة؛ استخدم JPEG أو PNG أو WebP',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    if (bytes.length > 4 * 1024 * 1024) {
+                                      ScaffoldMessenger.of(
+                                        this.context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'اختر صورة لا تتجاوز 4 ميغابايت',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    setSheetState(() {
+                                      selectedBytes = bytes;
+                                      selectedMime = mime;
+                                      selectedName = file.name;
+                                    });
+                                  },
+                            icon: const Icon(Icons.camera_alt_outlined),
+                            label: const Text('الكاميرا'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: promptController,
+                      maxLines: 3,
+                      maxLength: 2000,
+                      decoration: const InputDecoration(
+                        labelText: 'ماذا تريد أن تعرف عن الصورة؟',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: busy || selectedBytes == null
+                          ? null
+                          : () async {
+                              setSheetState(() => busy = true);
+                              try {
+                                result = await _requestImageAnalysis(
+                                  selectedBytes!,
+                                  selectedMime,
+                                  promptController.text,
+                                );
+                                if (sheetContext.mounted)
+                                  Navigator.pop(sheetContext);
+                                if (mounted && result != null) {
+                                  await showDialog<void>(
+                                    context: this.context,
+                                    builder: (dialogContext) => AlertDialog(
+                                      title: const Text('نتيجة تحليل الصورة'),
+                                      content: SingleChildScrollView(
+                                        child: SelectableText(result!),
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialogContext),
+                                          child: const Text('إغلاق'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                }
+                              } catch (error) {
+                                setSheetState(() => busy = false);
+                                if (mounted)
+                                  ScaffoldMessenger.of(this.context)
+                                      .showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        error.toString().replaceFirst(
+                                              'Exception: ',
+                                              '',
+                                            ),
+                                      ),
+                                    ),
+                                  );
+                              }
+                            },
+                      icon: busy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.auto_awesome),
+                      label: Text(
+                        busy ? 'جارٍ تحليل الصورة...' : 'حلّل الصورة',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    promptController.dispose();
+  }
+
+  Future<void> _showCreateTask({bool assistant = false}) async {
+    final titleController = TextEditingController();
+    final descriptionController = TextEditingController();
+    final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: _surface,
@@ -1931,47 +2796,2413 @@ class _AdminHomePageState extends State<AdminHomePage>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'إعداد الاتصال الآمن',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            Text(
+              assistant ? 'مهمة جديدة إلى BARQ Brain' : 'إضافة مهمة',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'عنوان خادم الإدارة فقط. تسجيل الدخول يتم عبر Google ولا تُدخل أي رمز يدويًا.',
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             TextField(
-              controller: baseController,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'عنوان خادم BARQ Admin',
+              controller: titleController,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: assistant
+                    ? 'ما الذي تريد من المساعد إنجازه؟'
+                    : 'عنوان المهمة',
               ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: descriptionController,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'التفاصيل والسياق'),
             ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('حفظ الاتصال'),
+              child: const Text('حفظ المهمة'),
             ),
           ],
         ),
       ),
     );
-    if (saved == true) {
-      final base = baseController.text.trim().replaceFirst(RegExp(r'/+$'), '');
-      if (!isValidAdminApiBase(base)) {
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('أدخل عنوان HTTPS صحيحًا لخادم الإدارة'),
+    if (result == true) {
+      final title = titleController.text.trim();
+      final details = descriptionController.text.trim();
+      await _createTask(
+        assistant && !title.startsWith('BARQ Brain')
+            ? 'BARQ Brain: ' + title
+            : title,
+        details,
+      );
+    }
+    titleController.dispose();
+    descriptionController.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'BARQ Admin',
+              style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .2),
             ),
-          );
-      } else {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('barq_admin_api_base', base);
-        await _load();
+            Text(
+              _connectionMessage,
+              style: TextStyle(
+                fontSize: 11,
+                color: _online ? const Color(0xFF6DD6A4) : Colors.white60,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'مساحة النمو والإطلاق',
+            icon: const Icon(Icons.rocket_launch_outlined),
+            onSelected: (value) {
+              final target = switch (value) {
+                'readiness' => 7,
+                'campaigns' => 8,
+                _ => 9,
+              };
+              setState(() => _tab = target);
+              if (value == 'readiness') _loadLaunchReadiness();
+              if (value == 'campaigns') _loadCampaignDrafts();
+              if (value == 'metrics') _loadGrowthMetrics();
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'readiness',
+                child: Text('جاهزية الإطلاق'),
+              ),
+              PopupMenuItem(
+                value: 'campaigns',
+                child: Text('مسودات التسويق'),
+              ),
+              PopupMenuItem(
+                value: 'metrics',
+                child: Text('مؤشرات النمو'),
+              ),
+            ],
+          ),
+          IconButton(
+            tooltip: 'إعدادات الاتصال',
+            onPressed: _showSettings,
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          IconButton(
+            tooltip: 'الأجهزة',
+            onPressed: _token.isEmpty ? null : _showDevices,
+            icon: const Icon(Icons.devices_outlined),
+          ),
+          IconButton(
+            tooltip: 'إنهاء الجلسة',
+            onPressed: _token.isEmpty ? null : _logout,
+            icon: const Icon(Icons.logout),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: _loading && _tasks.isEmpty
+            ? const Center(child: CircularProgressIndicator())
+            : IndexedStack(
+                index: _tab,
+                children: [
+                  _dashboard(),
+                  _tasksView(),
+                  _approvalsView(),
+                  _auditView(),
+                  _platformUsersView(),
+                  _platformGroupsView(),
+                  _platformOverviewView(),
+                  _launchReadinessView(),
+                  _campaignDraftsView(),
+                  _growthMetricsView(),
+                  _brainDiagnosisView(),
+                  _platformScheduleView(),
+                ],
+              ),
+      ),
+      floatingActionButton: _tab == 1
+          ? FloatingActionButton.extended(
+              onPressed: () => _showCreateTask(),
+              icon: const Icon(Icons.add),
+              label: const Text('مهمة جديدة'),
+            )
+          : _tab == 0
+              ? FloatingActionButton.extended(
+                  onPressed: () => _showCreateTask(assistant: true),
+                  icon: const Icon(Icons.bolt),
+                  label: const Text('اسأل BARQ Brain'),
+                )
+              : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab < 7 ? _tab : 0,
+        onDestinationSelected: (value) {
+          setState(() => _tab = value);
+          if (value == 4) _loadPlatformUsers(page: 1);
+          if (value == 5) _loadPlatformGroups(page: 1);
+          if (value == 6) _loadPlatformOverview();
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: 'الرئيسية',
+          ),
+          NavigationDestination(icon: Icon(Icons.task_alt), label: 'المهام'),
+          NavigationDestination(
+            icon: Icon(Icons.verified_user_outlined),
+            label: 'الموافقات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            label: 'السجل',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.people_outline),
+            selectedIcon: Icon(Icons.people),
+            label: 'المستخدمون',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.groups_outlined),
+            selectedIcon: Icon(Icons.groups),
+            label: 'المجموعات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.admin_panel_settings_outlined),
+            selectedIcon: Icon(Icons.admin_panel_settings),
+            label: 'إدارة المنصة',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _loadLaunchReadiness() async {
+    final requestVersion = ++_launchReadinessRequestVersion;
+    if (_token.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _launchReadinessItems = defaultLaunchReadinessItems();
+        _launchReadinessLoading = false;
+        _launchReadinessError = 'سجّل الدخول بحساب المالك لمزامنة لوحة الإطلاق';
+      });
+      return;
+    }
+    setState(() {
+      _launchReadinessLoading = true;
+      _launchReadinessError = '';
+    });
+    try {
+      final data = await _getJson('/v1/launch/readiness');
+      if (!mounted || requestVersion != _launchReadinessRequestVersion) return;
+      final rawItems = data['items'] as List? ?? const [];
+      setState(() {
+        _launchReadinessItems = rawItems
+            .whereType<Map>()
+            .map((item) => LaunchReadinessItem.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _launchReadinessRequestVersion) return;
+      setState(() {
+        _launchReadinessError =
+            error.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted && requestVersion == _launchReadinessRequestVersion) {
+        setState(() => _launchReadinessLoading = false);
       }
     }
-    baseController.dispose();
+  }
+
+  Future<void> _editLaunchReadiness(LaunchReadinessItem item) async {
+    if (_token.isEmpty || item.id.isEmpty || item.id == 'release_approval')
+      return;
+    final evidenceController = TextEditingController(text: item.evidence);
+    var selectedStatus =
+        item.status == LaunchReadinessStatus.ownerApprovalRequired
+            ? LaunchReadinessStatus.notStarted.wireValue
+            : item.status.wireValue;
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('تحديث بند جاهزية الإطلاق'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(item.title,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedStatus,
+                  decoration: const InputDecoration(labelText: 'الحالة'),
+                  items: [
+                    DropdownMenuItem(
+                      value: LaunchReadinessStatus.notStarted.wireValue,
+                      child: Text(LaunchReadinessStatus.notStarted.label),
+                    ),
+                    DropdownMenuItem(
+                      value: LaunchReadinessStatus.inProgress.wireValue,
+                      child: Text(LaunchReadinessStatus.inProgress.label),
+                    ),
+                    DropdownMenuItem(
+                      value: LaunchReadinessStatus.blocked.wireValue,
+                      child: Text(LaunchReadinessStatus.blocked.label),
+                    ),
+                    DropdownMenuItem(
+                      value: LaunchReadinessStatus.verified.wireValue,
+                      child: Text(LaunchReadinessStatus.verified.label),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => selectedStatus = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: evidenceController,
+                  maxLines: 3,
+                  maxLength: 1000,
+                  decoration: const InputDecoration(
+                    labelText: 'الدليل أو سبب العائق',
+                    hintText: 'اكتب مرجع الاختبار أو وصف العائق',
+                  ),
+                ),
+                const Text(
+                  'عند اختيار «تم التحقق» يجب إرفاق دليل واضح. هذا لا يوافق على النشر.',
+                  style: TextStyle(color: Colors.white60, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final evidence = evidenceController.text.trim();
+                if (selectedStatus ==
+                        LaunchReadinessStatus.verified.wireValue &&
+                    evidence.length < 8) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('أرفق دليلًا لا يقل عن 8 أحرف قبل التحقق'),
+                    ),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, {
+                  'status': selectedStatus,
+                  'evidence': evidence,
+                });
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    evidenceController.dispose();
+    if (result == null) return;
+    try {
+      final response = await http
+          .patch(
+            Uri.parse(
+                _base + '/v1/launch/readiness/' + Uri.encodeComponent(item.id)),
+            headers: _headers,
+            body: jsonEncode(result),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode != 200) {
+        final data = jsonDecode(response.body);
+        final error = data is Map ? data['error']?.toString() : null;
+        throw Exception(error == 'owner_release_approval_is_separate'
+            ? 'اعتماد الإصدار النهائي يحتاج موافقة مستقلة خارج قائمة المتابعة'
+            : 'تعذر حفظ بند الجاهزية');
+      }
+      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      final updatedItem = LaunchReadinessItem.fromJson(
+        Map<String, dynamic>.from(data['item'] as Map),
+      );
+      if (!mounted) return;
+      setState(() {
+        _launchReadinessItems = _launchReadinessItems
+            .map((current) =>
+                current.id == updatedItem.id ? updatedItem : current)
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _initializeLaunchReadiness() async {
+    if (_token.isEmpty) {
+      await _loadLaunchReadiness();
+      return;
+    }
+    setState(() {
+      _launchReadinessLoading = true;
+      _launchReadinessError = '';
+    });
+    try {
+      final response = await http
+          .post(
+            Uri.parse(_base + '/v1/launch/readiness/initialize'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode != 200) {
+        throw Exception(
+            'تعذر تهيئة لوحة الإطلاق؛ تحقق من تطبيق تحديث قاعدة البيانات');
+      }
+      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      final rawItems = data['items'] as List? ?? const [];
+      if (!mounted) return;
+      setState(() {
+        _launchReadinessItems = rawItems
+            .whereType<Map>()
+            .map((item) => LaunchReadinessItem.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _launchReadinessError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _launchReadinessLoading = false);
+    }
+  }
+
+  Future<void> _loadGrowthMetrics() async {
+    final requestVersion = ++_growthMetricsRequestVersion;
+    if (_token.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _growthMetrics = [];
+        _growthMetricsLoading = false;
+        _growthMetricsError = 'سجّل الدخول بحساب المالك لعرض مؤشرات النمو';
+      });
+      return;
+    }
+    setState(() {
+      _growthMetricsLoading = true;
+      _growthMetricsError = '';
+    });
+    try {
+      final data = await _getJson('/v1/launch/growth-metrics');
+      if (!mounted || requestVersion != _growthMetricsRequestVersion) return;
+      final rawMetrics = data['metrics'] as List? ?? const [];
+      setState(() {
+        _growthMetrics = rawMetrics
+            .whereType<Map>()
+            .map((item) => GrowthMetric.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList(growable: false);
+      });
+      await Future.wait([_loadGrowthFeedback(), _loadGrowthExperiments()]);
+    } catch (error) {
+      if (!mounted || requestVersion != _growthMetricsRequestVersion) return;
+      setState(() => _growthMetricsError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _growthMetricsRequestVersion) {
+        setState(() => _growthMetricsLoading = false);
+      }
+    }
+  }
+
+  Future<void> _loadGrowthFeedback() async {
+    if (_token.isEmpty) return;
+    setState(() {
+      _growthFeedbackLoading = true;
+      _growthFeedbackError = '';
+    });
+    try {
+      final data = await _getJson('/v1/launch/feedback');
+      if (!mounted) return;
+      setState(() {
+        _growthFeedback = (data['feedback'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (mounted)
+        setState(() => _growthFeedbackError =
+            error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _growthFeedbackLoading = false);
+    }
+  }
+
+  Future<void> _loadGrowthExperiments() async {
+    if (_token.isEmpty) return;
+    setState(() {
+      _growthExperimentsLoading = true;
+      _growthExperimentsError = '';
+    });
+    try {
+      final data = await _getJson('/v1/launch/experiments');
+      if (!mounted) return;
+      setState(() {
+        _growthExperiments = (data['experiments'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (mounted)
+        setState(() => _growthExperimentsError =
+            error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _growthExperimentsLoading = false);
+    }
+  }
+
+  Future<void> _createGrowthFeedback() async {
+    if (_token.isEmpty) return;
+    final titleController = TextEditingController();
+    final detailsController = TextEditingController();
+    var category = 'product';
+    final input = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('تسجيل ملاحظة أو اقتراح'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleController,
+                  maxLength: 160,
+                  decoration: const InputDecoration(labelText: 'العنوان'),
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: category,
+                  decoration: const InputDecoration(labelText: 'التصنيف'),
+                  items: const [
+                    DropdownMenuItem(value: 'product', child: Text('المنتج')),
+                    DropdownMenuItem(
+                        value: 'usability', child: Text('سهولة الاستخدام')),
+                    DropdownMenuItem(
+                        value: 'reliability', child: Text('الاعتمادية')),
+                    DropdownMenuItem(
+                        value: 'marketing', child: Text('التسويق')),
+                    DropdownMenuItem(value: 'other', child: Text('أخرى')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => category = value);
+                  },
+                ),
+                TextField(
+                  controller: detailsController,
+                  maxLength: 4000,
+                  maxLines: 5,
+                  decoration: const InputDecoration(labelText: 'التفاصيل'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (titleController.text.trim().isEmpty ||
+                    detailsController.text.trim().isEmpty) return;
+                Navigator.pop(dialogContext, {
+                  'title': titleController.text.trim(),
+                  'details': detailsController.text.trim(),
+                  'category': category,
+                });
+              },
+              child: const Text('حفظ الملاحظة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleController.dispose();
+    detailsController.dispose();
+    if (input == null) return;
+    try {
+      await http
+          .post(
+            Uri.parse(_base + '/v1/launch/feedback'),
+            headers: _headers,
+            body: jsonEncode(input),
+          )
+          .timeout(const Duration(seconds: 18))
+          .then((response) {
+        if (response.statusCode != 201) {
+          throw Exception('تعذر حفظ الملاحظة');
+        }
+      });
+      await _loadGrowthFeedback();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Future<void> _createGrowthExperiment() async {
+    if (_token.isEmpty) return;
+    final titleController = TextEditingController();
+    final hypothesisController = TextEditingController();
+    final metricController = TextEditingController();
+    final audienceController = TextEditingController();
+    final input = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('مسودة تجربة نمو'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                  controller: titleController,
+                  maxLength: 160,
+                  decoration: const InputDecoration(labelText: 'اسم التجربة')),
+              TextField(
+                  controller: hypothesisController,
+                  maxLength: 2000,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'الفرضية')),
+              TextField(
+                  controller: metricController,
+                  maxLength: 200,
+                  decoration: const InputDecoration(labelText: 'مقياس النجاح')),
+              TextField(
+                  controller: audienceController,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                      labelText: 'الجمهور المستهدف (اختياري)')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              if (titleController.text.trim().isEmpty ||
+                  hypothesisController.text.trim().isEmpty ||
+                  metricController.text.trim().isEmpty) return;
+              Navigator.pop(dialogContext, {
+                'title': titleController.text.trim(),
+                'hypothesis': hypothesisController.text.trim(),
+                'successMetric': metricController.text.trim(),
+                'audience': audienceController.text.trim(),
+              });
+            },
+            child: const Text('حفظ كمسودة'),
+          ),
+        ],
+      ),
+    );
+    titleController.dispose();
+    hypothesisController.dispose();
+    metricController.dispose();
+    audienceController.dispose();
+    if (input == null) return;
+    try {
+      final response = await http
+          .post(
+            Uri.parse(_base + '/v1/launch/experiments'),
+            headers: _headers,
+            body: jsonEncode(input),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode != 201) throw Exception('تعذر حفظ تجربة النمو');
+      await _loadGrowthExperiments();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Future<void> _convertGrowthFeedbackToTask(String feedbackId) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse(_base + '/v1/launch/feedback/convert-task'),
+            headers: _headers,
+            body: jsonEncode({'feedbackId': feedbackId}),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode != 200)
+        throw Exception('تعذر تحويل الملاحظة إلى مهمة');
+      await _loadGrowthFeedback();
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Widget _growthMetricsView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'العودة للرئيسية',
+                onPressed: () => setState(() => _tab = 0),
+                icon: const Icon(Icons.arrow_forward),
+              ),
+              const Expanded(
+                child: Text(
+                  'مؤشرات النمو',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+              ),
+              IconButton(
+                tooltip: 'تحديث المؤشرات',
+                onPressed: _growthMetricsLoading ? null : _loadGrowthMetrics,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          const Text(
+            'تعرض هذه الصفحة مؤشرات الاستحواذ والتفعيل والتفاعل والاحتفاظ والإحالات والحملات. لا تُعرض أرقام تقديرية؛ كل قيمة تحتاج مصدرًا موثوقًا وتاريخ تحديث ونطاقًا واضحًا.',
+            style: TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          if (_token.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: _createGrowthFeedback,
+                  icon: const Icon(Icons.feedback_outlined),
+                  label: const Text('تسجيل ملاحظة'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _createGrowthExperiment,
+                  icon: const Icon(Icons.science_outlined),
+                  label: const Text('إنشاء تجربة نمو'),
+                ),
+              ],
+            ),
+          ],
+          if (_growthFeedbackError.isNotEmpty)
+            _emptyState('تعذر تحميل الملاحظات', _growthFeedbackError),
+          if (_growthFeedbackLoading) const LinearProgressIndicator(),
+          if (_growthFeedback.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Text('ملاحظات المستخدمين والتحسين',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          ],
+          for (final item in _growthFeedback)
+            Card(
+              child: ListTile(
+                title: Text((item['title'] ?? '').toString()),
+                subtitle: Text(
+                  '${item['category']} • ${item['status']}\n${item['details']}',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                isThreeLine: true,
+                trailing: item['status'] == 'converted_to_task'
+                    ? const Icon(Icons.task_alt, color: _gold)
+                    : IconButton(
+                        tooltip: 'تحويل إلى مهمة',
+                        onPressed: () => _convertGrowthFeedbackToTask(
+                          (item['id'] ?? '').toString(),
+                        ),
+                        icon: const Icon(Icons.add_task),
+                      ),
+              ),
+            ),
+          if (_growthExperimentsError.isNotEmpty)
+            _emptyState('تعذر تحميل التجارب', _growthExperimentsError),
+          if (_growthExperimentsLoading) const LinearProgressIndicator(),
+          if (_growthExperiments.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Text('تجارب النمو المحفوظة كمسودات',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          ],
+          for (final experiment in _growthExperiments)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.science_outlined, color: _blue),
+                title: Text((experiment['title'] ?? '').toString()),
+                subtitle: Text(
+                  '${experiment['hypothesis']}\nمقياس النجاح: ${experiment['successMetric']}',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                isThreeLine: true,
+                trailing: const Text('مسودة'),
+              ),
+            ),
+          if (_growthMetricsLoading) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(),
+          ],
+          if (_growthMetricsError.isNotEmpty)
+            _emptyState('المؤشرات غير متاحة', _growthMetricsError),
+          if (_token.isEmpty)
+            const Text(
+              'سجّل الدخول بحساب المالك لعرض حالة مصادر المؤشرات.',
+              style: TextStyle(color: Colors.white60, fontSize: 12),
+            ),
+          for (final metric in _growthMetrics)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.query_stats, color: _blue),
+                title: Text(metric.label,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text(
+                  'القيمة: غير متاحة حتى ربط المصدر الموثوق\n'
+                  'المصدر: ${metric.sourceId} (${metric.sourceStatus}) • الفترة: ${metric.periodKey}\n'
+                  'النطاق: ${metric.scope} • الثقة: ${metric.confidence}\n'
+                  'آخر تحديث: ${metric.observedAt ?? 'لا توجد بيانات بعد'}',
+                  style: const TextStyle(height: 1.5, fontSize: 12),
+                ),
+                isThreeLine: true,
+                trailing: const Icon(Icons.info_outline, color: Colors.white54),
+              ),
+            ),
+          const SizedBox(height: 8),
+          const Text(
+            'سبب عدم توفر الأرقام حاليًا: لم يتم ربط مصدر تحليلات BARQ موثوق بعد. لن تُستخدم بيانات تجريبية أو أرقام مصطنعة.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+          ),
+        ],
+      );
+
+  Future<void> _loadCampaignDrafts() async {
+    final requestVersion = ++_campaignDraftsRequestVersion;
+    if (_token.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _campaignDrafts = [];
+        _campaignDraftsLoading = false;
+        _campaignDraftsError = 'سجّل الدخول بحساب المالك لعرض مسودات التسويق';
+      });
+      return;
+    }
+    setState(() {
+      _campaignDraftsLoading = true;
+      _campaignDraftsError = '';
+    });
+    try {
+      final data = await _getJson('/v1/launch/campaign-drafts');
+      if (!mounted || requestVersion != _campaignDraftsRequestVersion) return;
+      final rawDrafts = data['drafts'] as List? ?? const [];
+      setState(() {
+        _campaignDrafts = rawDrafts
+            .whereType<Map>()
+            .map((item) => CampaignDraft.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _campaignDraftsRequestVersion) return;
+      setState(() => _campaignDraftsError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _campaignDraftsRequestVersion) {
+        setState(() => _campaignDraftsLoading = false);
+      }
+    }
+  }
+
+  Future<void> _createCampaignDraft() async {
+    if (_token.isEmpty) return;
+    final titleController = TextEditingController();
+    final contentController = TextEditingController();
+    var language = 'ar';
+    var channel = 'social';
+    final draftInput = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('مسودة تسويقية جديدة'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: titleController,
+                  maxLength: 160,
+                  decoration: const InputDecoration(labelText: 'عنوان المسودة'),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: language,
+                  decoration: const InputDecoration(labelText: 'اللغة'),
+                  items: const [
+                    DropdownMenuItem(value: 'ar', child: Text('العربية')),
+                    DropdownMenuItem(value: 'en', child: Text('English')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => language = value);
+                  },
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: channel,
+                  decoration:
+                      const InputDecoration(labelText: 'القناة المقترحة'),
+                  items: const [
+                    DropdownMenuItem(
+                        value: 'social', child: Text('منصات التواصل')),
+                    DropdownMenuItem(
+                        value: 'store_listing', child: Text('وصف المتجر')),
+                    DropdownMenuItem(
+                        value: 'community', child: Text('المجتمع')),
+                    DropdownMenuItem(
+                        value: 'press', child: Text('بيان إعلامي')),
+                    DropdownMenuItem(
+                        value: 'in_app', child: Text('داخل التطبيق')),
+                    DropdownMenuItem(value: 'other', child: Text('أخرى')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => channel = value);
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: contentController,
+                  maxLength: 12000,
+                  maxLines: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'محتوى المسودة',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (titleController.text.trim().isEmpty ||
+                    contentController.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    const SnackBar(
+                        content: Text('أدخل العنوان والمحتوى أولًا')),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogContext, {
+                  'title': titleController.text.trim(),
+                  'content': contentController.text.trim(),
+                  'language': language,
+                  'channel': channel,
+                });
+              },
+              child: const Text('حفظ كمسودة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    titleController.dispose();
+    contentController.dispose();
+    if (draftInput == null) return;
+    try {
+      final response = await http
+          .post(
+            Uri.parse(_base + '/v1/launch/campaign-drafts'),
+            headers: _headers,
+            body: jsonEncode(draftInput),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode != 201) {
+        throw Exception('تعذر حفظ المسودة؛ تحقق من تطبيق تحديث قاعدة البيانات');
+      }
+      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      final draft = CampaignDraft.fromJson(
+        Map<String, dynamic>.from(data['draft'] as Map),
+      );
+      if (!mounted) return;
+      setState(() => _campaignDrafts = [draft, ..._campaignDrafts]);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Widget _campaignDraftsView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'العودة للرئيسية',
+                onPressed: () => setState(() => _tab = 0),
+                icon: const Icon(Icons.arrow_forward),
+              ),
+              const Expanded(
+                child: Text(
+                  'مسودات التسويق',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+              ),
+              IconButton(
+                tooltip: 'تحديث المسودات',
+                onPressed: _campaignDraftsLoading ? null : _loadCampaignDrafts,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          const Text(
+            'مساحة خاصة لإعداد محتوى BARQ بالعربية والإنجليزية. كل العناصر مسودات فقط ولا يوجد نشر أو إرسال خارجي.',
+            style: TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          if (_campaignDraftsLoading) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(),
+          ],
+          if (_campaignDraftsError.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _emptyState('تعذر تحميل المسودات', _campaignDraftsError),
+            if (_token.isNotEmpty)
+              TextButton(
+                onPressed: _loadCampaignDrafts,
+                child: const Text('إعادة المحاولة'),
+              ),
+          ],
+          if (_token.isEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'سجّل الدخول بحساب المالك لعرض المسودات المحفوظة ومزامنتها.',
+              style: TextStyle(color: Colors.white60, fontSize: 12),
+            ),
+          ],
+          if (_token.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: FilledButton.icon(
+                onPressed: _createCampaignDraft,
+                icon: const Icon(Icons.add),
+                label: const Text('إنشاء مسودة'),
+              ),
+            ),
+          if (_token.isNotEmpty &&
+              !_campaignDraftsLoading &&
+              _campaignDrafts.isEmpty &&
+              _campaignDraftsError.isEmpty)
+            _emptyState(
+                'لا توجد مسودات', 'أنشئ أول مسودة تسويقية واحفظها للمراجعة.'),
+          ..._campaignDrafts.map((draft) => Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(draft.title,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold)),
+                          ),
+                          const Text('مسودة',
+                              style: TextStyle(color: _gold, fontSize: 11)),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        (draft.language == 'ar' ? 'العربية' : 'English') +
+                            ' • ' +
+                            draft.channel,
+                        style: const TextStyle(
+                            color: Colors.white54, fontSize: 11),
+                      ),
+                      const SizedBox(height: 10),
+                      SelectableText(draft.content),
+                    ],
+                  ),
+                ),
+              )),
+          const SizedBox(height: 12),
+          const Text(
+            'لا تتوفر في هذه المرحلة أزرار نشر أو إرسال أو حملات مدفوعة. يلزم اعتماد مستقل للمحتوى والجمهور والقناة قبل أي تواصل خارجي.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+          ),
+        ],
+      );
+
+  Widget _launchReadinessView() {
+    final items = _launchReadinessItems;
+    final verified = items
+        .where((item) => item.status == LaunchReadinessStatus.verified)
+        .length;
+    final blocked = items
+        .where((item) => item.status == LaunchReadinessStatus.blocked)
+        .length;
+    Color statusColor(LaunchReadinessStatus status) {
+      switch (status) {
+        case LaunchReadinessStatus.verified:
+          return const Color(0xFF55C99A);
+        case LaunchReadinessStatus.blocked:
+          return const Color(0xFFFF9B72);
+        case LaunchReadinessStatus.ownerApprovalRequired:
+          return _gold;
+        case LaunchReadinessStatus.inProgress:
+          return _blue;
+        case LaunchReadinessStatus.notStarted:
+          return Colors.white54;
+      }
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'العودة للرئيسية',
+              onPressed: () => setState(() => _tab = 0),
+              icon: const Icon(Icons.arrow_forward),
+            ),
+            const Expanded(
+              child: Text(
+                'جاهزية الإطلاق',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+              ),
+            ),
+            IconButton(
+              tooltip: 'تحديث القائمة',
+              onPressed: _launchReadinessLoading ? null : _loadLaunchReadiness,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'قائمة متابعة داخل BARQ Admin. الحالات تعكس الأدلة المسجلة فقط؛ لا تعني أن التطبيق جاهز للنشر.',
+          style: TextStyle(color: Colors.white70, height: 1.5),
+        ),
+        if (_launchReadinessLoading) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+        ],
+        if (_launchReadinessError.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _emptyState('تعذر مزامنة لوحة الإطلاق', _launchReadinessError),
+          if (_token.isNotEmpty)
+            TextButton(
+              onPressed: _loadLaunchReadiness,
+              child: const Text('إعادة المحاولة'),
+            ),
+        ],
+        if (_token.isEmpty) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'المعروض نسخة مرجعية للقراءة فقط. سجّل الدخول لمزامنة القائمة وحفظ تقدمها بين الأجهزة.',
+            style: TextStyle(color: Colors.white60, fontSize: 12),
+          ),
+        ],
+        if (_token.isNotEmpty && !_launchReadinessLoading && items.isEmpty) ...[
+          const SizedBox(height: 14),
+          _emptyState(
+            'لم تُهيأ لوحة الإطلاق بعد',
+            'أنشئ البنود الافتراضية مرة واحدة لحفظها ضمن مساحة عمل المالك.',
+          ),
+          FilledButton.icon(
+            onPressed: _initializeLaunchReadiness,
+            icon: const Icon(Icons.playlist_add_check),
+            label: const Text('تهيئة لوحة الإطلاق'),
+          ),
+        ],
+        if (items.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _metricCard(
+                  'تم التحقق',
+                  verified.toString() + ' / ' + items.length.toString(),
+                  Icons.verified_outlined,
+                  const Color(0xFF55C99A),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _metricCard(
+                  'عوائق مفتوحة',
+                  blocked.toString(),
+                  Icons.warning_amber_outlined,
+                  _gold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...items.map((item) => Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: statusColor(item.status)
+                                  .withValues(alpha: .14),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              item.status.label,
+                              style: TextStyle(
+                                color: statusColor(item.status),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(item.description,
+                          style: const TextStyle(color: Colors.white70)),
+                      if (item.evidence.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'الدليل / العائق: ' + item.evidence,
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 12,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                      if (_token.isNotEmpty &&
+                          item.id != 'release_approval') ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _launchReadinessLoading
+                                ? null
+                                : () => _editLaunchReadiness(item),
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('تحديث البند'),
+                          ),
+                        ),
+                      ],
+                      if (item.id == 'release_approval')
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'هذا البند محمي: لا يمكن اعتماده من لوحة المتابعة.',
+                            style:
+                                TextStyle(color: Colors.white60, fontSize: 11),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              )),
+        ],
+        const SizedBox(height: 12),
+        const Text(
+          'حدود الإصدار: لا يتم إنشاء APK أو دمج PR أو النشر أو إطلاق حملة عامة من هذه الشاشة. كل إجراء يحتاج موافقة مستقلة ومحددة من المالك.',
+          style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+        ),
+      ],
+    );
+  }
+
+  Widget _dashboard() {
+    final pending = _approvals.where((item) => item.status == 'pending').length;
+    final active = _tasks
+        .where(
+          (task) => [
+            'queued',
+            'running',
+            'paused',
+            'needs_approval',
+          ].contains(task.status),
+        )
+        .length;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+      children: [
+        if (!_online && _cacheSavedAt != null)
+          Card(
+            child: ListTile(
+              leading:
+                  const Icon(Icons.cloud_off_outlined, color: Colors.orange),
+              title: const Text('تعرض نسخة محفوظة — البيانات قديمة'),
+              subtitle: Text(
+                  'آخر مزامنة ناجحة: ${_cacheSavedAt!} بالتوقيت العالمي. ستُحدّث البيانات عند عودة الاتصال.'),
+            ),
+          ),
+        if (_token.isEmpty) _signInCard(),
+        _workspaceCard(),
+        const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x33E8B95B),
+              child: Icon(Icons.campaign_outlined, color: _gold),
+            ),
+            title: const Text('مسودات التسويق',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('كتابة محتوى عربي وإنجليزي دون نشر تلقائي'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              setState(() => _tab = 8);
+              _loadCampaignDrafts();
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x332785FF),
+              child: Icon(Icons.query_stats, color: _blue),
+            ),
+            title: const Text('مؤشرات النمو',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('مصادر البيانات والقيم الموثوقة دون تقديرات'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              setState(() => _tab = 9);
+              _loadGrowthMetrics();
+            },
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x332785FF),
+              child: Icon(Icons.rocket_launch_outlined, color: _blue),
+            ),
+            title: const Text('جاهزية الإطلاق',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('قائمة تحقق وأدلة الإطلاق والنمو'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              setState(() => _tab = 7);
+              _loadLaunchReadiness();
+            },
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x332785FF),
+              child: Icon(Icons.psychology_alt_outlined, color: _blue),
+            ),
+            title: const Text('تشخيص BARQ Brain',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle:
+                const Text('تحليل الحوادث بأدلة موثوقة وخطة إصلاح معزولة'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              setState(() => _tab = 10);
+              _loadBrainDiagnoses();
+            },
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x332785FF),
+              child: Icon(Icons.schedule_outlined, color: _blue),
+            ),
+            title: const Text('جدولة المراقبة والمزامنة',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text(
+                'فحوص سحابية اختيارية ونسخ محفوظة عند انقطاع الاتصال'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () {
+              setState(() => _tab = 11);
+              _loadPlatformSchedule();
+            },
+          ),
+        ),
+        if (_token.isNotEmpty) _activationCodeCard(),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: _metricCard(
+                'المهام النشطة',
+                active.toString(),
+                Icons.bolt,
+                _blue,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _metricCard(
+                'بانتظار موافقتك',
+                pending.toString(),
+                Icons.shield_outlined,
+                _gold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        const Text(
+          'BARQ Brain',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: Color(0x332785FF),
+                      child: Icon(Icons.auto_awesome, color: _blue),
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'المساعد والحارس — BARQ Brain',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    Icon(Icons.cloud_done_outlined, color: _gold),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'أرسل له مهمة لبناء برق معك، أو اطلب تحليلًا وخطة. يجري ربط معرفته بمصادر المشروع وإصداراتها؛ لا يدّعي معرفة ملف لم تتم فهرسته أو التحقق منه. التنفيذ المستمر يحتاج تهيئة خادم Preview.',
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0x1A2785FF),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _blue.withValues(alpha: .25)),
+                  ),
+                  child: const Text(
+                    'نطاق العمل الحالي: المرحلة السادسة لإدارة منصة برق، وتشمل صفحة المستخدمين والمجموعات، مع جميع اختبارات ومعايير المعرفة المتبقية من المرحلة الخامسة. BARQ Brain هو المساعد والحارس نفسه، بهوية واحدة؛ يعمل على فهم المشروعين وفهرسة المتطلبات والقرارات والبنية والكود والواجهات والاختبارات، ويُظهر المصادر وما لم تتم تغطيته بعد. BARQ هو المنتج، وSPARK ميزة القصص فقط، وBARQ Admin تطبيق الإدارة المستقل. لا دمج أو نشر أو تغيير إنتاج أو إجراء تدميري دون موافقة محددة. يعتمد دخول المالك على Google OIDC مع PKCE والتحقق من الهوية والجلسة على الخادم.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _showBrainChat,
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: const Text('تحدث مع BARQ Brain'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => _showCreateTask(assistant: true),
+                  icon: const Icon(Icons.add),
+                  label: const Text('إرسال مهمة للمساعد'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _showVisionAnalysis,
+                  icon: const Icon(Icons.image_search_outlined),
+                  label: const Text('أرسل صورة لتحليلها'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _showImageGeneration,
+                  icon: const Icon(Icons.auto_awesome),
+                  label: const Text('اطلب من المساعد إنشاء صورة'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'آخر المهام',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            ),
+            TextButton(
+              onPressed: () => setState(() => _tab = 1),
+              child: const Text('عرض الكل'),
+            ),
+          ],
+        ),
+        if (_tasks.isEmpty)
+          _emptyState('لا توجد مهام بعد', 'ابدأ بإرسال أول مهمة إلى BARQ Brain')
+        else
+          ..._tasks.take(3).map(_taskTile),
+      ],
+    );
+  }
+
+  Widget _signInCard() => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.verified_user_outlined, color: _gold, size: 34),
+              const SizedBox(height: 10),
+              const Text(
+                'تسجيل دخول مالك BARQ Admin',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 7),
+              const Text(
+                'استخدم حساب Google المعتمد للمالك. سيُفتح تسجيل الدخول الآمن عبر المتصفح مع PKCE.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _apiBase.isEmpty ? _showSettings : _loginWithGoogle,
+                icon: const Icon(Icons.login),
+                label: Text(
+                  _apiBase.isEmpty
+                      ? 'إعداد عنوان الخادم'
+                      : 'المتابعة باستخدام Google',
+                ),
+              ),
+              TextButton.icon(
+                  onPressed:
+                      _apiBase.isEmpty ? _showSettings : _showActivationEntry,
+                  icon: const Icon(Icons.key_outlined),
+                  label: const Text('تفعيل برمز من الهاتف الأساسي')),
+            ],
+          ),
+        ),
+      );
+
+  Future<void> _showDevices() async {
+    try {
+      final data = await _getJson('/v1/devices');
+      final devices = (data['devices'] as List? ?? [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('أجهزة المالك والجلسات'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: devices.isEmpty
+                ? const Text('لا توجد أجهزة مسجلة')
+                : ListView(
+                    shrinkWrap: true,
+                    children: devices
+                        .map(
+                          (device) => ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.phone_android),
+                            title: Text(
+                              (device['device_name'] ?? 'جهاز').toString(),
+                            ),
+                            subtitle: Text(
+                              (device['platform'] ?? '').toString() +
+                                  ' • آخر نشاط: ' +
+                                  (device['last_seen_at'] ?? '-').toString() +
+                                  ((device['revoked_at'] == null)
+                                      ? ''
+                                      : ' • ملغى'),
+                            ),
+                            trailing: device['revoked_at'] == null
+                                ? IconButton(
+                                    tooltip: 'إبطال هذا الجهاز',
+                                    icon: const Icon(
+                                      Icons.block,
+                                      color: Colors.redAccent,
+                                    ),
+                                    onPressed: () async {
+                                      final id =
+                                          (device['id'] ?? '').toString();
+                                      final response = await http
+                                          .delete(
+                                            Uri.parse(
+                                              _base + '/v1/devices/' + id,
+                                            ),
+                                            headers: _headers,
+                                          )
+                                          .timeout(const Duration(seconds: 15));
+                                      if (response.statusCode == 200 &&
+                                          dialogContext.mounted) {
+                                        Navigator.pop(dialogContext);
+                                        await _load();
+                                      }
+                                    },
+                                  )
+                                : const Icon(
+                                    Icons.check_circle_outline,
+                                    color: Colors.white38,
+                                  ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                final response = await http
+                    .post(
+                      Uri.parse(_base + '/v1/devices/revoke-all'),
+                      headers: _headers,
+                    )
+                    .timeout(const Duration(seconds: 15));
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (response.statusCode == 200) await _logout();
+              },
+              child: const Text('إبطال جميع الأجهزة'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إغلاق'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تحميل الأجهزة: ' + error.toString())),
+        );
+    }
+  }
+
+  Widget _workspaceCard() {
+    final project = (_workspace['current_project'] ?? 'BARQ').toString();
+    final phase =
+        (_workspace['current_phase'] ?? 'لم تُحدد المرحلة').toString();
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF174C91), Color(0xFF15243E), Color(0xFF151E31)],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: .08)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.bolt, color: _gold, size: 28),
+              const SizedBox(width: 8),
+              const Text(
+                'مساحة عمل المالك',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const Spacer(),
+              Icon(
+                _online ? Icons.cloud_done : Icons.cloud_off,
+                color: _online ? const Color(0xFF6DD6A4) : Colors.white60,
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text(
+            project,
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'آخر موضع محفوظ: ' + phase,
+            style: const TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'حالة المزامنة',
+            style: TextStyle(color: Colors.white60, fontSize: 12),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            _online
+                ? 'متصل — الخادم هو المرجع الأساسي'
+                : 'عرض آخر نسخة محفوظة على هذا الهاتف',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricCard(String label, String value, IconData icon, Color color) =>
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: color),
+              const SizedBox(height: 12),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                label,
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _tasksView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          const Text(
+            'سجل المهام ونقاط التقدم',
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'المهام التي وصلت إلى الخادم يمكن استعادتها من أي جهاز بعد تسجيل الدخول.',
+            style: TextStyle(color: Colors.white60),
+          ),
+          const SizedBox(height: 14),
+          if (_tasks.isEmpty)
+            _emptyState(
+              'قائمة المهام فارغة',
+              'أضف مهمة جديدة أو أرسل طلبًا إلى BARQ Brain',
+            )
+          else
+            ..._tasks.map(_taskTile),
+        ],
+      );
+
+  Widget _taskTile(AdminTask task) {
+    final local = task.status == 'draft_offline';
+    final statusColor = local
+        ? _gold
+        : switch (task.status) {
+            'completed' => const Color(0xFF6DD6A4),
+            'failed' => const Color(0xFFFF8585),
+            'needs_approval' => _gold,
+            'running' => _blue,
+            _ => Colors.white60,
+          };
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    task.title,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: .14),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    local ? 'محلي' : task.status,
+                    style: TextStyle(color: statusColor, fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+            if (task.description.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                task.description,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+            ],
+            if (task.nextAction.isNotEmpty) ...[
+              const SizedBox(height: 9),
+              Text(
+                'التالي: ' + task.nextAction,
+                style: const TextStyle(color: _gold, fontSize: 12),
+              ),
+            ],
+            if (!local && task.checkpointVersion > 0) ...[
+              const SizedBox(height: 5),
+              Text(
+                'نقطة التقدم ' + task.checkpointVersion.toString(),
+                style: const TextStyle(color: Colors.white54, fontSize: 11),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _approvalsView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          const Text(
+            'موافقات المالك',
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'لا ينشر المساعد ولا ينفق ولا يغيّر الإنتاج دون قرار واضح منك.',
+            style: TextStyle(color: Colors.white60),
+          ),
+          const SizedBox(height: 14),
+          if (_approvals.isEmpty)
+            _emptyState(
+              'لا توجد طلبات موافقة',
+              'ستظهر هنا الإجراءات الحساسة قبل تنفيذها',
+            )
+          else
+            ..._approvals.map(
+              (approval) => Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              approval.actionType,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          Text(
+                            approval.status,
+                            style: TextStyle(
+                              color: approval.status == 'pending'
+                                  ? _gold
+                                  : Colors.white60,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text((approval.preview['summary'] ?? '').toString()),
+                      const SizedBox(height: 5),
+                      Text(
+                        'الهدف: ' +
+                            (approval.preview['target'] ?? '').toString(),
+                        style: const TextStyle(
+                            color: Colors.white60, fontSize: 12),
+                      ),
+                      Text(
+                        'البيئة: ' +
+                            (approval.preview['environment'] ?? '').toString(),
+                        style: const TextStyle(
+                            color: Colors.white60, fontSize: 12),
+                      ),
+                      if (approval.status == 'pending') ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () =>
+                                    _decideApproval(approval.id, 'rejected'),
+                                child: const Text('رفض'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: () =>
+                                    _decideApproval(approval.id, 'approved'),
+                                child: const Text('موافقة'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+
+  Future<void> _loadBrainDiagnoses() async {
+    final requestVersion = ++_brainDiagnosesRequestVersion;
+    if (_token.isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _brainDiagnoses = [];
+        _brainEvidenceIncidents = [];
+        _brainDiagnosesLoading = false;
+        _brainDiagnosesError =
+            'سجّل الدخول بحساب المالك لعرض تشخيصات BARQ Brain';
+      });
+      return;
+    }
+    setState(() {
+      _brainDiagnosesLoading = true;
+      _brainDiagnosesError = '';
+    });
+    try {
+      final results = await Future.wait([
+        _getJson('/v1/brain/diagnoses?page=1&pageSize=25'),
+        _getJson('/v1/platform/alerts?page=1&pageSize=25'),
+      ]);
+      if (!mounted || requestVersion != _brainDiagnosesRequestVersion) return;
+      setState(() {
+        _brainDiagnoses = (results[0]['diagnoses'] as List? ?? [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(growable: false);
+        _brainEvidenceIncidents = (results[1]['incidents'] as List? ?? [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .where((item) => item['status'] != 'resolved')
+            .toList(growable: false);
+      });
+    } catch (error) {
+      if (!mounted || requestVersion != _brainDiagnosesRequestVersion) return;
+      setState(() => _brainDiagnosesError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted && requestVersion == _brainDiagnosesRequestVersion) {
+        setState(() => _brainDiagnosesLoading = false);
+      }
+    }
+  }
+
+  Future<void> _startBrainDiagnosis(Map<String, dynamic> incident) async {
+    if (_token.isEmpty) return;
+    final questionController = TextEditingController(
+      text:
+          'حلّل سبب هذا الحادث، وحدد الأدلة المتاحة وخطة إصلاح آمنة داخل فرع معزول.',
+    );
+    var projectKey = 'BARQ';
+    final input = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, updateDialog) => AlertDialog(
+          title: const Text('تشخيص حادثة بواسطة BARQ Brain'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: projectKey,
+                  decoration: const InputDecoration(labelText: 'المشروع'),
+                  items: const [
+                    DropdownMenuItem(value: 'BARQ', child: Text('BARQ')),
+                    DropdownMenuItem(
+                        value: 'BARQ Admin', child: Text('BARQ Admin')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) updateDialog(() => projectKey = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: questionController,
+                  minLines: 3,
+                  maxLines: 5,
+                  maxLength: 2000,
+                  decoration: const InputDecoration(
+                    labelText: 'ما الذي تريد تحليله؟',
+                    helperText:
+                        'لا تضع أرقام هواتف أو رسائل خاصة أو كلمات مرور.',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, {
+                'projectKey': projectKey,
+                'question': questionController.text.trim(),
+              }),
+              child: const Text('ابدأ التحليل'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final question = input?['question'] ?? '';
+    questionController.dispose();
+    if (!mounted || input == null || question.isEmpty) return;
+
+    setState(() {
+      _brainDiagnosesLoading = true;
+      _brainDiagnosesError = '';
+    });
+    try {
+      Future<http.Response> submit() => http
+          .post(
+            Uri.parse(_base + '/v1/brain/diagnose'),
+            headers: _headers,
+            body: jsonEncode({
+              'projectKey': input['projectKey'],
+              'question': question,
+              'evidence': [
+                {'type': 'incident', 'id': incident['id'].toString()},
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 60));
+      var response = await submit();
+      if (response.statusCode == 401 && await _refreshSession()) {
+        response = await submit();
+      }
+      if (response.statusCode != 201) {
+        throw Exception(
+            'تعذر إنشاء التشخيص (' + response.statusCode.toString() + ')');
+      }
+      await _loadBrainDiagnoses();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content:
+                Text('اكتمل التحليل وحُفظ التشخيص وخطة الإصلاح المقترحة.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _brainDiagnosesError =
+          error.toString().replaceFirst('Exception: ', ''));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_brainDiagnosesError)),
+      );
+    } finally {
+      if (mounted) setState(() => _brainDiagnosesLoading = false);
+    }
+  }
+
+  Widget _brainDiagnosisView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          const Text(
+            'تشخيص BARQ Brain',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'يربط التحليل بالحوادث والأدلة التشغيلية فقط. لا يقرأ الرسائل أو الوسائط أو أرقام الهواتف، ولا ينفذ إصلاحًا على الإنتاج.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+          ),
+          Row(
+            children: [
+              const Expanded(child: Text('التشخيصات وخطط الإصلاح')),
+              IconButton(
+                tooltip: 'تحديث التشخيصات',
+                onPressed: _brainDiagnosesLoading ? null : _loadBrainDiagnoses,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          if (_brainDiagnosesLoading) const LinearProgressIndicator(),
+          if (_brainDiagnosesError.isNotEmpty)
+            _emptyState('تعذر تحميل تشخيصات BARQ Brain', _brainDiagnosesError),
+          if (_token.isEmpty)
+            _emptyState(
+                'يلزم تسجيل الدخول', 'سجّل الدخول بحساب المالك لعرض التشخيصات'),
+          if (_token.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text('الحوادث المتاحة للتحليل',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            if (_brainEvidenceIncidents.isEmpty && !_brainDiagnosesLoading)
+              _emptyState('لا توجد حوادث مفتوحة',
+                  'تظهر الحوادث هنا عند تسجيل دليل تشغيلي موثوق'),
+            ..._brainEvidenceIncidents.map((incident) => Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Expanded(
+                            child: Text(
+                              (incident['reason_code'] ?? 'حادث تشغيلي')
+                                  .toString(),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          Text(
+                            (incident['severity'] ?? 'unknown').toString(),
+                            style: const TextStyle(color: _gold, fontSize: 12),
+                          ),
+                        ]),
+                        const SizedBox(height: 5),
+                        Text(
+                          'المصدر: ${incident['source_id'] ?? '—'} • التكرار: ${incident['recurrence_count'] ?? 1}',
+                          style: const TextStyle(
+                              color: Colors.white60, fontSize: 11),
+                        ),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: TextButton.icon(
+                            onPressed: _brainDiagnosesLoading
+                                ? null
+                                : () => _startBrainDiagnosis(incident),
+                            icon: const Icon(Icons.psychology_alt_outlined),
+                            label: const Text('حلّل بالأدلة'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )),
+            const SizedBox(height: 12),
+            const Text('التشخيصات المحفوظة',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            if (_brainDiagnoses.isEmpty && !_brainDiagnosesLoading)
+              _emptyState('لا توجد تشخيصات بعد',
+                  'اختر حادثة لبدء تحليلها بواسطة BARQ Brain'),
+            ..._brainDiagnoses.map((diagnosis) => Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Expanded(
+                            child: Text(
+                              (diagnosis['project_key'] ?? '').toString(),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          Text(
+                            'الثقة: ${diagnosis['confidence'] ?? 'غير محددة'}',
+                            style: const TextStyle(color: _gold, fontSize: 11),
+                          ),
+                        ]),
+                        const SizedBox(height: 7),
+                        Text((diagnosis['summary'] ?? '').toString()),
+                        const SizedBox(height: 8),
+                        Text(
+                          'خطة الإصلاح: ${diagnosis['repair_summary'] ?? 'غير متاحة'}',
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 12),
+                        ),
+                        Text(
+                          'المخاطر: ${diagnosis['risk_level'] ?? 'غير محددة'} • الحالة: ${diagnosis['repair_status'] ?? diagnosis['status'] ?? '—'}',
+                          style: const TextStyle(
+                              color: Colors.white54, fontSize: 11),
+                        ),
+                        if ((diagnosis['branch_name'] ?? '')
+                            .toString()
+                            .isNotEmpty)
+                          Text(
+                            'الفرع المعزول: ${diagnosis['branch_name']}',
+                            style: const TextStyle(
+                                color: Colors.white54, fontSize: 11),
+                          ),
+                        if ((diagnosis['head_commit_short'] ?? '')
+                            .toString()
+                            .isNotEmpty)
+                          Text(
+                            'نسخة الاختبار: ${diagnosis['head_commit_short']}',
+                            style: const TextStyle(
+                                color: Colors.white54, fontSize: 11),
+                          ),
+                      ],
+                    ),
+                  ),
+                )),
+          ],
+        ],
+      );
+
+  Future<void> _loadAudit({int page = 1}) async {
+    if (_token.isEmpty) return;
+    setState(() {
+      _auditLoading = true;
+      _auditError = '';
+    });
+    try {
+      final query =
+          Uri.encodeQueryComponent(_auditSearchController.text.trim());
+      final data = await _getJson(
+          '/v1/audit?q=' + query + '&page=' + page.toString() + '&pageSize=25');
+      if (!mounted) return;
+      setState(() {
+        _auditEvents = (data['events'] as List? ?? [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+        _auditPage = (data['page'] as num?)?.toInt() ?? page;
+        _auditTotalPages = (data['totalPages'] as num?)?.toInt() ?? 1;
+        _auditTotal = (data['total'] as num?)?.toInt() ?? _auditEvents.length;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(
+          () => _auditError = error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _auditLoading = false);
+    }
+  }
+
+  Widget _auditView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        children: [
+          const Text(
+            'سجل النشاط والتدقيق',
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'سجل للقراءة فقط للأحداث المسجلة على مساحة إدارة BARQ.',
+            style: TextStyle(color: Colors.white60),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _auditSearchController,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _loadAudit(page: 1),
+            decoration: InputDecoration(
+              hintText: 'ابحث بنوع الحدث أو الهدف',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                tooltip: 'بحث',
+                onPressed: () => _loadAudit(page: 1),
+                icon: const Icon(Icons.arrow_forward),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Text('عدد الأحداث: $_auditTotal',
+                style: const TextStyle(color: Colors.white70)),
+            const Spacer(),
+            IconButton(
+              tooltip: 'تحديث السجل',
+              onPressed:
+                  _auditLoading ? null : () => _loadAudit(page: _auditPage),
+              icon: const Icon(Icons.refresh),
+            ),
+          ]),
+          if (_auditLoading) const LinearProgressIndicator(),
+          if (_auditError.isNotEmpty)
+            _emptyState('تعذر تحميل سجل النشاط', _auditError),
+          if (_auditEvents.isEmpty && !_auditLoading)
+            _emptyState(
+              'لا توجد أحداث مسجلة',
+              'ستظهر هنا تغييرات مساحة العمل والمهام والموافقات',
+            )
+          else
+            ..._auditEvents.map((event) {
+              final created = (event['created_at'] ?? '').toString();
+              final details = event['details'] is Map
+                  ? Map<String, dynamic>.from(event['details'] as Map)
+                  : <String, dynamic>{};
+              return Card(
+                margin: const EdgeInsets.only(bottom: 9),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        (event['event_type'] ?? 'event').toString(),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: _gold,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        'الهدف: ${event['target_type'] ?? '-'} / ${event['target_id'] ?? '-'}',
+                        style: const TextStyle(
+                            fontSize: 12, color: Colors.white70),
+                      ),
+                      if (details.isNotEmpty)
+                        Text(
+                          details.entries
+                              .map((entry) => '${entry.key}: ${entry.value}')
+                              .join(' • '),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Colors.white54,
+                          ),
+                        ),
+                      if (created.isNotEmpty)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            created,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: Colors.white38,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          if (_auditTotalPages > 1)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: 'السابق',
+                  onPressed: _auditPage > 1 && !_auditLoading
+                      ? () => _loadAudit(page: _auditPage - 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+                Text('$_auditPage / $_auditTotalPages'),
+                IconButton(
+                  tooltip: 'التالي',
+                  onPressed: _auditPage < _auditTotalPages && !_auditLoading
+                      ? () => _loadAudit(page: _auditPage + 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+              ],
+            ),
+        ],
+      );
+
+  Widget _emptyState(String title, String subtitle) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              const Icon(Icons.inbox_outlined, color: Colors.white38, size: 36),
+              const SizedBox(height: 10),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 5),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+), '');
+    if (!isValidAdminApiBase(base)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('أدخل عنوان HTTPS صحيحًا لخادم الإدارة'),
+        ),
+      );
+      return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('barq_admin_api_base', base);
+    if (!mounted) return;
+
+    // Let the modal route and its inherited dependencies finish teardown
+    // before _load triggers setState and rebuilds the application screen.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    await _load();
   }
 
   Future<String> _requestImageAnalysis(
