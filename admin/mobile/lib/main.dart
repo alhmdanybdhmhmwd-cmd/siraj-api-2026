@@ -1563,7 +1563,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           ..._tasks,
         ];
       });
-      final issue = deliveryIssue ?? 'سبب غير معروف';
+      final issue = deliveryIssue;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
