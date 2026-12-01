@@ -1985,7 +1985,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             controller.clear();
             setDialogState(() => sending = true);
             final idempotencyKey =
-                '\u0024{DateTime.now().microsecondsSinceEpoch}-\u0024{Random.secure().nextInt(1 << 32)}';
+                '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
             try {
               Future<http.Response> submitTask() => http
                   .post(
@@ -2128,7 +2128,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                                   return Align(
                                     alignment: Alignment.centerRight,
                                     child: Container(
-                                      width: 520,
+                                      constraints: const BoxConstraints(maxWidth: 520),
                                       margin: const EdgeInsets.symmetric(vertical: 7),
                                       padding: const EdgeInsets.all(14),
                                       decoration: BoxDecoration(
@@ -2156,10 +2156,10 @@ class _AdminHomePageState extends State<AdminHomePage>
                                             style: const TextStyle(fontWeight: FontWeight.w600)),
                                           if (nextAction.isNotEmpty) ...[
                                             const SizedBox(height: 6),
-                                            Text('الخطوة التالية: \u0024nextAction'),
+                                            Text('الخطوة التالية: ${nextAction}'),
                                           ],
                                           const SizedBox(height: 6),
-                                          Text('نقاط التقدم: \u0024checkpoint',
+                                          Text('نقاط التقدم: ${checkpoint}',
                                             style: const TextStyle(fontSize: 12, color: Colors.white60)),
                                           Align(
                                             alignment: Alignment.centerLeft,
