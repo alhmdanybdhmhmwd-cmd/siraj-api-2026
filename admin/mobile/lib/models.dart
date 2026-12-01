@@ -101,6 +101,19 @@ Future<List<Map<String, dynamic>>> retryOutboxDrafts(
   return remaining;
 }
 
+List<Map<String, dynamic>> mergeOutboxAfterSync({
+  required List<Map<String, dynamic>> attempted,
+  required List<Map<String, dynamic>> remaining,
+  required List<Map<String, dynamic>> latest,
+}) {
+  final attemptedKeys = normalizeOutboxDrafts(attempted)
+      .map((item) => item['idempotencyKey']! as String)
+      .toSet();
+  final additions = normalizeOutboxDrafts(latest)
+      .where((item) => !attemptedKeys.contains(item['idempotencyKey']));
+  return normalizeOutboxDrafts([...remaining, ...additions]);
+}
+
 List<AdminTask> mergeOutboxDrafts(
   List<AdminTask> serverTasks,
   List<Map<String, dynamic>> pending,
