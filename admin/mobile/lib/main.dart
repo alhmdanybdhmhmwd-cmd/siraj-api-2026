@@ -1565,10 +1565,11 @@ class _AdminHomePageState extends State<AdminHomePage>
           ..._tasks,
         ];
       });
+      final issue = deliveryIssue ?? 'سبب غير معروف';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'لم يؤكد الخادم استلام المهمة (${deliveryIssue ?? 'سبب غير معروف'}). حُفظت محليًا وستُعاد محاولة إرسالها.',
+            'لم يؤكد الخادم استلام المهمة ($issue). حُفظت محليًا وستُعاد محاولة إرسالها.',
           ),
         ),
       );
