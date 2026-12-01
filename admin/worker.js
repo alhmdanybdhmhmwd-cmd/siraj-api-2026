@@ -2765,6 +2765,18 @@ async function handle(request, env) {
     return response({ task, conversationId, execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 201, allowedOrigin);
   }
 
+  if (request.method === "POST" && url.pathname === "/v1/brain/conversations") {
+    const conversationId = crypto.randomUUID();
+    const title = "محادثة مهام BARQ Brain";
+    await env.ADMIN_DB.prepare(`
+      INSERT INTO admin_brain_conversations (id, workspace_id, title, created_by)
+      VALUES (?, ?, ?, ?)
+    `).bind(conversationId, workspace, title, actor.subject).run();
+    await audit(env, workspace, actor, "brain.conversation.created", "conversation",
+      conversationId, { source: "task_card" });
+    return response({ conversationId, title }, 201, allowedOrigin);
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/brain/conversations") {
     const rows = await env.ADMIN_DB.prepare(`
       SELECT id, title, created_at, updated_at
