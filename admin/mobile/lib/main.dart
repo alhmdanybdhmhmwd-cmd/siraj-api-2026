@@ -278,7 +278,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           _online = false;
           _connectionMessage = _apiBase.isEmpty
               ? 'أدخل عنوان خادم الإدارة'
-              : 'سجّل الدخول بحساب المالك عبر Google';
+              : 'أدخل رمز المالك الرئيسي';
         });
       return;
     }
@@ -1641,7 +1641,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text(
-                  'أدخل عنوان خادم الإدارة فقط. تسجيل الدخول يتم عبر Google ولا تُدخل أي رمز يدويًا.',
+                  'أدخل عنوان خادم الإدارة. ستستخدم رمز المالك الرئيسي لتسجيل الدخول.',
                 ),
                 const SizedBox(height: 16),
                 TextField(
@@ -3974,7 +3974,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                     border: Border.all(color: _blue.withValues(alpha: .25)),
                   ),
                   child: const Text(
-                    'نطاق العمل الحالي: المرحلة السادسة لإدارة منصة برق، وتشمل صفحة المستخدمين والمجموعات، مع جميع اختبارات ومعايير المعرفة المتبقية من المرحلة الخامسة. BARQ Brain هو المساعد والحارس نفسه، بهوية واحدة؛ يعمل على فهم المشروعين وفهرسة المتطلبات والقرارات والبنية والكود والواجهات والاختبارات، ويُظهر المصادر وما لم تتم تغطيته بعد. BARQ هو المنتج، وSPARK ميزة القصص فقط، وBARQ Admin تطبيق الإدارة المستقل. لا دمج أو نشر أو تغيير إنتاج أو إجراء تدميري دون موافقة محددة. يعتمد دخول المالك على Google OIDC مع PKCE والتحقق من الهوية والجلسة على الخادم.',
+                    'نطاق العمل الحالي: المرحلة السادسة لإدارة منصة برق، وتشمل صفحة المستخدمين والمجموعات، مع جميع اختبارات ومعايير المعرفة المتبقية من المرحلة الخامسة. BARQ Brain هو المساعد والحارس نفسه، بهوية واحدة؛ يعمل على فهم المشروعين وفهرسة المتطلبات والقرارات والبنية والكود والواجهات والاختبارات، ويُظهر المصادر وما لم تتم تغطيته بعد. BARQ هو المنتج، وSPARK ميزة القصص فقط، وBARQ Admin تطبيق الإدارة المستقل. لا دمج أو نشر أو تغيير إنتاج أو إجراء تدميري دون موافقة محددة. يعتمد دخول المالك على رمز رئيسي يتحقق منه الخادم، مع جلسة مستقلة وآمنة لكل جهاز.',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.5,
@@ -4680,7 +4680,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             _emptyState('تعذر تحميل تشخيصات BARQ Brain', _brainDiagnosesError),
           if (_token.isEmpty)
             _emptyState(
-                'يلزم تسجيل الدخول', 'سجّل الدخول بحساب المالك لعرض التشخيصات'),
+                'يلزم تسجيل الدخول', 'أدخل رمز المالك لعرض التشخيصات'),
           if (_token.isNotEmpty) ...[
             const SizedBox(height: 8),
             const Text('الحوادث المتاحة للتحليل',
