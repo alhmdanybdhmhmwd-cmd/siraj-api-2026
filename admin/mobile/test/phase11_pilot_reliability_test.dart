@@ -8,33 +8,33 @@ void main() {
   test(
     'outbox keeps the same idempotency key after an interrupted request',
     () async {
-    final pending = [
-      {
-        'idempotencyKey': 'stable-after-timeout',
-        'title': 'مهمة انقطع إرسالها',
-        'description': 'تبقى حتى تأكيد الخادم',
-      },
-    ];
-    var attempts = 0;
-    String? observedKey;
-    final retained = await retryOutboxDrafts(pending, (item) async {
-      attempts++;
-      observedKey ??= item['idempotencyKey'] as String;
-      expect(item['idempotencyKey'], observedKey);
-      if (attempts == 1) throw TimeoutException('connection interrupted');
-      return true;
-    });
+      final pending = [
+        {
+          'idempotencyKey': 'stable-after-timeout',
+          'title': 'مهمة انقطع إرسالها',
+          'description': 'تبقى حتى تأكيد الخادم',
+        },
+      ];
+      var attempts = 0;
+      String? observedKey;
+      final retained = await retryOutboxDrafts(pending, (item) async {
+        attempts++;
+        observedKey ??= item['idempotencyKey'] as String;
+        expect(item['idempotencyKey'], observedKey);
+        if (attempts == 1) throw TimeoutException('connection interrupted');
+        return true;
+      });
 
-    expect(retained, hasLength(1));
-    expect(retained.single['idempotencyKey'], 'stable-after-timeout');
+      expect(retained, hasLength(1));
+      expect(retained.single['idempotencyKey'], 'stable-after-timeout');
 
-    final completed = await retryOutboxDrafts(retained, (item) async {
-      attempts++;
-      expect(item['idempotencyKey'], observedKey);
-      return true;
-    });
-    expect(completed, isEmpty);
-    expect(attempts, 2);
+      final completed = await retryOutboxDrafts(retained, (item) async {
+        attempts++;
+        expect(item['idempotencyKey'], observedKey);
+        return true;
+      });
+      expect(completed, isEmpty);
+      expect(attempts, 2);
     },
   );
 
