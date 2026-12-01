@@ -1976,17 +1976,37 @@ class _AdminHomePageState extends State<AdminHomePage>
           Future<void> sendTask() async {
             final prompt = controller.text.trim();
             if (prompt.isEmpty || sending) return;
-            if (conversationId == null || conversationId!.isEmpty) {
-              ScaffoldMessenger.of(dialogContext).showSnackBar(
-                const SnackBar(content: Text('أرسل رسالة أولًا لبدء محادثة محفوظة')),
-              );
-              return;
-            }
             controller.clear();
             setDialogState(() => sending = true);
             final idempotencyKey =
                 '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
             try {
+              if (conversationId == null || conversationId!.isEmpty) {
+                final conversationResponse = await http
+                    .post(
+                      Uri.parse(_base + '/v1/brain/conversations'),
+                      headers: _headers,
+                      body: jsonEncode({}),
+                    )
+                    .timeout(const Duration(seconds: 18));
+                final conversationData = Map<String, dynamic>.from(
+                  jsonDecode(conversationResponse.body) as Map,
+                );
+                if (conversationResponse.statusCode < 200 ||
+                    conversationResponse.statusCode >= 300) {
+                  throw Exception(
+                    (conversationData['error'] ?? 'تعذر بدء محادثة BARQ Brain').toString(),
+                  );
+                }
+                conversationId = (conversationData['conversationId'] ?? '').toString();
+                if (conversationId == null || conversationId!.isEmpty) {
+                  throw Exception('لم يُرجع الخادم رقم المحادثة');
+                }
+                await prefs.setString(
+                  'barq_admin_brain_conversation_id',
+                  conversationId!,
+                );
+              }
               Future<http.Response> submitTask() => http
                   .post(
                     Uri.parse(_base + '/v1/tasks'),
@@ -2717,6 +2737,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   Future<void> _showCreateTask({bool assistant = false}) async {
+    if (assistant) {
+      await _showBrainChat();
+      return;
+    }
     final titleController = TextEditingController();
     final descriptionController = TextEditingController();
     final result = await showModalBottomSheet<bool>(
