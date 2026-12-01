@@ -82,6 +82,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   String _refreshToken = '';
   String _sessionId = '';
   final TextEditingController _masterCodeController = TextEditingController();
+  bool _masterLoginBusy = false;
   Future<bool>? _refreshFuture;
   String _connectionMessage = 'غير متصل';
   Map<String, dynamic> _workspace = {};
@@ -4040,12 +4041,14 @@ class _AdminHomePageState extends State<AdminHomePage>
       );
       return;
     }
-    if (code.length < 16 || code.length > 128) {
+    if (!isValidMasterOwnerCode(code)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('أدخل رمز المالك الصحيح')),
       );
       return;
     }
+    if (_masterLoginBusy) return;
+    setState(() => _masterLoginBusy = true);
     try {
       final response = await http
           .post(
@@ -4085,6 +4088,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
         );
       }
+    } finally {
+      if (mounted) setState(() => _masterLoginBusy = false);
     }
   }
 
@@ -4120,10 +4125,14 @@ class _AdminHomePageState extends State<AdminHomePage>
               ),
               const SizedBox(height: 10),
               FilledButton.icon(
-                onPressed: _apiBase.isEmpty ? _showSettings : _loginWithMasterCode,
+                onPressed: _masterLoginBusy
+                    ? null
+                    : (_apiBase.isEmpty ? _showSettings : _loginWithMasterCode),
                 icon: const Icon(Icons.lock_open),
                 label: Text(
-                  _apiBase.isEmpty ? 'إعداد الاتصال' : 'دخول آمن',
+                  _masterLoginBusy
+                      ? 'جارٍ التحقق…'
+                      : (_apiBase.isEmpty ? 'إعداد الاتصال' : 'دخول آمن'),
                 ),
               ),
             ],
