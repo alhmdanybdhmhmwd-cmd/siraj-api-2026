@@ -1916,62 +1916,71 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _showSettings() async {
     final baseController = TextEditingController(text: _apiBase);
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _surface,
-      builder: (context) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          MediaQuery.of(context).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'إعداد الاتصال الآمن',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'عنوان خادم الإدارة فقط. تسجيل الدخول يتم عبر Google ولا تُدخل أي رمز يدويًا.',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: baseController,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'عنوان خادم BARQ Admin',
+    bool? saved;
+    var enteredBase = '';
+    try {
+      saved = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: _surface,
+        builder: (sheetContext) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'إعداد الاتصال الآمن',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('حفظ الاتصال'),
-            ),
-          ],
+              const SizedBox(height: 8),
+              const Text(
+                'عنوان خادم الإدارة فقط. تسجيل الدخول يتم عبر Google ولا تُدخل أي رمز يدويًا.',
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: baseController,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'عنوان خادم BARQ Admin',
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+                child: const Text('حفظ الاتصال'),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-    if (saved == true) {
-      final base = baseController.text.trim().replaceFirst(RegExp(r'/+$'), '');
-      if (!isValidAdminApiBase(base)) {
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('أدخل عنوان HTTPS صحيحًا لخادم الإدارة'),
-            ),
-          );
-      } else {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('barq_admin_api_base', base);
-        await _load();
-      }
+      );
+      enteredBase = baseController.text;
+    } finally {
+      baseController.dispose();
     }
-    baseController.dispose();
+
+    if (!mounted || saved != true) return;
+    final base = enteredBase.trim().replaceFirst(RegExp(r'/+$'), '');
+    if (!isValidAdminApiBase(base)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('أدخل عنوان HTTPS صحيحًا لخادم الإدارة'),
+        ),
+      );
+      return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('barq_admin_api_base', base);
+    if (!mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    await _load();
   }
 
   Future<String> _requestImageAnalysis(
