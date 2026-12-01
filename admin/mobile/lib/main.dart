@@ -1704,9 +1704,9 @@ class _AdminHomePageState extends State<AdminHomePage>
         _cancelOutboxRetry();
         return;
       }
-      final remaining = <Map<String, dynamic>>[];
-      for (final item in pending) {
-        try {
+      final remaining = await retryOutboxDrafts(
+        pending,
+        (item) async {
           Future<http.Response> sendPendingTask() => http
               .post(
                 Uri.parse(_base + '/v1/tasks'),
@@ -1725,13 +1725,9 @@ class _AdminHomePageState extends State<AdminHomePage>
           if (response.statusCode == 401 && await _refreshSession()) {
             response = await sendPendingTask();
           }
-          if (response.statusCode < 200 || response.statusCode >= 300) {
-            remaining.add(item);
-          }
-        } catch (_) {
-          remaining.add(item);
-        }
-      }
+          return response.statusCode >= 200 && response.statusCode < 300;
+        },
+      );
       await prefs.setString(_outboxKey, jsonEncode(remaining));
       if (remaining.isEmpty) {
         _cancelOutboxRetry();
