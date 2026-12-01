@@ -60,7 +60,7 @@ jobs:
         env:
           BARQ_GOOGLE_OIDC_CLIENT_ID: ${{ vars.BARQ_GOOGLE_OIDC_CLIENT_ID }}
         run: |
-          flutter build apk --debug \
+          flutter build apk --debug --target-platform android-arm64 \
             --dart-define=BARQ_GOOGLE_OIDC_CLIENT_ID="$BARQ_GOOGLE_OIDC_CLIENT_ID"
 
       - name: Verify APK exists and report size
