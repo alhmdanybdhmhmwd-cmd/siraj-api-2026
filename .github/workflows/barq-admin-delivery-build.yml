@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - barq-admin-delivery-2026-12-01
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -75,7 +78,6 @@ jobs:
             --dart-define=BARQ_GOOGLE_OIDC_CLIENT_ID="$BARQ_GOOGLE_OIDC_CLIENT_ID"
 
       - name: Verify APK and calculate checksum
-        id: verify
         shell: bash
         run: |
           APK="source/admin/mobile/build/app/outputs/flutter-apk/app-debug.apk"
