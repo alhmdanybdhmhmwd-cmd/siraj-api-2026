@@ -29,11 +29,12 @@ void main() {
     expect(retained.single['idempotencyKey'], 'stable-after-timeout');
 
     final completed = await retryOutboxDrafts(retained, (item) async {
+      attempts++;
       expect(item['idempotencyKey'], observedKey);
       return true;
     });
     expect(completed, isEmpty);
-      expect(attempts, 1);
+    expect(attempts, 2);
     },
   );
 
