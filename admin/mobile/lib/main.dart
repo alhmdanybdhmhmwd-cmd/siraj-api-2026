@@ -1694,10 +1694,12 @@ class _AdminHomePageState extends State<AdminHomePage>
         _cancelOutboxRetry();
         return;
       }
-      final pending = (jsonDecode(raw) as List)
-          .whereType<Map>()
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
+      final pending = normalizeOutboxDrafts(
+        (jsonDecode(raw) as List)
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(),
+      );
       if (pending.isEmpty) {
         _cancelOutboxRetry();
         return;
