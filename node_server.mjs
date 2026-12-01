@@ -35,6 +35,16 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     TIGRIS_BUCKET: source.TIGRIS_BUCKET,
     TIGRIS_ACCESS_KEY_ID: source.TIGRIS_ACCESS_KEY_ID,
     TIGRIS_SECRET_ACCESS_KEY: source.TIGRIS_SECRET_ACCESS_KEY,
+    // BARQ Admin runs inside the shared BARQ API process. Pass only server-side
+    // configuration through the runtime environment; never embed owner secrets
+    // in the mobile app or repository.
+    BARQ_ADMIN_MASTER_CODE_HASH: source.BARQ_ADMIN_MASTER_CODE_HASH,
+    BARQ_ADMIN_OWNER_SUBJECT: source.BARQ_ADMIN_OWNER_SUBJECT,
+    BARQ_ADMIN_JWT_SECRET: source.BARQ_ADMIN_JWT_SECRET,
+    BARQ_ADMIN_ALLOWED_ORIGIN: source.BARQ_ADMIN_ALLOWED_ORIGIN,
+    BARQ_ADMIN_AI_MODEL: source.BARQ_ADMIN_AI_MODEL,
+    BARQ_ADMIN_TASK_QUEUE_NAME: source.BARQ_ADMIN_TASK_QUEUE_NAME,
+    BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
     __databaseClient: client
   };
 }
