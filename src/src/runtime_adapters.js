@@ -22,6 +22,78 @@ export function createAiProvider(binding) {
 }
 
 /**
+ * OpenAI-compatible chat-completions adapter for standalone Node deployments.
+ * The API key is supplied only by the server environment and is never returned
+ * by this provider or included in error messages.
+ */
+export function createOpenAiCompatibleAiProvider({
+  apiKey,
+  baseUrl = "https://api.openai.com/v1",
+  fetchImpl = globalThis.fetch
+} = {}) {
+  const secret = typeof apiKey === "string" ? apiKey.trim() : "";
+  if (!secret) return null;
+  if (typeof fetchImpl !== "function") throw new TypeError("AI transport must be fetch-compatible");
+
+  const endpoint = String(baseUrl || "").trim().replace(/\\/+$/, "");
+  const parsedEndpoint = new URL(endpoint);
+  if (parsedEndpoint.protocol !== "https:" && parsedEndpoint.hostname !== "localhost" &&
+      parsedEndpoint.hostname !== "127.0.0.1") {
+    throw new TypeError("AI provider endpoint must use HTTPS");
+  }
+  const url = endpoint.endsWith("/chat/completions")
+    ? endpoint
+    : endpoint + "/chat/completions";
+
+  return Object.freeze({
+    isAvailable() { return true; },
+    async run(model, input = {}) {
+      const selectedModel = typeof model === "string" ? model.trim() : "";
+      const messages = Array.isArray(input.messages) ? input.messages : null;
+      if (!selectedModel || !messages || messages.length < 1 ||
+          messages.some(item => !item || !["system", "user", "assistant"].includes(item.role) ||
+            typeof item.content !== "string")) {
+        throw new TypeError("AI request requires a model and valid chat messages");
+      }
+      const maxTokens = Number.isSafeInteger(input.max_tokens)
+        ? Math.max(1, Math.min(input.max_tokens, 8192))
+        : 2048;
+      const response = await fetchImpl(url, {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + secret,
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify({
+          model: selectedModel,
+          messages,
+          max_tokens: maxTokens
+        }),
+        signal: AbortSignal.timeout(90000)
+      });
+      if (!response.ok) {
+        throw new Error("ai_provider_http_" + response.status);
+      }
+      let payload;
+      try {
+        payload = await response.json();
+      } catch {
+        throw new Error("ai_provider_invalid_response");
+      }
+      const content = payload?.choices?.[0]?.message?.content;
+      const answer = typeof content === "string"
+        ? content.trim()
+        : Array.isArray(content)
+          ? content.map(part => typeof part?.text === "string" ? part.text : "").join("").trim()
+          : "";
+      if (!answer) throw new Error("ai_provider_empty_response");
+      return { response: answer };
+    }
+  });
+}
+
+/**
  * SQL database capability contract. The adapter deliberately exposes only
  * the operations used by BARQ's repositories; alternate runtimes can provide
  * these operations without exposing a Cloudflare env binding to route code.
