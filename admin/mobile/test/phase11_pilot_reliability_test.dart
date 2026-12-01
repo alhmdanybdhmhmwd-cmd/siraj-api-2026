@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:barq_admin/models.dart';
 
@@ -79,4 +81,31 @@ void main() {
       expect(normalized.single['priority'], 'high');
     },
   );
+
+  test('restored outbox drafts remain stable and deduplicated after restart', () {
+    final persisted = jsonEncode([
+      {
+        'idempotencyKey': ' restart-key ',
+        'title': ' مهمة بعد إعادة التشغيل ',
+        'description': ' محفوظة ',
+        'priority': 'high',
+      },
+      {
+        'idempotencyKey': 'restart-key',
+        'title': 'نسخة لا يجب إعادة إرسالها',
+      },
+    ]);
+
+    final restored = normalizeOutboxDrafts(
+      (jsonDecode(persisted) as List)
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(),
+    );
+
+    expect(restored, hasLength(1));
+    expect(restored.single['idempotencyKey'], 'restart-key');
+    expect(restored.single['title'], 'مهمة بعد إعادة التشغيل');
+    expect(restored.single['priority'], 'high');
+  });
 }
