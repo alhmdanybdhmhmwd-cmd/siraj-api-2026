@@ -5,14 +5,6 @@ plugins {
 }
 
 
-val barqGoogleOidcClientId = System.getenv("BARQ_GOOGLE_OIDC_CLIENT_ID").orEmpty()
-val barqGoogleOidcRedirectScheme =
-    if (barqGoogleOidcClientId.endsWith(".apps.googleusercontent.com")) {
-        "com.googleusercontent.apps." + barqGoogleOidcClientId.substringBefore(".")
-    } else {
-        "com.barq.admin.auth"
-    }
-
 android {
     namespace = "com.barq.admin"
     compileSdk = flutter.compileSdkVersion
@@ -36,7 +28,6 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["appAuthRedirectScheme"] = barqGoogleOidcRedirectScheme
     }
 
     buildTypes {
