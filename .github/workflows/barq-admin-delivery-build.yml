@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - barq-admin-phase12-release-readiness-2026-12-01
 
 permissions:
   contents: read
