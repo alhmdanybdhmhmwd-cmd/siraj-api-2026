@@ -22,6 +22,127 @@ export function createAiProvider(binding) {
 }
 
 /**
+ * OpenAI-compatible chat-completions adapter for standalone Node deployments.
+ * The API key is supplied only by the server environment and is never returned
+ * by this provider or included in error messages.
+ */
+export function createOpenAiCompatibleAiProvider({
+  apiKey,
+  baseUrl = "https://api.openai.com/v1",
+  chatModel = "gpt-4o-mini",
+  visionModel = chatModel,
+  imageModel = "",
+  fetchImpl = globalThis.fetch
+} = {}) {
+  const secret = typeof apiKey === "string" ? apiKey.trim() : "";
+  if (!secret) return null;
+  if (typeof fetchImpl !== "function") throw new TypeError("AI transport must be fetch-compatible");
+
+  let endpoint = String(baseUrl || "").trim();
+  while (endpoint.endsWith("/")) endpoint = endpoint.slice(0, -1);
+  const parsedEndpoint = new URL(endpoint);
+  if (parsedEndpoint.protocol !== "https:" && parsedEndpoint.hostname !== "localhost" &&
+      parsedEndpoint.hostname !== "127.0.0.1") {
+    throw new TypeError("AI provider endpoint must use HTTPS");
+  }
+  const chatUrl = endpoint.endsWith("/chat/completions")
+    ? endpoint
+    : endpoint + "/chat/completions";
+  const imageUrl = endpoint.endsWith("/images/generations")
+    ? endpoint
+    : endpoint + "/images/generations";
+  const headers = {
+    "Authorization": "Bearer " + secret,
+    "Content-Type": "application/json",
+    "Accept": "application/json"
+  };
+  const readJson = async response => {
+    if (!response.ok) throw new Error("ai_provider_http_" + response.status);
+    try { return await response.json(); }
+    catch { throw new Error("ai_provider_invalid_response"); }
+  };
+
+  return Object.freeze({
+    isAvailable() { return true; },
+    async run(model, input = {}) {
+      // Preserve the Admin image-generation route when the selected provider
+      // exposes a compatible image model; never silently send a Flux model to
+      // an unrelated chat-completions endpoint.
+      if (typeof input.prompt === "string" && Number.isInteger(input.steps)) {
+        if (!imageModel) throw new Error("ai_image_model_not_configured");
+        const response = await fetchImpl(imageUrl, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            model: imageModel,
+            prompt: input.prompt,
+            n: 1,
+            size: "1024x1024",
+            response_format: "b64_json"
+          }),
+          signal: AbortSignal.timeout(120000)
+        });
+        const payload = await readJson(response);
+        const image = payload?.data?.[0]?.b64_json;
+        if (typeof image !== "string" || !image) throw new Error("ai_provider_empty_image");
+        return { image };
+      }
+
+      const messages = Array.isArray(input.messages) ? input.messages : null;
+      if (!messages || messages.length < 1 ||
+          messages.some(item => !item || !["system", "user", "assistant"].includes(item.role))) {
+        throw new TypeError("AI request requires valid chat messages");
+      }
+      const normalizedMessages = messages.map(item => ({ ...item }));
+      let selectedModel = typeof model === "string" ? model.trim() : "";
+      if (typeof input.image === "string" && input.image.startsWith("data:image/")) {
+        selectedModel = visionModel || chatModel;
+        let lastUser = -1;
+        for (let index = normalizedMessages.length - 1; index >= 0; index--) {
+          if (normalizedMessages[index].role === "user") { lastUser = index; break; }
+        }
+        if (lastUser < 0 || typeof normalizedMessages[lastUser].content !== "string") {
+          throw new TypeError("Vision request requires a text user message");
+        }
+        normalizedMessages[lastUser] = {
+          role: "user",
+          content: [
+            { type: "text", text: normalizedMessages[lastUser].content },
+            { type: "image_url", image_url: { url: input.image } }
+          ]
+        };
+      } else if (normalizedMessages.some(item => typeof item.content !== "string")) {
+        throw new TypeError("AI chat message content must be text");
+      }
+      if (!selectedModel) selectedModel = chatModel;
+      if (!selectedModel) throw new TypeError("AI request requires a model");
+      const maxTokens = Number.isSafeInteger(input.max_tokens)
+        ? Math.max(1, Math.min(input.max_tokens, 8192))
+        : 2048;
+      const response = await fetchImpl(chatUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model: selectedModel,
+          messages: normalizedMessages,
+          max_tokens: maxTokens
+        }),
+        signal: AbortSignal.timeout(90000)
+      });
+      const payload = await readJson(response);
+      const content = payload?.choices?.[0]?.message?.content;
+      const answer = typeof content === "string"
+        ? content.trim()
+        : Array.isArray(content)
+          ? content.map(part => typeof part?.text === "string" ? part.text : "").join("").trim()
+          : "";
+      if (!answer) throw new Error("ai_provider_empty_response");
+      return { response: answer };
+    }
+  });
+}
+
+/**
  * SQL database capability contract. The adapter deliberately exposes only
  * the operations used by BARQ's repositories; alternate runtimes can provide
  * these operations without exposing a Cloudflare env binding to route code.

@@ -18,6 +18,14 @@ test("shared Admin environment maps the existing BARQ DB and AI bindings", () =>
   assert.equal(env.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME, null);
 });
 
+test("standalone Admin AI provider takes precedence without replacing BARQ AI", () => {
+  const AI = { run() {} };
+  const ADMIN_AI = { run() {}, standalone: true };
+  const env = createSharedAdminEnvironment({ DB: { prepare() {} }, AI, ADMIN_AI });
+  assert.equal(env.ADMIN_AI, ADMIN_AI);
+  assert.equal(env.AI, AI);
+});
+
 test("shared Admin environment never uses a separate ADMIN_DB fallback", () => {
   const separateDb = { prepare() {} };
   const env = createSharedAdminEnvironment({ ADMIN_DB: separateDb });

@@ -8,7 +8,8 @@ export function createSharedAdminEnvironment(env) {
     // BARQ Admin intentionally shares the existing BARQ D1 and AI bindings.
     // Never fall back to a second Admin database in this integration path.
     ADMIN_DB: env?.DB ?? null,
-    ADMIN_AI: env?.AI ?? null,
+    // Standalone Node supplies an isolated Admin provider; shared Workers fall back to BARQ's AI binding.
+    ADMIN_AI: env?.ADMIN_AI ?? env?.AI ?? null,
     ADMIN_TASK_QUEUE: env?.ADMIN_TASK_QUEUE ?? null,
     // Shared-runtime queue routing must be explicitly configured. In particular,
     // never inherit the standalone Preview queue names in BARQ's Worker.
