@@ -85,6 +85,22 @@ List<Map<String, dynamic>> normalizeOutboxDrafts(
   return normalized;
 }
 
+Future<List<Map<String, dynamic>>> retryOutboxDrafts(
+  List<Map<String, dynamic>> pending,
+  Future<bool> Function(Map<String, dynamic> item) send,
+) async {
+  final remaining = <Map<String, dynamic>>[];
+  for (final item in normalizeOutboxDrafts(pending)) {
+    try {
+      if (!await send(Map<String, dynamic>.from(item))) remaining.add(item);
+    } catch (_) {
+      // An interrupted request may have reached the server; keep its stable key.
+      remaining.add(item);
+    }
+  }
+  return remaining;
+}
+
 List<AdminTask> mergeOutboxDrafts(
   List<AdminTask> serverTasks,
   List<Map<String, dynamic>> pending,
