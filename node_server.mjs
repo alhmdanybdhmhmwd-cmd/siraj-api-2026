@@ -61,7 +61,10 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
   const database = overrides.DB || createLibsqlDatabaseProvider(client);
   const adminAi = overrides.ADMIN_AI || createOpenAiCompatibleAiProvider({
     apiKey: source.BARQ_ADMIN_AI_API_KEY || source.OPENAI_API_KEY,
-    baseUrl: source.BARQ_ADMIN_AI_BASE_URL || "https://api.openai.com/v1"
+    baseUrl: source.BARQ_ADMIN_AI_BASE_URL || "https://api.openai.com/v1",
+    chatModel: source.BARQ_ADMIN_AI_MODEL || "gpt-4o-mini",
+    visionModel: source.BARQ_ADMIN_AI_VISION_MODEL || source.BARQ_ADMIN_AI_MODEL || "gpt-4o-mini",
+    imageModel: source.BARQ_ADMIN_AI_IMAGE_MODEL || ""
   });
   return {
     // Keep BARQ's existing Worker AI binding separate. BARQ Admin's standalone
