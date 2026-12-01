@@ -3,7 +3,7 @@ name: BARQ Admin approved Android delivery build
 on:
   push:
     branches:
-      - barq-admin-delivery-2026-12-01
+      - barq-admin-auth-ui-fix-2026-12-01
   pull_request:
     branches:
       - main
