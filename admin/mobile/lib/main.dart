@@ -1209,7 +1209,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           title: const Text('تفاصيل المستخدم'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment:
+                                            CrossAxisAlignment.start,
             children: [
               Text('الاسم: ' + (user['displayName']?.toString() ?? '—')),
               const SizedBox(height: 8),
@@ -1995,10 +1996,13 @@ class _AdminHomePageState extends State<AdminHomePage>
                 if (conversationResponse.statusCode < 200 ||
                     conversationResponse.statusCode >= 300) {
                   throw Exception(
-                    (conversationData['error'] ?? 'تعذر بدء محادثة BARQ Brain').toString(),
+                    (conversationData['error'] ?? 'تعذر بدء محادثة BARQ Brain')
+                        .toString(),
+
                   );
                 }
-                conversationId = (conversationData['conversationId'] ?? '').toString();
+                conversationId =
+                    (conversationData['conversationId'] ?? '').toString();
                 if (conversationId == null || conversationId!.isEmpty) {
                   throw Exception('لم يُرجع الخادم رقم المحادثة');
                 }
@@ -2015,7 +2019,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                       'X-Idempotency-Key': idempotencyKey,
                     },
                     body: jsonEncode({
-                      'title': prompt.length > 180 ? prompt.substring(0, 180) : prompt,
+                      'title': prompt.length > 180
+                          ? prompt.substring(0, 180)
+                          : prompt,
                       'description': prompt,
                       'priority': 'normal',
                       'conversationId': conversationId,
@@ -2031,7 +2037,9 @@ class _AdminHomePageState extends State<AdminHomePage>
               );
               if (response.statusCode < 200 || response.statusCode >= 300) {
                 throw Exception(
-                  (data['error'] ?? 'تعذر إرسال المهمة إلى BARQ Brain').toString(),
+                  (data['error'] ?? 'تعذر إرسال المهمة إلى BARQ Brain')
+                      .toString(),
+
                 );
               }
               final task = data['task'];
@@ -2131,8 +2139,10 @@ class _AdminHomePageState extends State<AdminHomePage>
                               itemCount: messages.length + taskCards.length,
                               itemBuilder: (context, index) {
                                 if (index >= messages.length) {
-                                  final task = taskCards[index - messages.length];
-                                  final status = (task['status'] ?? 'queued').toString();
+                                  final task =
+                                      taskCards[index - messages.length];
+                                  final status =
+                                      (task['status'] ?? 'queued').toString();
                                   final statusLabel = switch (status) {
                                     'queued' => 'في الانتظار',
                                     'running' => 'قيد التنفيذ',
@@ -2143,27 +2153,37 @@ class _AdminHomePageState extends State<AdminHomePage>
                                     'cancelled' => 'أُلغيت',
                                     _ => status,
                                   };
-                                  final checkpoint = (task['checkpoint_version'] ?? 0).toString();
-                                  final nextAction = (task['next_action'] ?? '').toString();
+                                  final checkpoint =
+                                      (task['checkpoint_version'] ?? 0)
+                                          .toString();
+                                  final nextAction =
+                                      (task['next_action'] ?? '').toString();
                                   var resultText = '';
-                                  final resultJson = (task['result_json'] ?? '').toString();
+                                  final resultJson =
+                                      (task['result_json'] ?? '').toString();
                                   if (resultJson.isNotEmpty) {
                                     try {
                                       final result = jsonDecode(resultJson);
                                       if (result is Map) {
-                                        resultText = (result['answer'] ?? '').toString();
+                                        resultText =
+                                            (result['answer'] ?? '').toString();
                                       }
                                     } catch (_) {}
                                   }
                                   return Align(
                                     alignment: Alignment.centerRight,
                                     child: Container(
-                                      constraints: const BoxConstraints(maxWidth: 520),
-                                      margin: const EdgeInsets.symmetric(vertical: 7),
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 520),
+                                      margin: const EdgeInsets.symmetric(
+                                          vertical: 7),
                                       padding: const EdgeInsets.all(14),
                                       decoration: BoxDecoration(
                                         color: _blue.withValues(alpha: .12),
-                                        border: Border.all(color: _blue.withValues(alpha: .45)),
+                                        border: Border.all(
+                                            color:
+                                                _blue.withValues(alpha: .45)),
+
                                         borderRadius: BorderRadius.circular(16),
                                       ),
                                       child: Column(
@@ -2171,30 +2191,49 @@ class _AdminHomePageState extends State<AdminHomePage>
                                         children: [
                                           Row(
                                             children: [
-                                              const Icon(Icons.task_alt, color: _blue),
+                                              const Icon(Icons.task_alt,
+                                                  color: _blue),
                                               const SizedBox(width: 8),
                                               const Expanded(
                                                 child: Text('مهمة BARQ Brain',
-                                                  style: TextStyle(fontWeight: FontWeight.bold)),
+                                                  style: TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.bold)),
+
                                               ),
                                               Text(statusLabel,
-                                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                                style: const TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600)),
+
                                             ],
                                           ),
                                           const SizedBox(height: 8),
-                                          Text((task['title'] ?? 'مهمة جديدة').toString(),
-                                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                                          Text(
+                                              (task['title'] ?? 'مهمة جديدة')
+                                                  .toString(),
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.w600)),
+
                                           if (nextAction.isNotEmpty) ...[
                                             const SizedBox(height: 6),
-                                            Text('الخطوة التالية: ${nextAction}'),
+                                            Text(
+                                                'الخطوة التالية: ${nextAction}'),
                                           ],
                                           const SizedBox(height: 6),
                                           Text('نقاط التقدم: ${checkpoint}',
-                                            style: const TextStyle(fontSize: 12, color: Colors.white60)),
+                                            style: const TextStyle(
+                                                  fontSize: 12,
+                                                  color: Colors.white60)),
+
                                           if (resultText.isNotEmpty) ...[
                                             const Divider(height: 18),
                                             const Text('رد BARQ Brain:',
-                                              style: TextStyle(fontWeight: FontWeight.bold)),
+                                              style: TextStyle(
+                                                    fontWeight:
+                                                        FontWeight.bold)),
+
                                             const SizedBox(height: 5),
                                             SelectableText(resultText),
                                           ],
@@ -2202,7 +2241,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                             alignment: Alignment.centerLeft,
                                             child: TextButton.icon(
                                               onPressed: refreshTaskCards,
-                                              icon: const Icon(Icons.refresh, size: 16),
+                                              icon: const Icon(Icons.refresh,
+                                                  size: 16),
                                               label: const Text('تحديث الحالة'),
                                             ),
                                           ),
