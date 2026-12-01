@@ -38,7 +38,6 @@ void main() {
     },
   );
 
-
   test('outbox sync preserves drafts added while a request is in flight', () {
     final attempted = [
       {'idempotencyKey': 'sending-1', 'title': 'قيد الإرسال'},
