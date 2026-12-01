@@ -26,7 +26,7 @@ void main() {
   test('rejects short, long, empty, or unsafe master owner codes', () {
     expect(isValidMasterOwnerCode('short'), isFalse);
     expect(isValidMasterOwnerCode(''), isFalse);
-    expect(isValidMasterOwnerCode('A' * 129), isFalse);
+    expect(isValidMasterOwnerCode(List.filled(129, 'A').join()), isFalse);
     expect(isValidMasterOwnerCode('owner code with spaces'), isFalse);
     expect(isValidMasterOwnerCode('owner/code?token=x'), isFalse);
   });
