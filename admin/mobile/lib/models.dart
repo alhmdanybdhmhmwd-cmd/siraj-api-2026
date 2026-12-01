@@ -65,16 +65,64 @@ class AdminApproval {
       );
 }
 
+List<Map<String, dynamic>> normalizeOutboxDrafts(
+  List<Map<String, dynamic>> pending,
+) {
+  final seenKeys = <String>{};
+  final normalized = <Map<String, dynamic>>[];
+  for (final source in pending) {
+    final key = (source['idempotencyKey'] ?? '').toString().trim();
+    final title = (source['title'] ?? '').toString().trim();
+    if (key.isEmpty || title.isEmpty || !seenKeys.add(key)) continue;
+    normalized.add({
+      ...source,
+      'idempotencyKey': key,
+      'title': title,
+      'description': (source['description'] ?? '').toString().trim(),
+      'priority': (source['priority'] ?? 'normal').toString(),
+    });
+  }
+  return normalized;
+}
+
+Future<List<Map<String, dynamic>>> retryOutboxDrafts(
+  List<Map<String, dynamic>> pending,
+  Future<bool> Function(Map<String, dynamic> item) send,
+) async {
+  final remaining = <Map<String, dynamic>>[];
+  for (final item in normalizeOutboxDrafts(pending)) {
+    try {
+      if (!await send(Map<String, dynamic>.from(item))) remaining.add(item);
+    } catch (_) {
+      // An interrupted request may have reached the server; keep its stable key.
+      remaining.add(item);
+    }
+  }
+  return remaining;
+}
+
+List<Map<String, dynamic>> mergeOutboxAfterSync({
+  required List<Map<String, dynamic>> attempted,
+  required List<Map<String, dynamic>> remaining,
+  required List<Map<String, dynamic>> latest,
+}) {
+  final attemptedKeys = normalizeOutboxDrafts(attempted)
+      .map((item) => item['idempotencyKey']! as String)
+      .toSet();
+  final additions = normalizeOutboxDrafts(latest)
+      .where((item) => !attemptedKeys.contains(item['idempotencyKey']));
+  return normalizeOutboxDrafts([...remaining, ...additions]);
+}
+
 List<AdminTask> mergeOutboxDrafts(
   List<AdminTask> serverTasks,
   List<Map<String, dynamic>> pending,
 ) {
   final existingIds = serverTasks.map((task) => task.id).toSet();
   final drafts = <AdminTask>[];
-  for (final item in pending) {
-    final key = (item['idempotencyKey'] ?? '').toString();
-    final title = (item['title'] ?? '').toString().trim();
-    if (key.isEmpty || title.isEmpty) continue;
+  for (final item in normalizeOutboxDrafts(pending)) {
+    final key = item['idempotencyKey']! as String;
+    final title = item['title']! as String;
     final id = 'local-' + key;
     if (!existingIds.add(id)) continue;
     drafts.add(
