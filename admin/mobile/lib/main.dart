@@ -1982,6 +1982,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (!mounted) return;
     await _load();
   }
+
   Future<String> _requestImageAnalysis(
     Uint8List bytes,
     String mimeType,
