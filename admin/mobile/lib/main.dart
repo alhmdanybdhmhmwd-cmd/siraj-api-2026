@@ -1339,7 +1339,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         await _secure.delete(key: 'barq_admin_owner_token');
         await _secure.delete(key: 'barq_admin_refresh_token');
         await _secure.delete(key: 'barq_admin_session_id');
-            _token = '';
+        _token = '';
         _refreshToken = '';
         _sessionId = '';
         _clearPlatformData();
@@ -4078,14 +4078,16 @@ class _AdminHomePageState extends State<AdminHomePage>
         throw Exception('استجابة الخادم غير مكتملة');
       }
       await _secure.write(key: 'barq_admin_owner_token', value: _token);
-      await _secure.write(key: 'barq_admin_refresh_token', value: _refreshToken);
+      await _secure.write(
+          key: 'barq_admin_refresh_token', value: _refreshToken);
       await _secure.write(key: 'barq_admin_session_id', value: _sessionId);
       _masterCodeController.clear();
       await _load();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
         );
       }
     } finally {
@@ -4688,8 +4690,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           if (_brainDiagnosesError.isNotEmpty)
             _emptyState('تعذر تحميل تشخيصات BARQ Brain', _brainDiagnosesError),
           if (_token.isEmpty)
-            _emptyState(
-                'يلزم تسجيل الدخول', 'أدخل رمز المالك لعرض التشخيصات'),
+            _emptyState('يلزم تسجيل الدخول', 'أدخل رمز المالك لعرض التشخيصات'),
           if (_token.isNotEmpty) ...[
             const SizedBox(height: 8),
             const Text('الحوادث المتاحة للتحليل',
