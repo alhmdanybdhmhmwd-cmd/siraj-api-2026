@@ -2875,9 +2875,12 @@ async function handle(request, env) {
     if (!conversation) return response({ error: "conversation_not_found" }, 404, allowedOrigin);
     const rows = await env.ADMIN_DB.prepare(`
       SELECT t.id, t.title, t.description, t.status, t.priority,
-        t.checkpoint_version, t.next_action, t.created_at, t.updated_at
+        t.checkpoint_version, t.next_action, t.created_at, t.updated_at,
+        cp.output_json AS result_json
       FROM admin_brain_task_cards c
       JOIN admin_tasks t ON t.id = c.task_id AND t.workspace_id = c.workspace_id
+      LEFT JOIN admin_task_checkpoints cp
+        ON cp.task_id = t.id AND cp.sequence = t.checkpoint_version
       WHERE c.workspace_id = ? AND c.conversation_id = ?
       ORDER BY c.created_at ASC LIMIT 100
     `).bind(workspace, conversationId).all();
