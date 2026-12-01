@@ -3,7 +3,7 @@ name: BARQ Admin approved Android delivery build
 on:
   push:
     branches:
-      - barq-admin-auth-ui-fix-2026-12-01
+      - barq-admin-master-login-ui-2026-12-01
   pull_request:
     branches:
       - main
@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: alhmdanybdhmhmwd-cmd/siraj-api-2026
-          ref: barq-admin-auth-ui-fix-2026-12-01
+          ref: barq-admin-master-login-ui-2026-12-01
           path: source
 
       - name: Set up Java 17
@@ -70,26 +70,9 @@ jobs:
         working-directory: source/admin/mobile
         run: flutter test
 
-      - name: Verify Google OAuth build configuration
-        env:
-          BARQ_GOOGLE_OIDC_CLIENT_ID: ${{ vars.BARQ_GOOGLE_OIDC_CLIENT_ID }}
-        run: |
-          if [ -z "$BARQ_GOOGLE_OIDC_CLIENT_ID" ]; then
-            echo "::error::Repository variable BARQ_GOOGLE_OIDC_CLIENT_ID is missing; refusing to build an APK without Google sign-in configuration."
-            exit 1
-          fi
-          case "$BARQ_GOOGLE_OIDC_CLIENT_ID" in
-            *.apps.googleusercontent.com) echo "Google OAuth Client ID is configured." ;;
-            *) echo "::error::BARQ_GOOGLE_OIDC_CLIENT_ID has an invalid format."; exit 1 ;;
-          esac
-
       - name: Build installable ARM64 debug APK
         working-directory: source/admin/mobile
-        env:
-          BARQ_GOOGLE_OIDC_CLIENT_ID: ${{ vars.BARQ_GOOGLE_OIDC_CLIENT_ID }}
-        run: |
-          flutter build apk --debug --target-platform android-arm64 \
-            --dart-define=BARQ_GOOGLE_OIDC_CLIENT_ID="$BARQ_GOOGLE_OIDC_CLIENT_ID"
+        run: flutter build apk --debug --target-platform android-arm64
 
       - name: Verify APK and calculate checksum
         shell: bash
