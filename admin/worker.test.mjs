@@ -854,6 +854,8 @@ test("BARQ Brain task cards stay linked to owner-scoped conversations and task l
   assert.ok(source.includes("JOIN admin_tasks t ON t.id = c.task_id AND t.workspace_id = c.workspace_id"));
   assert.ok(source.includes("WHERE c.workspace_id = ? AND c.conversation_id = ?"));
   assert.ok(source.includes("INSERT INTO admin_brain_task_cards (task_id, conversation_id, workspace_id)"));
+  assert.ok(source.includes("cp.output_json AS result_json"));
+  assert.ok(source.includes('request.method === "POST" && url.pathname === "/v1/brain/conversations"'));
   assert.ok(migration.includes("FOREIGN KEY (task_id) REFERENCES admin_tasks(id) ON DELETE CASCADE"));
   assert.ok(migration.includes("FOREIGN KEY (conversation_id) REFERENCES admin_brain_conversations(id) ON DELETE CASCADE"));
 });
