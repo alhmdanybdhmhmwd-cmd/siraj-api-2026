@@ -213,7 +213,7 @@ void main() {
     expect(find.text('تشخيص BARQ Brain'), findsWidgets);
     expect(find.text('يلزم تسجيل الدخول'), findsOneWidget);
     expect(
-      find.text('سجّل الدخول بحساب المالك لعرض التشخيصات'),
+      find.text('أدخل رمز المالك لعرض التشخيصات'),
       findsOneWidget,
     );
     expect(
