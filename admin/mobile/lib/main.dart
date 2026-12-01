@@ -86,7 +86,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   String _token = '';
   String _refreshToken = '';
   String _sessionId = '';
-  String _activationCode = '';
+  final TextEditingController _masterCodeController = TextEditingController();
   Future<bool>? _refreshFuture;
   String _connectionMessage = 'غير متصل';
   Map<String, dynamic> _workspace = {};
@@ -183,6 +183,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     _outboxRetryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _usersSearchController.dispose();
+    _masterCodeController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     super.dispose();
@@ -313,7 +314,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             .timeout(const Duration(seconds: 18));
       }
       if (workspaceResponse.statusCode == 401) {
-        throw Exception('انتهت جلسة المالك؛ سجّل الدخول مجددًا عبر Google');
+        throw Exception('انتهت جلسة المالك؛ أدخل رمز المالك مجددًا');
       }
       if (workspaceResponse.statusCode != 200) {
         throw Exception(
@@ -4200,7 +4201,6 @@ class _AdminHomePageState extends State<AdminHomePage>
             },
           ),
         ),
-        if (_token.isNotEmpty) _activationCodeCard(),
         const SizedBox(height: 14),
         Row(
           children: [
@@ -4322,6 +4322,62 @@ class _AdminHomePageState extends State<AdminHomePage>
     );
   }
 
+  Future<void> _loginWithMasterCode() async {
+    final code = _masterCodeController.text.trim();
+    if (!isValidAdminApiBase(_apiBase)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('عنوان خادم الإدارة غير مضبوط بعد')),
+      );
+      return;
+    }
+    if (code.length < 16 || code.length > 128) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أدخل رمز المالك الصحيح')),
+      );
+      return;
+    }
+    try {
+      final response = await http
+          .post(
+            Uri.parse(_base + '/v1/auth/master-login'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'code': code,
+              'deviceName': Platform.isIOS
+                  ? 'BARQ Admin — iPhone'
+                  : 'BARQ Admin — Android',
+              'platform': Platform.isIOS ? 'ios' : 'android',
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      if (response.statusCode != 200) {
+        throw Exception(
+          response.statusCode == 429
+              ? 'محاولات كثيرة؛ انتظر قليلًا ثم حاول مجددًا'
+              : 'تعذر التحقق من رمز المالك',
+        );
+      }
+      _token = (data['accessToken'] ?? '').toString();
+      _refreshToken = (data['refreshToken'] ?? '').toString();
+      _sessionId = (data['sessionId'] ?? '').toString();
+      if (_token.isEmpty || _refreshToken.isEmpty || _sessionId.isEmpty) {
+        throw Exception('استجابة الخادم غير مكتملة');
+      }
+      await _secure.write(key: 'barq_admin_owner_token', value: _token);
+      await _secure.write(key: 'barq_admin_refresh_token', value: _refreshToken);
+      await _secure.write(key: 'barq_admin_session_id', value: _sessionId);
+      _masterCodeController.clear();
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
   Widget _signInCard() => Card(
         child: Padding(
           padding: const EdgeInsets.all(18),
@@ -4331,31 +4387,35 @@ class _AdminHomePageState extends State<AdminHomePage>
               const Icon(Icons.verified_user_outlined, color: _gold, size: 34),
               const SizedBox(height: 10),
               const Text(
-                'تسجيل دخول مالك BARQ Admin',
+                'دخول مالك BARQ Admin',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 7),
               const Text(
-                'استخدم حساب Google المعتمد للمالك. سيُفتح تسجيل الدخول الآمن عبر المتصفح مع PKCE.',
+                'أدخل رمز المالك الرئيسي. يمكنك استخدام الرمز نفسه على أجهزتك الموثوقة.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white70, height: 1.4),
               ),
               const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: _apiBase.isEmpty ? _showSettings : _loginWithGoogle,
-                icon: const Icon(Icons.login),
-                label: Text(
-                  _apiBase.isEmpty
-                      ? 'إعداد عنوان الخادم'
-                      : 'المتابعة باستخدام Google',
+              TextField(
+                controller: _masterCodeController,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(
+                  labelText: 'رمز المالك الرئيسي',
+                  prefixIcon: Icon(Icons.key_outlined),
                 ),
               ),
-              TextButton.icon(
-                  onPressed:
-                      _apiBase.isEmpty ? _showSettings : _showActivationEntry,
-                  icon: const Icon(Icons.key_outlined),
-                  label: const Text('تفعيل برمز من الهاتف الأساسي')),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: _apiBase.isEmpty ? _showSettings : _loginWithMasterCode,
+                icon: const Icon(Icons.lock_open),
+                label: Text(
+                  _apiBase.isEmpty ? 'إعداد الاتصال' : 'دخول آمن',
+                ),
+              ),
             ],
           ),
         ),
