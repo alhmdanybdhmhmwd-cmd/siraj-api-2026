@@ -1045,7 +1045,7 @@ function response(data, status = 200, origin = "") {
   if (origin) {
     headers["Access-Control-Allow-Origin"] = origin;
     headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Idempotency-Key";
-    headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS";
+    headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
   }
   return new Response(JSON.stringify(data), { status, headers });
 }
