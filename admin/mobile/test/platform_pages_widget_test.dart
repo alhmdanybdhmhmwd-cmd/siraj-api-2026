@@ -75,11 +75,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('سر التوقيع'), findsNothing);
-    await tester.scrollUntilVisible(
+    await tester.ensureVisible(
       find.textContaining('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
-      300,
-      scrollable: find.byType(Scrollable).last,
     );
+    await tester.pumpAndSettle();
     expect(
       find.textContaining('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
       findsOneWidget,
