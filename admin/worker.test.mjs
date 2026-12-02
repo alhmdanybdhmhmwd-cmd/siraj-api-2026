@@ -128,7 +128,7 @@ test("platform users and groups endpoints reject unauthenticated requests before
 test("platform overview is aggregate-only, owner-audited, and tolerates unavailable group tables", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/overview")');
-  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/configuration")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/ai-provider")');
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
   assert.match(route, /SELECT COUNT\(\*\) AS total FROM users/);
