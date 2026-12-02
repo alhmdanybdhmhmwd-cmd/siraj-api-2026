@@ -1456,12 +1456,16 @@ test("platform audit listing is searchable, bounded, paginated, and omits actor 
 test("BARQ Brain provider settings validate keys, HTTPS endpoints, and bounded models", () => {
   const valid = validateAiProviderSettingsInput({
     apiKey: "sk-test-key-material-123456",
-    baseUrl: "https://api.openai.com/v1/",
+    baseUrl: "https://api.openai.com/v1",
     chatModel: "gpt-4o-mini",
     visionModel: "gpt-4o-mini"
   });
   assert.equal(valid.ok, true);
   assert.equal(valid.value.baseUrl, "https://api.openai.com/v1");
+  assert.equal(validateAiProviderSettingsInput({
+    apiKey: "sk-test-key-with whitespace-123",
+    baseUrl: "https://api.openai.com/v1"
+  }).error, "invalid_ai_provider_key");
   assert.equal(validateAiProviderSettingsInput({
     apiKey: "short",
     baseUrl: "https://api.openai.com/v1"
