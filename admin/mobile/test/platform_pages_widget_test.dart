@@ -65,8 +65,15 @@ void main() {
     expect(find.text('فحص الخدمات الآن'), findsNothing);
     expect(find.text('سجل الحوادث التشغيلية'), findsOneWidget);
     expect(find.text('تحديث سجل الحوادث'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('سجّل الدخول بحساب المالك لعرض سجل الحوادث'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(
-        find.text('سجّل الدخول بحساب المالك لعرض سجل الحوادث'), findsOneWidget);
+      find.text('سجّل الدخول بحساب المالك لعرض سجل الحوادث'),
+      findsOneWidget,
+    );
     expect(find.text('سر التوقيع'), findsNothing);
     expect(
       find.textContaining('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
