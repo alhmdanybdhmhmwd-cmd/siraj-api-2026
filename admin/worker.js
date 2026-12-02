@@ -34,8 +34,8 @@ export function validateAiProviderSettingsInput(value) {
   }
   let parsed;
   try { parsed = new URL(baseUrl); } catch { return { ok: false, error: "invalid_ai_provider_url" }; }
-  if ((parsed.protocol !== "https:" &&
-      !(parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname))) ||
+  if (parsed.protocol !== "https:" || parsed.hostname !== "api.openai.com" ||
+      parsed.pathname.replace(/\\/+$/, "") !== "/v1" ||
       parsed.username || parsed.password || parsed.search || parsed.hash) {
     return { ok: false, error: "invalid_ai_provider_url" };
   }
