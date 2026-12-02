@@ -92,7 +92,7 @@ export function createStoredAdminAiProvider(env, fallbackProvider = null, create
   return Object.freeze({
     usesStoredAdminAiProviderSecret: true,
     isAvailable() {
-      return Boolean(fallbackProvider?.isAvailable?.() || fallbackProvider?.run);
+      return true;
     },
     async isConfigured(workspaceId) {
       if (fallbackProvider?.isAvailable?.() || fallbackProvider?.run) return true;
