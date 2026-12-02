@@ -1,3 +1,5 @@
+import { createOpenAiCompatibleAiProvider } from "../src/src/runtime_adapters.js";
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const KEY_INFO = "barq-admin-ai-provider-key:v1";
@@ -84,10 +86,8 @@ export function createStoredAdminAiProvider(env, fallbackProvider = null, create
     return fallbackProvider || null;
   }
 
-  const factory = createProvider || (async options => {
-    const adapter = await import("../src/src/runtime_adapters.js");
-    return adapter.createOpenAiCompatibleAiProvider(options);
-  });
+  const factory = createProvider || (async options =>
+    createOpenAiCompatibleAiProvider(options));
 
   return Object.freeze({
     usesStoredAdminAiProviderSecret: true,
