@@ -82,7 +82,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   String _refreshToken = '';
   String _sessionId = '';
   final TextEditingController _masterCodeController = TextEditingController();
-  final TextEditingController _aiProviderKeyController = TextEditingController();
+  final TextEditingController _aiProviderKeyController =
+      TextEditingController();
   final TextEditingController _aiProviderModelController =
       TextEditingController(text: 'gpt-4o-mini');
   final TextEditingController _aiProviderImageModelController =
@@ -767,7 +768,6 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
-
   Future<void> _loadAiProviderSettings() async {
     if (_token.isEmpty) {
       if (mounted) {
@@ -987,7 +987,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                 onPressed: _aiProviderSaving ? null : _saveAiProviderSettings,
                 icon: _aiProviderSaving
                     ? const SizedBox(
-                        width: 16, height: 16,
+                        width: 16,
+                        height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.save_outlined),
                 label: Text(
