@@ -1947,7 +1947,7 @@ async function handle(request, env) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/vision") {
-    if (!env.ADMIN_AI) return response({ error: "admin_ai_unavailable" }, 503, allowedOrigin);
+    if (!await hasConfiguredAdminAi(env, workspace)) return response({ error: "admin_ai_unavailable" }, 503, allowedOrigin);
     const maxImageBytes = 4 * 1024 * 1024;
     const maxRequestBytes = Math.ceil(maxImageBytes * 4 / 3) + 12000;
     const contentLength = Number(request.headers.get("Content-Length") || 0);
@@ -2913,7 +2913,7 @@ async function handle(request, env) {
   if (request.method === "POST" && url.pathname === "/v1/brain/chat") {
     const parsed = validateBrainChatInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
-    if (!env.ADMIN_AI) return response({ error: "assistant_unavailable" }, 503, allowedOrigin);
+    if (!await hasConfiguredAdminAi(env, workspace)) return response({ error: "assistant_unavailable" }, 503, allowedOrigin);
 
     let conversationId = parsed.value.conversationId;
     if (conversationId) {
