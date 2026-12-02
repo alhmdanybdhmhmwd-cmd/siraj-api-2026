@@ -136,7 +136,7 @@ export function createStoredAdminAiProvider(env, fallbackProvider = null, create
         imageModel: record.image_model
       });
       if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
-      return provider.run(record.chat_model, input);
+      return provider.run(record.chat_model || model, input);
     }
   });
 }
