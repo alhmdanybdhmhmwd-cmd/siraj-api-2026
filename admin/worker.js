@@ -25,7 +25,8 @@ export function validateAiProviderSettingsInput(value) {
   const visionModel = typeof value.visionModel === "string" && value.visionModel.trim()
     ? value.visionModel.trim() : chatModel;
   const imageModel = typeof value.imageModel === "string" ? value.imageModel.trim() : "";
-  if (apiKey.length < 12 || apiKey.length > 512 || /\\s/.test(apiKey)) {
+  const containsWhitespace = [...apiKey].some(character => character.trim().length === 0);
+  if (apiKey.length < 12 || apiKey.length > 512 || containsWhitespace) {
     return { ok: false, error: "invalid_ai_provider_key" };
   }
   if (baseUrl.length > 500 || chatModel.length > 120 ||
@@ -34,15 +35,14 @@ export function validateAiProviderSettingsInput(value) {
   }
   let parsed;
   try { parsed = new URL(baseUrl); } catch { return { ok: false, error: "invalid_ai_provider_url" }; }
-  if (parsed.protocol !== "https:" || parsed.hostname !== "api.openai.com" ||
-      parsed.pathname.replace(/\\/+$/, "") !== "/v1" ||
-      parsed.username || parsed.password || parsed.search || parsed.hash) {
+  if (baseUrl !== "https://api.openai.com/v1" ||
+      parsed.protocol !== "https:" || parsed.hostname !== "api.openai.com" ||
+      parsed.pathname !== "/v1" || parsed.username || parsed.password ||
+      parsed.search || parsed.hash) {
     return { ok: false, error: "invalid_ai_provider_url" };
   }
-  return { ok: true, value: { apiKey, baseUrl: baseUrl.replace(/\\/+$/, ""),
-    chatModel, visionModel, imageModel } };
+  return { ok: true, value: { apiKey, baseUrl, chatModel, visionModel, imageModel } };
 }
-
 
 
 const PLATFORM_OBSERVATION_SOURCES = new Set([
