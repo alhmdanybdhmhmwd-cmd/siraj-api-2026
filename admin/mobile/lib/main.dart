@@ -2164,7 +2164,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           // Async chat requests can finish after the dialog is dismissed.
           // Never call the StatefulBuilder setter after its route is disposed.
           void updateDialogState(VoidCallback update) {
-            if (dialogContext.mounted) updateDialogState(update);
+            if (dialogContext.mounted) setDialogState(update);
           }
 
           Future<void> sendMessage() async {
