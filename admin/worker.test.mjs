@@ -1,5 +1,5 @@
 import test from "node:test";
-import worker from "./worker.js";
+import worker, { validateAiProviderSettingsInput } from "./worker.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -1451,4 +1451,27 @@ test("platform audit listing is searchable, bounded, paginated, and omits actor 
   assert.match(route, /target_id/);
   assert.doesNotMatch(route, /actor_subject|actor_device_id|password|token|private_messages|media/);
   assert.match(route, /invalid_audit_query/);
+});
+
+test("BARQ Brain provider settings validate keys, HTTPS endpoints, and bounded models", () => {
+  const valid = validateAiProviderSettingsInput({
+    apiKey: "sk-test-key-material-123456",
+    baseUrl: "https://api.openai.com/v1/",
+    chatModel: "gpt-4o-mini",
+    visionModel: "gpt-4o-mini"
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.value.baseUrl, "https://api.openai.com/v1");
+  assert.equal(validateAiProviderSettingsInput({
+    apiKey: "short",
+    baseUrl: "https://api.openai.com/v1"
+  }).ok, false);
+  assert.equal(validateAiProviderSettingsInput({
+    apiKey: "sk-test-key-material-123456",
+    baseUrl: "http://untrusted.example/v1"
+  }).error, "invalid_ai_provider_url");
+  assert.equal(validateAiProviderSettingsInput({
+    apiKey: "sk-test-key-material-123456",
+    baseUrl: "https://user:pass@api.openai.com/v1"
+  }).error, "invalid_ai_provider_url");
 });
