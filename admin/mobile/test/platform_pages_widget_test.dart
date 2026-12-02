@@ -75,11 +75,11 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('سر التوقيع'), findsNothing);
-    final privacyNote = tester.widget<Text>(
+    final privacyNote = tester.widget<RichText>(
       find.textContaining('ملخص تشغيلي للقراءة فقط'),
     );
     expect(
-      privacyNote.data,
+      privacyNote.text.toPlainText(),
       contains('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
     );
   });
