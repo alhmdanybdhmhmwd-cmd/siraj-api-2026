@@ -56,6 +56,7 @@ test("Admin preflight is handled before the consumer API's generic CORS path", a
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), origin);
   assert.match(response.headers.get("Access-Control-Allow-Methods") || "", /POST/);
+  assert.match(response.headers.get("Access-Control-Allow-Methods") || "", /PUT/);
 });
 
 test("Admin routes receive the shared DB binding and fail closed if it is absent", async () => {
