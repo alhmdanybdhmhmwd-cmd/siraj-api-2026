@@ -75,12 +75,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('سر التوقيع'), findsNothing);
-    await tester.ensureVisible(
-      find.textContaining('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
-    );
-    await tester.pumpAndSettle();
     expect(
-      find.textContaining('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
+      find.text(
+        'ملخص تشغيلي للقراءة فقط من بيانات برق الحالية. لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة.',
+      ),
       findsOneWidget,
     );
   });
