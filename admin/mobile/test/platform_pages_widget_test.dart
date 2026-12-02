@@ -51,6 +51,13 @@ void main() {
       find.textContaining('ملخص تشغيلي للقراءة فقط'),
       findsOneWidget,
     );
+    final privacyNote = tester.widget(
+      find.textContaining('ملخص تشغيلي للقراءة فقط'),
+    );
+    expect(
+      privacyNote.toString(),
+      contains('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
+    );
     expect(
       find.text('سجّل الدخول بحساب المالك لعرض ملخص المنصة'),
       findsOneWidget,
@@ -75,13 +82,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('سر التوقيع'), findsNothing);
-    final privacyNote = tester.widget(
-      find.textContaining('ملخص تشغيلي للقراءة فقط'),
-    );
-    expect(
-      privacyNote.toString(),
-      contains('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
-    );
   });
 
   testWidgets('Launch readiness screen shows evidence-based release gates', (
