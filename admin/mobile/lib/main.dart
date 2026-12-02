@@ -85,6 +85,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   final TextEditingController _aiProviderKeyController = TextEditingController();
   final TextEditingController _aiProviderModelController =
       TextEditingController(text: 'gpt-4o-mini');
+  final TextEditingController _aiProviderImageModelController =
+      TextEditingController();
   bool _aiProviderConfigured = false;
   bool _aiProviderLoading = false;
   bool _aiProviderSaving = false;
@@ -192,6 +194,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     _masterCodeController.dispose();
     _aiProviderKeyController.dispose();
     _aiProviderModelController.dispose();
+    _aiProviderImageModelController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     super.dispose();
@@ -788,6 +791,8 @@ class _AdminHomePageState extends State<AdminHomePage>
         _aiProviderConfigured = provider['configured'] == true;
         _aiProviderModelController.text =
             (provider['chatModel'] as String?) ?? 'gpt-4o-mini';
+        _aiProviderImageModelController.text =
+            (provider['imageModel'] as String?) ?? '';
       });
     } catch (error) {
       if (mounted) {
@@ -821,6 +826,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               'chatModel': _aiProviderModelController.text.trim().isEmpty
                   ? 'gpt-4o-mini'
                   : _aiProviderModelController.text.trim(),
+              'imageModel': _aiProviderImageModelController.text.trim(),
             }),
           )
           .timeout(const Duration(seconds: 25));
@@ -924,7 +930,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               ),
               const SizedBox(height: 8),
               const Text(
-                'أدخل مفتاح مزود متوافق مع OpenAI. يُشفّر على الخادم ولا يُحفظ في الهاتف ولا يُعرض بعد الحفظ.',
+                'أدخل مفتاح OpenAI. يُشفّر على الخادم ولا يُحفظ في الهاتف ولا يُعرض بعد الحفظ.',
                 style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4),
               ),
               const SizedBox(height: 12),
@@ -942,7 +948,14 @@ class _AdminHomePageState extends State<AdminHomePage>
               const SizedBox(height: 10),
               TextField(
                 controller: _aiProviderModelController,
-                decoration: const InputDecoration(labelText: 'اسم النموذج'),
+                decoration: const InputDecoration(labelText: 'نموذج المحادثة'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _aiProviderImageModelController,
+                decoration: const InputDecoration(
+                  labelText: 'نموذج الصور (اختياري)',
+                ),
               ),
               if (_aiProviderLoading) const LinearProgressIndicator(),
               if (_aiProviderError.isNotEmpty)
