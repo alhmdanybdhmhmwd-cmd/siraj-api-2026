@@ -158,6 +158,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   String? _cacheSavedAt;
   Timer? _outboxRetryTimer;
   int _outboxRetryAttempt = 0;
+  bool _loadInProgress = false;
+  DateTime? _lastResumeSyncAt;
   Map<String, dynamic> _platformSchedule = {
     'enabled': false,
     'intervalMinutes': 60,
@@ -187,7 +189,15 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _load();
+    if (state == AppLifecycleState.resumed) {
+      final now = DateTime.now();
+      final last = _lastResumeSyncAt;
+      if (last != null && now.difference(last) < const Duration(seconds: 25)) {
+        return;
+      }
+      _lastResumeSyncAt = now;
+      unawaited(_load());
+    }
   }
 
   // BARQ API hosts Admin under the isolated /admin namespace.
@@ -266,6 +276,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       };
 
   Future<void> _load() async {
+    if (_loadInProgress) return;
     final prefs = await SharedPreferences.getInstance();
     _apiBase = prefs.getString('barq_admin_api_base') ?? '';
     _token = await _secure.read(key: 'barq_admin_owner_token') ?? '';
@@ -297,36 +308,46 @@ class _AdminHomePageState extends State<AdminHomePage>
         });
       return;
     }
+    final hasUsableCache = _workspace.isNotEmpty || _tasks.isNotEmpty;
+    _loadInProgress = true;
     if (mounted)
       setState(() {
-        _loading = true;
-        _connectionMessage = 'جارٍ المزامنة';
+        // Keep the cached workspace visible while refreshing in the background.
+        _loading = !hasUsableCache;
+        _connectionMessage = 'جارٍ تحديث البيانات';
       });
     try {
-      await _syncOutbox(prefs);
-      var workspaceResponse = await http
-          .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
-          .timeout(const Duration(seconds: 18));
-      if (workspaceResponse.statusCode == 401 && await _refreshSession()) {
-        workspaceResponse = await http
+      Future<Map<String, dynamic>> loadWorkspace() async {
+        var response = await http
             .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
             .timeout(const Duration(seconds: 18));
+        if (response.statusCode == 401 && await _refreshSession()) {
+          response = await http
+              .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
+              .timeout(const Duration(seconds: 18));
+        }
+        if (response.statusCode == 401) {
+          throw Exception('انتهت جلسة المالك؛ أدخل رمز المالك مجددًا');
+        }
+        if (response.statusCode != 200) {
+          throw Exception(
+            'تعذر تحميل مساحة العمل (' + response.statusCode.toString() + ')',
+          );
+        }
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
       }
-      if (workspaceResponse.statusCode == 401) {
-        throw Exception('انتهت جلسة المالك؛ أدخل رمز المالك مجددًا');
-      }
-      if (workspaceResponse.statusCode != 200) {
-        throw Exception(
-          'تعذر تحميل مساحة العمل (' +
-              workspaceResponse.statusCode.toString() +
-              ')',
-        );
-      }
-      final workspaceData =
-          jsonDecode(workspaceResponse.body) as Map<String, dynamic>;
-      final taskData = await _getJson('/v1/tasks');
-      final approvalData = await _getJson('/v1/approvals');
-      final auditData = await _getJson('/v1/audit');
+
+      // Independent reads run together instead of making four network round trips serially.
+      final responses = await Future.wait([
+        loadWorkspace(),
+        _getJson('/v1/tasks'),
+        _getJson('/v1/approvals'),
+        _getJson('/v1/audit'),
+      ]);
+      final workspaceData = responses[0];
+      final taskData = responses[1];
+      final approvalData = responses[2];
+      final auditData = responses[3];
       _workspace = Map<String, dynamic>.from(
         workspaceData['workspace'] as Map? ?? {},
       );
@@ -363,10 +384,13 @@ class _AdminHomePageState extends State<AdminHomePage>
       await prefs.setString(_cacheSavedAtKey, _cacheSavedAt!);
       _online = true;
       _connectionMessage = 'متصل ومتزامن';
+      // Retry queued tasks after the primary screen has fresh server data.
+      unawaited(_syncOutbox(prefs));
     } catch (error) {
       _online = false;
       _connectionMessage = error.toString().replaceFirst('Exception: ', '');
     } finally {
+      _loadInProgress = false;
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -1482,9 +1506,10 @@ class _AdminHomePageState extends State<AdminHomePage>
       'priority': 'normal',
       'idempotencyKey': idempotencyKey,
     };
-    if (_online && _apiBase.isNotEmpty && _token.isNotEmpty) {
+    String? deliveryIssue;
+    if (_apiBase.isNotEmpty && _token.isNotEmpty) {
       try {
-        final response = await http
+        Future<http.Response> send() => http
             .post(
               Uri.parse(_base + '/v1/tasks'),
               headers: {..._headers, 'X-Idempotency-Key': idempotencyKey},
@@ -1495,14 +1520,24 @@ class _AdminHomePageState extends State<AdminHomePage>
               }),
             )
             .timeout(const Duration(seconds: 18));
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw Exception('تعذر إرسال المهمة');
+        var response = await send();
+        if (response.statusCode == 401 && await _refreshSession()) {
+          response = await send();
         }
-        await _load();
-        return;
-      } catch (_) {
-        // Save locally and retry synchronization when a connection returns.
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          await _load();
+          return;
+        }
+        deliveryIssue = 'HTTP ${response.statusCode}';
+      } on TimeoutException {
+        deliveryIssue = 'انتهت مهلة الاتصال بالخادم';
+      } on http.ClientException {
+        deliveryIssue = 'تعذر الوصول إلى خادم BARQ Admin';
+      } catch (error) {
+        deliveryIssue = error.toString().replaceFirst('Exception: ', '');
       }
+    } else {
+      deliveryIssue = 'لا توجد جلسة اتصال بالخادم';
     }
     final raw = prefs.getString(_outboxKey);
     final pending = normalizeOutboxDrafts(
@@ -1528,10 +1563,11 @@ class _AdminHomePageState extends State<AdminHomePage>
           ..._tasks,
         ];
       });
+      final issue = deliveryIssue;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'حُفظت المهمة على هذا الهاتف وستُزامن عند عودة الاتصال',
+            'لم يؤكد الخادم استلام المهمة ($issue). حُفظت محليًا وستُعاد محاولة إرسالها.',
           ),
         ),
       );
@@ -1812,6 +1848,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         prefs.getString('barq_admin_brain_conversation_id');
     final controller = TextEditingController();
     final messages = <Map<String, String>>[];
+    final taskCards = <Map<String, dynamic>>[];
     var sending = false;
 
     if (conversationId != null && conversationId.isNotEmpty) {
@@ -1842,6 +1879,21 @@ class _AdminHomePageState extends State<AdminHomePage>
       } catch (_) {
         conversationId = null;
         await prefs.remove('barq_admin_brain_conversation_id');
+      }
+    }
+
+    if (conversationId != null && conversationId.isNotEmpty) {
+      try {
+        final taskHistory = await _getJson(
+          '/v1/brain/conversations/$conversationId/tasks',
+        );
+        taskCards.addAll(
+          (taskHistory['tasks'] as List? ?? const [])
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item)),
+        );
+      } catch (_) {
+        // Keep the conversation readable if task-card refresh is temporarily unavailable.
       }
     }
 
@@ -1921,6 +1973,107 @@ class _AdminHomePageState extends State<AdminHomePage>
             }
           }
 
+          Future<void> sendTask() async {
+            final prompt = controller.text.trim();
+            if (prompt.isEmpty || sending) return;
+            controller.clear();
+            setDialogState(() => sending = true);
+            final idempotencyKey =
+                '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
+            try {
+              if (conversationId == null || conversationId!.isEmpty) {
+                final conversationResponse = await http
+                    .post(
+                      Uri.parse(_base + '/v1/brain/conversations'),
+                      headers: _headers,
+                      body: jsonEncode({}),
+                    )
+                    .timeout(const Duration(seconds: 18));
+                final conversationData = Map<String, dynamic>.from(
+                  jsonDecode(conversationResponse.body) as Map,
+                );
+                if (conversationResponse.statusCode < 200 ||
+                    conversationResponse.statusCode >= 300) {
+                  throw Exception(
+                    (conversationData['error'] ?? 'تعذر بدء محادثة BARQ Brain')
+                        .toString(),
+                  );
+                }
+                conversationId =
+                    (conversationData['conversationId'] ?? '').toString();
+                if (conversationId == null || conversationId!.isEmpty) {
+                  throw Exception('لم يُرجع الخادم رقم المحادثة');
+                }
+                await prefs.setString(
+                  'barq_admin_brain_conversation_id',
+                  conversationId!,
+                );
+              }
+              Future<http.Response> submitTask() => http
+                  .post(
+                    Uri.parse(_base + '/v1/tasks'),
+                    headers: {
+                      ..._headers,
+                      'X-Idempotency-Key': idempotencyKey,
+                    },
+                    body: jsonEncode({
+                      'title': prompt.length > 180
+                          ? prompt.substring(0, 180)
+                          : prompt,
+                      'description': prompt,
+                      'priority': 'normal',
+                      'conversationId': conversationId,
+                    }),
+                  )
+                  .timeout(const Duration(seconds: 18));
+              var response = await submitTask();
+              if (response.statusCode == 401 && await _refreshSession()) {
+                response = await submitTask();
+              }
+              final data = Map<String, dynamic>.from(
+                jsonDecode(response.body) as Map,
+              );
+              if (response.statusCode < 200 || response.statusCode >= 300) {
+                throw Exception(
+                  (data['error'] ?? 'تعذر إرسال المهمة إلى BARQ Brain')
+                      .toString(),
+                );
+              }
+              final task = data['task'];
+              if (task is! Map) throw Exception('لم يُرجع الخادم بطاقة المهمة');
+              setDialogState(() {
+                taskCards.add(Map<String, dynamic>.from(task));
+              });
+            } catch (error) {
+              setDialogState(() {
+                messages.add({
+                  'role': 'error',
+                  'content': error.toString().replaceFirst('Exception: ', ''),
+                });
+              });
+            } finally {
+              setDialogState(() => sending = false);
+            }
+          }
+
+          Future<void> refreshTaskCards() async {
+            if (conversationId == null || conversationId!.isEmpty) return;
+            try {
+              final latest = await _getJson(
+                '/v1/brain/conversations/$conversationId/tasks',
+              );
+              setDialogState(() {
+                taskCards
+                  ..clear()
+                  ..addAll(
+                    (latest['tasks'] as List? ?? const [])
+                        .whereType<Map>()
+                        .map((item) => Map<String, dynamic>.from(item)),
+                  );
+              });
+            } catch (_) {}
+          }
+
           return Dialog(
             insetPadding: const EdgeInsets.all(12),
             child: SizedBox(
@@ -1944,11 +2097,17 @@ class _AdminHomePageState extends State<AdminHomePage>
                                 fontWeight: FontWeight.bold, fontSize: 17),
                           ),
                         ),
+                        IconButton(
+                          tooltip: 'تحديث بطاقات المهام',
+                          onPressed: sending ? null : refreshTaskCards,
+                          icon: const Icon(Icons.refresh),
+                        ),
                         TextButton(
                           onPressed: sending
                               ? null
                               : () async {
                                   conversationId = null;
+                                  taskCards.clear();
                                   messages.clear();
                                   await prefs.remove(
                                       'barq_admin_brain_conversation_id');
@@ -1966,16 +2125,134 @@ class _AdminHomePageState extends State<AdminHomePage>
                     ),
                     const Divider(),
                     Expanded(
-                      child: messages.isEmpty
+                      child: messages.isEmpty && taskCards.isEmpty
                           ? const Center(
                               child: Text(
-                                'ابدأ بسؤالي عن برق أو اطلب مني مراجعة مشكلة أو بناء ميزة. سأستند إلى مصادر المشروع المفهرسة وأوضح ما لم أتحقق منه.',
+                                'ابدأ بسؤالي عن برق أو اطلب مني مراجعة مشكلة أو بناء ميزة. يمكنك أيضًا إرسال مهمة لي لتظهر هنا كبطاقة واحدة مع حالتها وتقدمها.',
                                 textAlign: TextAlign.center,
                               ),
                             )
                           : ListView.builder(
-                              itemCount: messages.length,
+                              itemCount: messages.length + taskCards.length,
                               itemBuilder: (context, index) {
+                                if (index >= messages.length) {
+                                  final task =
+                                      taskCards[index - messages.length];
+                                  final status =
+                                      (task['status'] ?? 'queued').toString();
+                                  final statusLabel = switch (status) {
+                                    'queued' => 'في الانتظار',
+                                    'running' => 'قيد التنفيذ',
+                                    'paused' => 'متوقفة مؤقتًا',
+                                    'needs_approval' => 'بانتظار موافقتك',
+                                    'failed' => 'تعذّر التنفيذ',
+                                    'completed' => 'مكتملة',
+                                    'cancelled' => 'أُلغيت',
+                                    _ => status,
+                                  };
+                                  final checkpoint =
+                                      (task['checkpoint_version'] ?? 0)
+                                          .toString();
+                                  final nextAction =
+                                      (task['next_action'] ?? '').toString();
+                                  var resultText = '';
+                                  final resultJson =
+                                      (task['result_json'] ?? '').toString();
+                                  if (resultJson.isNotEmpty) {
+                                    try {
+                                      final result = jsonDecode(resultJson);
+                                      if (result is Map) {
+                                        resultText =
+                                            (result['answer'] ?? '').toString();
+                                      }
+                                    } catch (_) {}
+                                  }
+                                  return Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Container(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 520),
+                                      margin: const EdgeInsets.symmetric(
+                                          vertical: 7),
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        color: _blue.withValues(alpha: .12),
+                                        border: Border.all(
+                                          color: _blue.withValues(alpha: .45),
+                                        ),
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              const Icon(Icons.task_alt,
+                                                  color: _blue),
+                                              const SizedBox(width: 8),
+                                              const Expanded(
+                                                child: Text(
+                                                  'مهمة BARQ Brain',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                              Text(
+                                                statusLabel,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            (task['title'] ?? 'مهمة جديدة')
+                                                .toString(),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          if (nextAction.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            Text('الخطوة التالية: $nextAction'),
+                                          ],
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            'نقاط التقدم: $checkpoint',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.white60,
+                                            ),
+                                          ),
+                                          if (resultText.isNotEmpty) ...[
+                                            const Divider(height: 18),
+                                            const Text(
+                                              'رد BARQ Brain:',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 5),
+                                            SelectableText(resultText),
+                                          ],
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: TextButton.icon(
+                                              onPressed: refreshTaskCards,
+                                              icon: const Icon(Icons.refresh,
+                                                  size: 16),
+                                              label: const Text('تحديث الحالة'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }
                                 final item = messages[index];
                                 final role = item['role'];
                                 final isOwner = role == 'user';
@@ -2031,13 +2308,24 @@ class _AdminHomePageState extends State<AdminHomePage>
                       ),
                     ),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: sending ? null : sendMessage,
-                        icon: const Icon(Icons.send),
-                        label: const Text('إرسال'),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: sending ? null : sendMessage,
+                            icon: const Icon(Icons.send),
+                            label: const Text('إرسال رسالة'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: sending ? null : sendTask,
+                            icon: const Icon(Icons.add_task),
+                            label: const Text('إرسال كمهمة'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -2508,6 +2796,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   Future<void> _showCreateTask({bool assistant = false}) async {
+    if (assistant) {
+      await _showBrainChat();
+      return;
+    }
     final titleController = TextEditingController();
     final descriptionController = TextEditingController();
     final result = await showModalBottomSheet<bool>(

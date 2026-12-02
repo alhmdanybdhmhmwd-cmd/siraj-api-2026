@@ -2700,6 +2700,16 @@ async function handle(request, env) {
     const body = await readJson(request);
     const parsed = validateTaskInput(body);
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const conversationId = body?.conversationId == null ? null : body.conversationId;
+    if (conversationId !== null) {
+      if (typeof conversationId !== "string" || !/^[0-9a-f-]{36}$/i.test(conversationId)) {
+        return response({ error: "invalid_conversation_id" }, 400, allowedOrigin);
+      }
+      const conversation = await env.ADMIN_DB.prepare(
+        "SELECT id FROM admin_brain_conversations WHERE id = ? AND workspace_id = ?"
+      ).bind(conversationId, workspace).first();
+      if (!conversation) return response({ error: "conversation_not_found" }, 404, allowedOrigin);
+    }
     const id = crypto.randomUUID();
     const idempotency = validateIdempotencyKey(request.headers.get("X-Idempotency-Key"));
     if (!idempotency.ok) return response({ error: idempotency.error }, 400, allowedOrigin);
@@ -2724,14 +2734,32 @@ async function handle(request, env) {
             await env.ADMIN_TASK_QUEUE.send({ taskId: existing.id, workspaceId: workspace });
             dispatched = true;
           }
-          return response({ task: existing, duplicate: true,
+          if (conversationId) {
+            await env.ADMIN_DB.prepare(`
+              INSERT OR IGNORE INTO admin_brain_task_cards (task_id, conversation_id, workspace_id)
+              VALUES (?, ?, ?)
+            `).bind(existing.id, conversationId, workspace).run();
+            await env.ADMIN_DB.prepare(
+              "UPDATE admin_brain_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?"
+            ).bind(conversationId, workspace).run();
+          }
+          return response({ task: existing, duplicate: true, conversationId,
             execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 200, allowedOrigin);
         }
       }
       throw error;
     }
+    if (conversationId) {
+      await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_brain_task_cards (task_id, conversation_id, workspace_id)
+        VALUES (?, ?, ?)
+      `).bind(id, conversationId, workspace).run();
+      await env.ADMIN_DB.prepare(
+        "UPDATE admin_brain_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?"
+      ).bind(conversationId, workspace).run();
+    }
     await audit(env, workspace, actor, "task.created", "task", id,
-      { priority: parsed.value.priority });
+      { priority: parsed.value.priority, conversationId });
     const task = await env.ADMIN_DB.prepare(
       "SELECT id, title, description, status, priority, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = ? AND workspace_id = ?"
     ).bind(id, workspace).first();
@@ -2740,7 +2768,19 @@ async function handle(request, env) {
       await env.ADMIN_TASK_QUEUE.send({ taskId: id, workspaceId: workspace });
       dispatched = true;
     }
-    return response({ task, execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 201, allowedOrigin);
+    return response({ task, conversationId, execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 201, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/conversations") {
+    const conversationId = crypto.randomUUID();
+    const title = "محادثة مهام BARQ Brain";
+    await env.ADMIN_DB.prepare(`
+      INSERT INTO admin_brain_conversations (id, workspace_id, title, created_by)
+      VALUES (?, ?, ?, ?)
+    `).bind(conversationId, workspace, title, actor.subject).run();
+    await audit(env, workspace, actor, "brain.conversation.created", "conversation",
+      conversationId, { source: "task_card" });
+    return response({ conversationId, title }, 201, allowedOrigin);
   }
 
   if (request.method === "GET" && url.pathname === "/v1/brain/conversations") {
@@ -2830,6 +2870,27 @@ async function handle(request, env) {
       console.error("BARQ Brain chat request failed:", error);
       return response({ error: "assistant_request_failed", conversationId, userMessageId }, 502, allowedOrigin);
     }
+  }
+
+  const brainTasksMatch = url.pathname.match(/^\/v1\/brain\/conversations\/([0-9a-f-]{36})\/tasks$/i);
+  if (request.method === "GET" && brainTasksMatch) {
+    const conversationId = brainTasksMatch[1];
+    const conversation = await env.ADMIN_DB.prepare(
+      "SELECT id FROM admin_brain_conversations WHERE id = ? AND workspace_id = ?"
+    ).bind(conversationId, workspace).first();
+    if (!conversation) return response({ error: "conversation_not_found" }, 404, allowedOrigin);
+    const rows = await env.ADMIN_DB.prepare(`
+      SELECT t.id, t.title, t.description, t.status, t.priority,
+        t.checkpoint_version, t.next_action, t.created_at, t.updated_at,
+        cp.output_json AS result_json
+      FROM admin_brain_task_cards c
+      JOIN admin_tasks t ON t.id = c.task_id AND t.workspace_id = c.workspace_id
+      LEFT JOIN admin_task_checkpoints cp
+        ON cp.task_id = t.id AND cp.sequence = t.checkpoint_version
+      WHERE c.workspace_id = ? AND c.conversation_id = ?
+      ORDER BY c.created_at ASC LIMIT 100
+    `).bind(workspace, conversationId).all();
+    return response({ tasks: rows.results || [] }, 200, allowedOrigin);
   }
 
   const brainMessagesMatch = url.pathname.match(/^\/v1\/brain\/conversations\/([0-9a-f-]{36})\/messages$/i);
