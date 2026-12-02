@@ -2999,9 +2999,17 @@ async function handle(request, env) {
     } catch (error) {
       const requestId = crypto.randomUUID();
       const rawCode = error && typeof error.message === "string" ? error.message : "";
-      const errorCode = /^[a-zA-Z0-9_.:-]{1,80}$/.test(rawCode)
+      const knownErrorCodes = new Set([
+        "admin_ai_provider_not_configured",
+        "assistant_empty_result",
+        "ai_provider_invalid_response",
+        "ai_provider_empty_response"
+      ]);
+      const errorCode = knownErrorCodes.has(rawCode)
         ? rawCode
-        : (error && typeof error.name === "string" ? error.name : "unknown_error");
+        : /^ai_provider_http_(?:4\\d\\d|5\\d\\d)$/.test(rawCode)
+          ? rawCode
+          : "internal_error";
       console.error("BARQ Brain chat request failed", { requestId, errorCode });
       return response({
         error: "assistant_request_failed",
