@@ -1,11 +1,49 @@
 import http from "node:http";
 import { Readable } from "node:stream";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { readdir, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { createClient } from "@libsql/client";
 import worker from "./src/src/index.js";
-import { createLibsqlDatabaseProvider } from "./src/src/runtime_adapters.js";
+import { createLibsqlDatabaseProvider, createOpenAiCompatibleAiProvider } from "./src/src/runtime_adapters.js";
 
 const REQUIRED_ENV = ["JWT_SECRET"];
+const SERVER_DIRECTORY = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Apply the additive BARQ Admin schema only to an explicitly opted-in
+ * Railway Preview database. This is intentionally never enabled for production.
+ * Every migration is tracked after execution; the SQL files use IF NOT EXISTS
+ * so a restart after a partial migration is safe to retry.
+ */
+export async function applyAdminPreviewMigrations(client, directory = join(SERVER_DIRECTORY, "admin", "migrations")) {
+  if (!client || typeof client.execute !== "function" || typeof client.executeMultiple !== "function") {
+    throw new TypeError("A libSQL client with execute and executeMultiple is required");
+  }
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS admin_schema_migrations (
+      migration_name TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  const files = (await readdir(directory))
+    .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name))
+    .sort();
+  for (const name of files) {
+    const existing = await client.execute({
+      sql: "SELECT migration_name FROM admin_schema_migrations WHERE migration_name = ?",
+      args: [name]
+    });
+    if (existing.rows?.length) continue;
+    const sql = await readFile(join(directory, name), "utf8");
+    if (sql.trim()) await client.executeMultiple(sql);
+    await client.execute({
+      sql: "INSERT INTO admin_schema_migrations (migration_name) VALUES (?)",
+      args: [name]
+    });
+  }
+  return files.length;
+}
 
 export function createNodeEnvironment(source = process.env, overrides = {}) {
   const url = source.LIBSQL_URL || source.DATABASE_URL;
@@ -21,8 +59,18 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     authToken: source.LIBSQL_AUTH_TOKEN || source.DATABASE_AUTH_TOKEN || undefined
   }));
   const database = overrides.DB || createLibsqlDatabaseProvider(client);
+  const adminAi = overrides.ADMIN_AI || createOpenAiCompatibleAiProvider({
+    apiKey: source.BARQ_ADMIN_AI_API_KEY || source.OPENAI_API_KEY,
+    baseUrl: source.BARQ_ADMIN_AI_BASE_URL || "https://api.openai.com/v1",
+    chatModel: source.BARQ_ADMIN_AI_MODEL || "gpt-4o-mini",
+    visionModel: source.BARQ_ADMIN_AI_VISION_MODEL || source.BARQ_ADMIN_AI_MODEL || "gpt-4o-mini",
+    imageModel: source.BARQ_ADMIN_AI_IMAGE_MODEL || ""
+  });
   return {
+    // Keep BARQ's existing Worker AI binding separate. BARQ Admin's standalone
+    // provider is explicitly scoped to its own routes.
     AI: overrides.AI || null,
+    ADMIN_AI: adminAi,
     DB: database,
     JWT_SECRET: overrides.JWT_SECRET || source.JWT_SECRET,
     FCM_PROJECT_ID: source.FCM_PROJECT_ID,
@@ -35,6 +83,18 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     TIGRIS_BUCKET: source.TIGRIS_BUCKET,
     TIGRIS_ACCESS_KEY_ID: source.TIGRIS_ACCESS_KEY_ID,
     TIGRIS_SECRET_ACCESS_KEY: source.TIGRIS_SECRET_ACCESS_KEY,
+    // BARQ Admin runs inside the shared BARQ API process. Pass only server-side
+    // configuration through the runtime environment; never embed owner secrets
+    // in the mobile app or repository.
+    BARQ_ADMIN_MASTER_CODE_HASH: source.BARQ_ADMIN_MASTER_CODE_HASH,
+    BARQ_ADMIN_OWNER_SUBJECT: source.BARQ_ADMIN_OWNER_SUBJECT,
+    BARQ_ADMIN_JWT_SECRET: source.BARQ_ADMIN_JWT_SECRET,
+    BARQ_ADMIN_ALLOWED_ORIGIN: source.BARQ_ADMIN_ALLOWED_ORIGIN,
+    BARQ_ADMIN_AI_MODEL: source.BARQ_ADMIN_AI_MODEL || (adminAi ? "gpt-4o-mini" : undefined),
+    BARQ_ADMIN_TASK_QUEUE_NAME: source.BARQ_ADMIN_TASK_QUEUE_NAME,
+    BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
+    BARQ_ADMIN_AUTO_MIGRATE: source.BARQ_ADMIN_AUTO_MIGRATE === "true",
+    RAILWAY_ENVIRONMENT_NAME: source.RAILWAY_ENVIRONMENT_NAME || "",
     __databaseClient: client
   };
 }
@@ -117,6 +177,12 @@ export async function startNodeApiServer(options = {}) {
   const env = options.env || createNodeEnvironment();
   if (typeof env.DB.healthCheck === "function" && !(await env.DB.healthCheck())) {
     throw new Error("Standalone BARQ database readiness check failed");
+  }
+  if (env.BARQ_ADMIN_AUTO_MIGRATE) {
+    if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
+      throw new Error("BARQ Admin automatic migrations are restricted to Railway Preview");
+    }
+    await applyAdminPreviewMigrations(env.__databaseClient);
   }
   const server = createNodeApiServer({ env, logger: options.logger || console });
   const port = Number(options.port ?? process.env.PORT ?? 8787);

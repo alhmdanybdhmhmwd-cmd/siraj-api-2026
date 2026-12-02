@@ -1,4 +1,5 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
+import { createStoredAdminAiProvider, encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -12,6 +13,36 @@ const TRANSITIONS = {
   cancelled: new Set()
 };
 const MAX_JSON_BYTES = 32 * 1024;
+export function validateAiProviderSettingsInput(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { ok: false, error: "invalid_body" };
+  }
+  const apiKey = typeof value.apiKey === "string" ? value.apiKey.trim() : "";
+  const baseUrl = typeof value.baseUrl === "string" && value.baseUrl.trim()
+    ? value.baseUrl.trim() : "https://api.openai.com/v1";
+  const chatModel = typeof value.chatModel === "string" && value.chatModel.trim()
+    ? value.chatModel.trim() : "gpt-4o-mini";
+  const visionModel = typeof value.visionModel === "string" && value.visionModel.trim()
+    ? value.visionModel.trim() : chatModel;
+  const imageModel = typeof value.imageModel === "string" ? value.imageModel.trim() : "";
+  const containsWhitespace = [...apiKey].some(character => character.trim().length === 0);
+  if (apiKey.length < 12 || apiKey.length > 512 || containsWhitespace) {
+    return { ok: false, error: "invalid_ai_provider_key" };
+  }
+  if (baseUrl.length > 500 || chatModel.length > 120 ||
+      visionModel.length > 120 || imageModel.length > 120) {
+    return { ok: false, error: "invalid_ai_provider_settings" };
+  }
+  let parsed;
+  try { parsed = new URL(baseUrl); } catch { return { ok: false, error: "invalid_ai_provider_url" }; }
+  if (baseUrl !== "https://api.openai.com/v1" ||
+      parsed.protocol !== "https:" || parsed.hostname !== "api.openai.com" ||
+      parsed.pathname !== "/v1" || parsed.username || parsed.password ||
+      parsed.search || parsed.hash) {
+    return { ok: false, error: "invalid_ai_provider_url" };
+  }
+  return { ok: true, value: { apiKey, baseUrl, chatModel, visionModel, imageModel } };
+}
 
 
 const PLATFORM_OBSERVATION_SOURCES = new Set([
@@ -580,7 +611,7 @@ export async function processAdminTaskMessage(message, env) {
     message.retry({ delaySeconds: 60 });
     return;
   }
-  if (!env.ADMIN_AI) {
+  if (!await hasConfiguredAdminAi(env, payload.workspaceId)) {
     await env.ADMIN_DB.prepare("UPDATE admin_tasks SET next_action = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ? AND status = 'queued'")
       .bind("Waiting for the BARQ Admin AI binding to be configured", payload.taskId, payload.workspaceId).run();
     message.retry({ delaySeconds: 300 });
@@ -1014,7 +1045,7 @@ function response(data, status = 200, origin = "") {
   if (origin) {
     headers["Access-Control-Allow-Origin"] = origin;
     headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Idempotency-Key";
-    headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS";
+    headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
   }
   return new Response(JSON.stringify(data), { status, headers });
 }
@@ -1088,6 +1119,25 @@ async function consumeAdminAuthRateLimit(env, bucketKey, maximum) {
   return Boolean(row);
 }
 
+function getAdminAiProvider(env) {
+  // Prefer the owner-configured encrypted provider when present; retain the
+  // platform AI binding as a backwards-compatible fallback.
+  return createStoredAdminAiProvider(env, env.ADMIN_AI || null);
+}
+
+async function hasConfiguredAdminAi(env, workspaceId) {
+  const provider = getAdminAiProvider(env);
+  if (!provider) return false;
+  if (typeof provider.isConfigured === "function") {
+    try { return await provider.isConfigured(workspaceId); }
+    catch (error) {
+      console.error("BARQ Admin AI configuration check failed:", error);
+      return false;
+    }
+  }
+  return typeof provider.run === "function";
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   const configuredOrigin = env.BARQ_ADMIN_ALLOWED_ORIGIN || "";
@@ -1098,12 +1148,71 @@ async function handle(request, env) {
     return new Response(null, { status: 204, headers: {
       "Access-Control-Allow-Origin": allowedOrigin,
       "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Idempotency-Key",
-      "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
       "Vary": "Origin"
     }});
   }
   if (url.pathname === "/health") return response({ ok: true, service: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "barq-admin" : "barq-admin-preview" });
   if (!env.ADMIN_DB) return response({ error: "admin_database_unavailable" }, 503, allowedOrigin);
+
+  if (request.method === "POST" && url.pathname === "/v1/auth/master-login") {
+    const configuredHash = env.BARQ_ADMIN_MASTER_CODE_HASH || "";
+    const ownerSubject = env.BARQ_ADMIN_OWNER_SUBJECT || "";
+    if (!/^[a-f0-9]{64}$/i.test(configuredHash) || !ownerSubject ||
+        ownerSubject.length > 255 || !env.BARQ_ADMIN_JWT_SECRET ||
+        env.BARQ_ADMIN_JWT_SECRET.length < 32) {
+      return response({ error: "owner_master_code_not_configured" }, 503, allowedOrigin);
+    }
+    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    const loginBucket = "master-login:" + await authSha256Hex(clientIp);
+    if (!await consumeAdminAuthRateLimit(env, loginBucket, 5)) {
+      return response({ error: "auth_rate_limited", retryAfterSeconds: 60 }, 429, allowedOrigin);
+    }
+    const body = await readJson(request);
+    const code = typeof body?.code === "string" ? body.code : "";
+    if (code.length < 16 || code.length > 128 || !/^[A-Za-z0-9_-]+$/.test(code)) {
+      return response({ error: "master_code_invalid" }, 401, allowedOrigin);
+    }
+    const suppliedHash = await authSha256Hex(code);
+    let mismatch = 0;
+    for (let index = 0; index < 64; index++) {
+      mismatch |= suppliedHash.charCodeAt(index) ^ configuredHash.toLowerCase().charCodeAt(index);
+    }
+    if (mismatch !== 0) return response({ error: "master_code_invalid" }, 401, allowedOrigin);
+
+    const deviceId = crypto.randomUUID();
+    const sessionId = crypto.randomUUID();
+    const refreshToken = createRefreshToken();
+    const refreshHash = await authSha256Hex(refreshToken);
+    const deviceName = typeof body.deviceName === "string" ? body.deviceName.trim().slice(0, 80) : "";
+    const platform = body.platform === "ios" ? "ios" : "android";
+    await env.ADMIN_DB.batch([
+      env.ADMIN_DB.prepare(`
+        INSERT INTO admin_owner_devices (id, owner_subject, device_name, platform)
+        VALUES (?, ?, ?, ?)
+      `).bind(deviceId, ownerSubject,
+        deviceName || (platform === "ios" ? "iPhone" : "Android device"), platform),
+      env.ADMIN_DB.prepare(`
+        INSERT INTO admin_owner_sessions
+          (id, owner_subject, device_id, refresh_token_hash, refresh_expires_at)
+        VALUES (?, ?, ?, ?, datetime('now', '+30 days'))
+      `).bind(sessionId, ownerSubject, deviceId, refreshHash),
+      env.ADMIN_DB.prepare(`
+        INSERT INTO admin_owner_refresh_token_history (token_hash, session_id)
+        VALUES (?, ?)
+      `).bind(refreshHash, sessionId)
+    ]);
+    const workspace = await ensureWorkspace(env, { subject: ownerSubject });
+    await audit(env, workspace, { subject: ownerSubject, deviceId },
+      "auth.device.signed_in_with_master_code", "device", deviceId, { platform });
+    const accessToken = await createAdminAccessToken(
+      env.BARQ_ADMIN_JWT_SECRET, ownerSubject, sessionId, deviceId
+    );
+    return response({
+      accessToken, refreshToken, sessionId, deviceId, expiresIn: 600,
+      owner: { subject: ownerSubject }
+    }, 200, allowedOrigin);
+  }
 
   if (request.method === "POST" && url.pathname === "/v1/auth/exchange") {
     if (!env.BARQ_ADMIN_JWT_SECRET || env.BARQ_ADMIN_JWT_SECRET.length < 32 ||
@@ -1378,7 +1487,7 @@ async function handle(request, env) {
   if (request.method === "POST" && url.pathname === "/v1/brain/diagnose") {
     const parsed = validateBrainDiagnosisRequest(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
-    if (!env.ADMIN_AI) return response({ error: "assistant_unavailable" }, 503, allowedOrigin);
+    if (!await hasConfiguredAdminAi(env, workspace)) return response({ error: "assistant_unavailable" }, 503, allowedOrigin);
     const item = parsed.value;
     try {
       const evidenceRecords = [];
@@ -1812,7 +1921,7 @@ async function handle(request, env) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/generate-image") {
-    if (!env.ADMIN_AI) return response({ error: "admin_ai_unavailable" }, 503, allowedOrigin);
+    if (!await hasConfiguredAdminAi(env, workspace)) return response({ error: "admin_ai_unavailable" }, 503, allowedOrigin);
     const body = await readJson(request);
     if (!body) return response({ error: "invalid_body" }, 400, allowedOrigin);
     const validated = validateImageGenerationInput(body);
@@ -1848,7 +1957,7 @@ async function handle(request, env) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/vision") {
-    if (!env.ADMIN_AI) return response({ error: "admin_ai_unavailable" }, 503, allowedOrigin);
+    if (!await hasConfiguredAdminAi(env, workspace)) return response({ error: "admin_ai_unavailable" }, 503, allowedOrigin);
     const maxImageBytes = 4 * 1024 * 1024;
     const maxRequestBytes = Math.ceil(maxImageBytes * 4 / 3) + 12000;
     const contentLength = Number(request.headers.get("Content-Length") || 0);
@@ -1930,7 +2039,7 @@ async function handle(request, env) {
         availability: { groups: groupsAvailable },
         health: {
           database: databaseProbe?.ok === 1,
-          aiBindingConfigured: Boolean(env.ADMIN_AI),
+          aiBindingConfigured: await hasConfiguredAdminAi(env, workspace),
           runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
         },
         collectedAt: new Date().toISOString()
@@ -1938,6 +2047,84 @@ async function handle(request, env) {
     } catch (error) {
       console.error("BARQ Admin platform overview failed:", error);
       return response({ error: "platform_overview_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+
+  if (request.method === "GET" && url.pathname === "/v1/platform/ai-provider") {
+    try {
+      const saved = await env.ADMIN_DB.prepare(`
+        SELECT base_url, chat_model, vision_model, image_model, updated_at
+        FROM admin_ai_provider_secrets
+        WHERE workspace_id = ? AND provider = 'openai_compatible'
+        LIMIT 1
+      `).bind(workspace).first();
+      return response({
+        provider: {
+          configured: Boolean(saved),
+          name: "OpenAI-compatible",
+          baseUrl: saved?.base_url || "https://api.openai.com/v1",
+          chatModel: saved?.chat_model || "gpt-4o-mini",
+          visionModel: saved?.vision_model || "gpt-4o-mini",
+          imageModel: saved?.image_model || "",
+          updatedAt: saved?.updated_at || null
+        }
+      }, 200, allowedOrigin);
+    } catch {
+      console.error("BARQ Admin AI provider settings read failed");
+      return response({ error: "ai_provider_settings_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "PUT" && url.pathname === "/v1/platform/ai-provider") {
+    if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
+      return response({ error: "ai_provider_encryption_unavailable" }, 503, allowedOrigin);
+    }
+    const parsed = validateAiProviderSettingsInput(await readJson(request));
+    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    try {
+      const encrypted = await encryptAdminAiProviderSecret(
+        parsed.value.apiKey, env.BARQ_ADMIN_JWT_SECRET
+      );
+      await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_ai_provider_secrets
+          (workspace_id, provider, ciphertext, nonce, key_version, base_url,
+           chat_model, vision_model, image_model, created_by, updated_by)
+        VALUES (?, 'openai_compatible', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(workspace_id, provider) DO UPDATE SET
+          ciphertext = excluded.ciphertext,
+          nonce = excluded.nonce,
+          key_version = excluded.key_version,
+          base_url = excluded.base_url,
+          chat_model = excluded.chat_model,
+          vision_model = excluded.vision_model,
+          image_model = excluded.image_model,
+          updated_by = excluded.updated_by,
+          updated_at = CURRENT_TIMESTAMP
+      `).bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
+        parsed.value.baseUrl, parsed.value.chatModel, parsed.value.visionModel,
+        parsed.value.imageModel, actor.subject, actor.subject).run();
+      await audit(env, workspace, actor, "platform.ai_provider.updated", "platform",
+        "ai_provider", { provider: "openai_compatible", chatModel: parsed.value.chatModel });
+      return response({ ok: true, configured: true }, 200, allowedOrigin);
+    } catch {
+      console.error("BARQ Admin AI provider settings save failed");
+      return response({ error: "ai_provider_settings_save_failed" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "DELETE" && url.pathname === "/v1/platform/ai-provider") {
+    try {
+      await env.ADMIN_DB.prepare(`
+        DELETE FROM admin_ai_provider_secrets
+        WHERE workspace_id = ? AND provider = 'openai_compatible'
+      `).bind(workspace).run();
+      await audit(env, workspace, actor, "platform.ai_provider.deleted", "platform",
+        "ai_provider", { provider: "openai_compatible" });
+      return response({ ok: true, configured: false }, 200, allowedOrigin);
+    } catch {
+      console.error("BARQ Admin AI provider settings delete failed");
+      return response({ error: "ai_provider_settings_delete_failed" }, 503, allowedOrigin);
     }
   }
 
@@ -2048,7 +2235,7 @@ async function handle(request, env) {
     }
     const health = {
       adminDatabase: { status: databaseStatus, checkedAt },
-      aiBinding: { status: env.ADMIN_AI ? "configured_unverified" : "not_configured" },
+      aiBinding: { status: await hasConfiguredAdminAi(env, workspace) ? "configured_unverified" : "not_configured" },
       taskQueue: { status: env.ADMIN_TASK_QUEUE ? "configured_unverified" : "not_configured" },
       deployment: { status: "unknown", reason: "deployment_provider_not_connected" },
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
@@ -2641,6 +2828,16 @@ async function handle(request, env) {
     const body = await readJson(request);
     const parsed = validateTaskInput(body);
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const conversationId = body?.conversationId == null ? null : body.conversationId;
+    if (conversationId !== null) {
+      if (typeof conversationId !== "string" || !/^[0-9a-f-]{36}$/i.test(conversationId)) {
+        return response({ error: "invalid_conversation_id" }, 400, allowedOrigin);
+      }
+      const conversation = await env.ADMIN_DB.prepare(
+        "SELECT id FROM admin_brain_conversations WHERE id = ? AND workspace_id = ?"
+      ).bind(conversationId, workspace).first();
+      if (!conversation) return response({ error: "conversation_not_found" }, 404, allowedOrigin);
+    }
     const id = crypto.randomUUID();
     const idempotency = validateIdempotencyKey(request.headers.get("X-Idempotency-Key"));
     if (!idempotency.ok) return response({ error: idempotency.error }, 400, allowedOrigin);
@@ -2665,14 +2862,32 @@ async function handle(request, env) {
             await env.ADMIN_TASK_QUEUE.send({ taskId: existing.id, workspaceId: workspace });
             dispatched = true;
           }
-          return response({ task: existing, duplicate: true,
+          if (conversationId) {
+            await env.ADMIN_DB.prepare(`
+              INSERT OR IGNORE INTO admin_brain_task_cards (task_id, conversation_id, workspace_id)
+              VALUES (?, ?, ?)
+            `).bind(existing.id, conversationId, workspace).run();
+            await env.ADMIN_DB.prepare(
+              "UPDATE admin_brain_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?"
+            ).bind(conversationId, workspace).run();
+          }
+          return response({ task: existing, duplicate: true, conversationId,
             execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 200, allowedOrigin);
         }
       }
       throw error;
     }
+    if (conversationId) {
+      await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_brain_task_cards (task_id, conversation_id, workspace_id)
+        VALUES (?, ?, ?)
+      `).bind(id, conversationId, workspace).run();
+      await env.ADMIN_DB.prepare(
+        "UPDATE admin_brain_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?"
+      ).bind(conversationId, workspace).run();
+    }
     await audit(env, workspace, actor, "task.created", "task", id,
-      { priority: parsed.value.priority });
+      { priority: parsed.value.priority, conversationId });
     const task = await env.ADMIN_DB.prepare(
       "SELECT id, title, description, status, priority, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = ? AND workspace_id = ?"
     ).bind(id, workspace).first();
@@ -2681,7 +2896,19 @@ async function handle(request, env) {
       await env.ADMIN_TASK_QUEUE.send({ taskId: id, workspaceId: workspace });
       dispatched = true;
     }
-    return response({ task, execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 201, allowedOrigin);
+    return response({ task, conversationId, execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 201, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/conversations") {
+    const conversationId = crypto.randomUUID();
+    const title = "محادثة مهام BARQ Brain";
+    await env.ADMIN_DB.prepare(`
+      INSERT INTO admin_brain_conversations (id, workspace_id, title, created_by)
+      VALUES (?, ?, ?, ?)
+    `).bind(conversationId, workspace, title, actor.subject).run();
+    await audit(env, workspace, actor, "brain.conversation.created", "conversation",
+      conversationId, { source: "task_card" });
+    return response({ conversationId, title }, 201, allowedOrigin);
   }
 
   if (request.method === "GET" && url.pathname === "/v1/brain/conversations") {
@@ -2696,7 +2923,7 @@ async function handle(request, env) {
   if (request.method === "POST" && url.pathname === "/v1/brain/chat") {
     const parsed = validateBrainChatInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
-    if (!env.ADMIN_AI) return response({ error: "assistant_unavailable" }, 503, allowedOrigin);
+    if (!await hasConfiguredAdminAi(env, workspace)) return response({ error: "assistant_unavailable" }, 503, allowedOrigin);
 
     let conversationId = parsed.value.conversationId;
     if (conversationId) {
@@ -2746,7 +2973,9 @@ async function handle(request, env) {
         { role: "user", content: base[1].content }
       ];
       const model = env.BARQ_ADMIN_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct";
-      const generated = await env.ADMIN_AI.run(model, { messages, max_tokens: 2400 });
+      const aiProvider = getAdminAiProvider(env);
+      if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
+      const generated = await aiProvider.run(model, { messages, max_tokens: 2400 });
       const answer = typeof generated?.response === "string"
         ? generated.response.trim()
         : typeof generated === "string" ? generated.trim() : "";
@@ -2771,6 +3000,27 @@ async function handle(request, env) {
       console.error("BARQ Brain chat request failed:", error);
       return response({ error: "assistant_request_failed", conversationId, userMessageId }, 502, allowedOrigin);
     }
+  }
+
+  const brainTasksMatch = url.pathname.match(/^\/v1\/brain\/conversations\/([0-9a-f-]{36})\/tasks$/i);
+  if (request.method === "GET" && brainTasksMatch) {
+    const conversationId = brainTasksMatch[1];
+    const conversation = await env.ADMIN_DB.prepare(
+      "SELECT id FROM admin_brain_conversations WHERE id = ? AND workspace_id = ?"
+    ).bind(conversationId, workspace).first();
+    if (!conversation) return response({ error: "conversation_not_found" }, 404, allowedOrigin);
+    const rows = await env.ADMIN_DB.prepare(`
+      SELECT t.id, t.title, t.description, t.status, t.priority,
+        t.checkpoint_version, t.next_action, t.created_at, t.updated_at,
+        cp.output_json AS result_json
+      FROM admin_brain_task_cards c
+      JOIN admin_tasks t ON t.id = c.task_id AND t.workspace_id = c.workspace_id
+      LEFT JOIN admin_task_checkpoints cp
+        ON cp.task_id = t.id AND cp.sequence = t.checkpoint_version
+      WHERE c.workspace_id = ? AND c.conversation_id = ?
+      ORDER BY c.created_at ASC LIMIT 100
+    `).bind(workspace, conversationId).all();
+    return response({ tasks: rows.results || [] }, 200, allowedOrigin);
   }
 
   const brainMessagesMatch = url.pathname.match(/^\/v1\/brain\/conversations\/([0-9a-f-]{36})\/messages$/i);
@@ -3444,10 +3694,11 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
     try {
       await env.ADMIN_DB.prepare("SELECT 1 AS ok").first();
       const observedAt = now.toISOString();
+      const aiConfigured = await hasConfiguredAdminAi(env, item.workspace_id);
       const observations = [
         { source: "admin_database", status: "healthy", reason: "scheduled_database_probe_ok", confidence: "high" },
         { source: "task_queue", status: "unknown", reason: env.ADMIN_TASK_QUEUE ? "queue_binding_configured_unverified" : "queue_binding_not_configured", confidence: "none" },
-        { source: "ai_binding", status: "unknown", reason: env.ADMIN_AI ? "ai_binding_configured_unverified" : "ai_binding_not_configured", confidence: "none" }
+        { source: "ai_binding", status: "unknown", reason: aiConfigured ? "ai_binding_configured_unverified" : "ai_binding_not_configured", confidence: "none" }
       ];
       await env.ADMIN_DB.batch(observations.map(observation => env.ADMIN_DB.prepare(`
         INSERT INTO admin_platform_observations

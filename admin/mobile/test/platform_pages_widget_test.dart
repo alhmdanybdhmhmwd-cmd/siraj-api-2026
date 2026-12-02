@@ -22,6 +22,18 @@ void main() {
         .setMockMethodCallHandler(secureStorage, null);
   });
 
+  testWidgets('owner sign-in shows only the master code flow', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const BarqAdminApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('دخول مالك BARQ Admin'), findsOneWidget);
+    expect(find.text('رمز المالك الرئيسي'), findsOneWidget);
+    expect(find.textContaining('Google'), findsNothing);
+    expect(find.textContaining('رمز التفعيل'), findsNothing);
+  });
+
   Future<void> openAdminTab(WidgetTester tester, String label) async {
     await tester.pumpWidget(const BarqAdminApp());
     await tester.pumpAndSettle();
@@ -39,6 +51,13 @@ void main() {
       find.textContaining('ملخص تشغيلي للقراءة فقط'),
       findsOneWidget,
     );
+    final privacyNote = tester.widget(
+      find.textContaining('ملخص تشغيلي للقراءة فقط'),
+    );
+    expect(
+      privacyNote.toString(),
+      contains('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
+    );
     expect(
       find.text('سجّل الدخول بحساب المالك لعرض ملخص المنصة'),
       findsOneWidget,
@@ -48,17 +67,21 @@ void main() {
     expect(find.text('سلامة الخدمات'), findsNothing);
     expect(find.text('قاعدة بيانات BARQ Admin'), findsNothing);
     expect(find.text('جرد الإعدادات والربط'), findsNothing);
+    expect(find.text('إعداد BARQ Brain'), findsNothing);
     expect(find.text('تشخيص الخدمات'), findsNothing);
     expect(find.text('فحص الخدمات الآن'), findsNothing);
     expect(find.text('سجل الحوادث التشغيلية'), findsOneWidget);
     expect(find.text('تحديث سجل الحوادث'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('سجّل الدخول بحساب المالك لعرض سجل الحوادث'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(
-        find.text('سجّل الدخول بحساب المالك لعرض سجل الحوادث'), findsOneWidget);
-    expect(find.text('سر التوقيع'), findsNothing);
-    expect(
-      find.textContaining('لا يعرض محتوى الرسائل أو بيانات الحسابات الخاصة'),
+      find.text('سجّل الدخول بحساب المالك لعرض سجل الحوادث'),
       findsOneWidget,
     );
+    expect(find.text('سر التوقيع'), findsNothing);
   });
 
   testWidgets('Launch readiness screen shows evidence-based release gates', (
@@ -201,7 +224,7 @@ void main() {
     expect(find.text('تشخيص BARQ Brain'), findsWidgets);
     expect(find.text('يلزم تسجيل الدخول'), findsOneWidget);
     expect(
-      find.text('سجّل الدخول بحساب المالك لعرض التشخيصات'),
+      find.text('أدخل رمز المالك لعرض التشخيصات'),
       findsOneWidget,
     );
     expect(

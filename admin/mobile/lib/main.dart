@@ -6,7 +6,6 @@ import 'dart:io' show Platform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
@@ -19,9 +18,6 @@ const _blue = Color(0xFF2785FF);
 const _gold = Color(0xFFE8B95B);
 const _surface = Color(0xFF151E31);
 const _background = Color(0xFF0A1020);
-const _googleOidcClientId = String.fromEnvironment(
-  'BARQ_GOOGLE_OIDC_CLIENT_ID',
-);
 
 void main() => runApp(const BarqAdminApp());
 
@@ -74,7 +70,6 @@ class AdminHomePage extends StatefulWidget {
 class _AdminHomePageState extends State<AdminHomePage>
     with WidgetsBindingObserver {
   static const _secure = FlutterSecureStorage();
-  static final _appAuth = FlutterAppAuth();
   static const _cacheWorkspace = 'barq_admin_workspace_cache';
   static const _cacheTasks = 'barq_admin_tasks_cache';
   static const _cacheApprovals = 'barq_admin_approvals_cache';
@@ -86,7 +81,19 @@ class _AdminHomePageState extends State<AdminHomePage>
   String _token = '';
   String _refreshToken = '';
   String _sessionId = '';
-  String _activationCode = '';
+  final TextEditingController _masterCodeController = TextEditingController();
+  final TextEditingController _aiProviderKeyController =
+      TextEditingController();
+  final TextEditingController _aiProviderModelController =
+      TextEditingController(text: 'gpt-4o-mini');
+  final TextEditingController _aiProviderImageModelController =
+      TextEditingController();
+  bool _aiProviderConfigured = false;
+  bool _aiProviderLoading = false;
+  bool _aiProviderSaving = false;
+  String _aiProviderError = '';
+
+  bool _masterLoginBusy = false;
   Future<bool>? _refreshFuture;
   String _connectionMessage = 'غير متصل';
   Map<String, dynamic> _workspace = {};
@@ -162,6 +169,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   String? _cacheSavedAt;
   Timer? _outboxRetryTimer;
   int _outboxRetryAttempt = 0;
+  bool _loadInProgress = false;
+  DateTime? _lastResumeSyncAt;
   Map<String, dynamic> _platformSchedule = {
     'enabled': false,
     'intervalMinutes': 60,
@@ -183,6 +192,10 @@ class _AdminHomePageState extends State<AdminHomePage>
     _outboxRetryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _usersSearchController.dispose();
+    _masterCodeController.dispose();
+    _aiProviderKeyController.dispose();
+    _aiProviderModelController.dispose();
+    _aiProviderImageModelController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     super.dispose();
@@ -190,12 +203,25 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _load();
+    if (state == AppLifecycleState.resumed) {
+      final now = DateTime.now();
+      final last = _lastResumeSyncAt;
+      if (last != null && now.difference(last) < const Duration(seconds: 25)) {
+        return;
+      }
+      _lastResumeSyncAt = now;
+      unawaited(_load());
+    }
   }
 
-  String get _base => _apiBase.endsWith('/')
-      ? _apiBase.substring(0, _apiBase.length - 1)
-      : _apiBase;
+  // BARQ API hosts Admin under the isolated /admin namespace.
+  // The user enters the service origin; every Admin API request is routed here.
+  String get _base {
+    final root = _apiBase.endsWith('/')
+        ? _apiBase.substring(0, _apiBase.length - 1)
+        : _apiBase;
+    return root + '/admin';
+  }
 
   void _invalidatePlatformRequests() {
     _overviewRequestVersion++;
@@ -210,6 +236,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     _invalidatePlatformRequests();
     _platformOverview = {};
     _platformConfiguration = {};
+    _aiProviderConfigured = false;
+    _aiProviderKeyController.clear();
+    _aiProviderError = '';
     _configurationLoading = false;
     _configurationError = '';
     _platformHealth = {};
@@ -264,13 +293,12 @@ class _AdminHomePageState extends State<AdminHomePage>
       };
 
   Future<void> _load() async {
+    if (_loadInProgress) return;
     final prefs = await SharedPreferences.getInstance();
     _apiBase = prefs.getString('barq_admin_api_base') ?? '';
     _token = await _secure.read(key: 'barq_admin_owner_token') ?? '';
     _refreshToken = await _secure.read(key: 'barq_admin_refresh_token') ?? '';
     _sessionId = await _secure.read(key: 'barq_admin_session_id') ?? '';
-    _activationCode =
-        await _secure.read(key: 'barq_admin_activation_code') ?? '';
     _readCache(prefs);
     _mergeOutboxDrafts(prefs);
     if (_apiBase.isEmpty || _token.isEmpty) {
@@ -284,7 +312,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           _online = false;
           _connectionMessage = _apiBase.isEmpty
               ? 'أدخل عنوان خادم الإدارة'
-              : 'سجّل الدخول بحساب المالك عبر Google';
+              : 'أدخل رمز المالك الرئيسي';
         });
       return;
     }
@@ -297,36 +325,46 @@ class _AdminHomePageState extends State<AdminHomePage>
         });
       return;
     }
+    final hasUsableCache = _workspace.isNotEmpty || _tasks.isNotEmpty;
+    _loadInProgress = true;
     if (mounted)
       setState(() {
-        _loading = true;
-        _connectionMessage = 'جارٍ المزامنة';
+        // Keep the cached workspace visible while refreshing in the background.
+        _loading = !hasUsableCache;
+        _connectionMessage = 'جارٍ تحديث البيانات';
       });
     try {
-      await _syncOutbox(prefs);
-      var workspaceResponse = await http
-          .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
-          .timeout(const Duration(seconds: 18));
-      if (workspaceResponse.statusCode == 401 && await _refreshSession()) {
-        workspaceResponse = await http
+      Future<Map<String, dynamic>> loadWorkspace() async {
+        var response = await http
             .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
             .timeout(const Duration(seconds: 18));
+        if (response.statusCode == 401 && await _refreshSession()) {
+          response = await http
+              .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
+              .timeout(const Duration(seconds: 18));
+        }
+        if (response.statusCode == 401) {
+          throw Exception('انتهت جلسة المالك؛ أدخل رمز المالك مجددًا');
+        }
+        if (response.statusCode != 200) {
+          throw Exception(
+            'تعذر تحميل مساحة العمل (' + response.statusCode.toString() + ')',
+          );
+        }
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
       }
-      if (workspaceResponse.statusCode == 401) {
-        throw Exception('انتهت جلسة المالك؛ سجّل الدخول مجددًا عبر Google');
-      }
-      if (workspaceResponse.statusCode != 200) {
-        throw Exception(
-          'تعذر تحميل مساحة العمل (' +
-              workspaceResponse.statusCode.toString() +
-              ')',
-        );
-      }
-      final workspaceData =
-          jsonDecode(workspaceResponse.body) as Map<String, dynamic>;
-      final taskData = await _getJson('/v1/tasks');
-      final approvalData = await _getJson('/v1/approvals');
-      final auditData = await _getJson('/v1/audit');
+
+      // Independent reads run together instead of making four network round trips serially.
+      final responses = await Future.wait([
+        loadWorkspace(),
+        _getJson('/v1/tasks'),
+        _getJson('/v1/approvals'),
+        _getJson('/v1/audit'),
+      ]);
+      final workspaceData = responses[0];
+      final taskData = responses[1];
+      final approvalData = responses[2];
+      final auditData = responses[3];
       _workspace = Map<String, dynamic>.from(
         workspaceData['workspace'] as Map? ?? {},
       );
@@ -363,10 +401,13 @@ class _AdminHomePageState extends State<AdminHomePage>
       await prefs.setString(_cacheSavedAtKey, _cacheSavedAt!);
       _online = true;
       _connectionMessage = 'متصل ومتزامن';
+      // Retry queued tasks after the primary screen has fresh server data.
+      unawaited(_syncOutbox(prefs));
     } catch (error) {
       _online = false;
       _connectionMessage = error.toString().replaceFirst('Exception: ', '');
     } finally {
+      _loadInProgress = false;
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -679,6 +720,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         _platformOverview = Map<String, dynamic>.from(data);
       });
       await _loadPlatformConfiguration();
+      await _loadAiProviderSettings();
       await _loadPlatformHealth();
       await _loadPlatformIncidents();
     } catch (error) {
@@ -725,6 +767,245 @@ class _AdminHomePageState extends State<AdminHomePage>
       }
     }
   }
+
+  Future<void> _loadAiProviderSettings() async {
+    if (_token.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _aiProviderConfigured = false;
+          _aiProviderLoading = false;
+          _aiProviderError = 'سجّل الدخول بحساب المالك لإعداد BARQ Brain';
+        });
+      }
+      return;
+    }
+    setState(() {
+      _aiProviderLoading = true;
+      _aiProviderError = '';
+    });
+    try {
+      final data = await _getJson('/v1/platform/ai-provider');
+      if (!mounted) return;
+      final provider =
+          Map<String, dynamic>.from(data['provider'] as Map? ?? {});
+      setState(() {
+        _aiProviderConfigured = provider['configured'] == true;
+        _aiProviderModelController.text =
+            (provider['chatModel'] as String?) ?? 'gpt-4o-mini';
+        _aiProviderImageModelController.text =
+            (provider['imageModel'] as String?) ?? '';
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _aiProviderError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _aiProviderLoading = false);
+    }
+  }
+
+  Future<void> _saveAiProviderSettings() async {
+    final apiKey = _aiProviderKeyController.text.trim();
+    if (apiKey.length < 12) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أدخل مفتاح API صالحًا أولًا')),
+      );
+      return;
+    }
+    setState(() {
+      _aiProviderSaving = true;
+      _aiProviderError = '';
+    });
+    try {
+      Future<http.Response> send() => http
+          .put(
+            Uri.parse(_base + '/v1/platform/ai-provider'),
+            headers: _headers,
+            body: jsonEncode({
+              'apiKey': apiKey,
+              'chatModel': _aiProviderModelController.text.trim().isEmpty
+                  ? 'gpt-4o-mini'
+                  : _aiProviderModelController.text.trim(),
+              'imageModel': _aiProviderImageModelController.text.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+      var response = await send();
+      if (response.statusCode == 401 && await _refreshSession()) {
+        response = await send();
+      }
+      if (response.statusCode != 200) {
+        throw Exception(
+          'تعذر حفظ إعداد BARQ Brain (' + response.statusCode.toString() + ')',
+        );
+      }
+      _aiProviderKeyController.clear();
+      if (!mounted) return;
+      setState(() => _aiProviderConfigured = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم حفظ إعداد BARQ Brain مشفرًا')),
+      );
+      await _loadAiProviderSettings();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _aiProviderError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _aiProviderSaving = false);
+    }
+  }
+
+  Future<void> _deleteAiProviderSettings() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف مفتاح BARQ Brain؟'),
+        content: const Text(
+          'سيُحذف المفتاح المشفر من خادم الإدارة، وسيتوقف الذكاء الاصطناعي حتى إضافة مفتاح جديد.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('حذف المفتاح'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _aiProviderSaving = true);
+    try {
+      Future<http.Response> send() => http
+          .delete(
+            Uri.parse(_base + '/v1/platform/ai-provider'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 20));
+      var response = await send();
+      if (response.statusCode == 401 && await _refreshSession()) {
+        response = await send();
+      }
+      if (response.statusCode != 200) {
+        throw Exception(
+          'تعذر حذف إعداد BARQ Brain (' + response.statusCode.toString() + ')',
+        );
+      }
+      _aiProviderKeyController.clear();
+      if (mounted) {
+        setState(() => _aiProviderConfigured = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم حذف مفتاح BARQ Brain')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _aiProviderError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _aiProviderSaving = false);
+    }
+  }
+
+  Widget _aiProviderSettingsCard() => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.psychology_outlined, color: _blue),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'إعداد BARQ Brain',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    _aiProviderConfigured ? 'مفتاح محفوظ' : 'غير مهيأ',
+                    style: TextStyle(
+                      color: _aiProviderConfigured
+                          ? Colors.greenAccent
+                          : Colors.white54,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'أدخل مفتاح OpenAI. يُشفّر على الخادم ولا يُحفظ في الهاتف ولا يُعرض بعد الحفظ.',
+                style: TextStyle(
+                  color: Colors.white54,
+                  fontSize: 12,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _aiProviderKeyController,
+                obscureText: true,
+                enableSuggestions: false,
+                autocorrect: false,
+                decoration: const InputDecoration(
+                  labelText: 'مفتاح API',
+                  hintText: 'ألصق المفتاح هنا',
+                  suffixIcon: Icon(Icons.lock_outline),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _aiProviderModelController,
+                decoration: const InputDecoration(labelText: 'نموذج المحادثة'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _aiProviderImageModelController,
+                decoration: const InputDecoration(
+                  labelText: 'نموذج الصور (اختياري)',
+                ),
+              ),
+              if (_aiProviderLoading) const LinearProgressIndicator(),
+              if (_aiProviderError.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_aiProviderError,
+                      style: const TextStyle(color: Colors.orangeAccent)),
+                ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: _aiProviderSaving ? null : _saveAiProviderSettings,
+                icon: _aiProviderSaving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.save_outlined),
+                label: Text(
+                  _aiProviderSaving ? 'جارٍ الحفظ...' : 'حفظ المفتاح المشفر',
+                ),
+              ),
+              if (_aiProviderConfigured)
+                TextButton.icon(
+                  onPressed:
+                      _aiProviderSaving ? null : _deleteAiProviderSettings,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('حذف المفتاح المحفوظ'),
+                ),
+            ],
+          ),
+        ),
+      );
 
   Future<void> _loadPlatformHealth() async {
     final requestVersion = ++_healthRequestVersion;
@@ -973,6 +1254,8 @@ class _AdminHomePageState extends State<AdminHomePage>
               configured(ownerAccess['signingSecretConfigured']),
               Icons.lock_outline),
         ],
+        const SizedBox(height: 14),
+        if (_token.isNotEmpty) _aiProviderSettingsCard(),
         const SizedBox(height: 14),
         const Text('سجل الحوادث التشغيلية',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
@@ -1344,7 +1627,6 @@ class _AdminHomePageState extends State<AdminHomePage>
         await _secure.delete(key: 'barq_admin_owner_token');
         await _secure.delete(key: 'barq_admin_refresh_token');
         await _secure.delete(key: 'barq_admin_session_id');
-        await _secure.delete(key: 'barq_admin_activation_code');
         _token = '';
         _refreshToken = '';
         _sessionId = '';
@@ -1370,287 +1652,6 @@ class _AdminHomePageState extends State<AdminHomePage>
     } catch (_) {
       return false;
     }
-  }
-
-  Future<void> _loginWithGoogle() async {
-    if (!isValidAdminApiBase(_apiBase)) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'أدخل عنوان خادم BARQ Admin من إعدادات الاتصال أولًا',
-            ),
-          ),
-        );
-      return;
-    }
-    if (_googleOidcClientId.isEmpty) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'لم يُضبط Google OAuth Client ID في نسخة التطبيق بعد',
-            ),
-          ),
-        );
-      return;
-    }
-    try {
-      final nonce = createOidcNonce();
-      final redirectUri = googleOidcRedirectUri(_googleOidcClientId);
-      final result = await _appAuth.authorizeAndExchangeCode(
-        AuthorizationTokenRequest(
-          _googleOidcClientId,
-          redirectUri,
-          issuer: 'https://accounts.google.com',
-          scopes: const ['openid', 'email', 'profile'],
-          nonce: nonce,
-        ),
-      );
-      final idToken = result.idToken;
-      if (idToken == null || idToken.isEmpty) {
-        throw Exception('لم يُرجع Google إثبات هوية صالحًا');
-      }
-      final response = await http
-          .post(
-            Uri.parse(_base + '/v1/auth/exchange'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'idToken': idToken,
-              'nonce': nonce,
-              'deviceName': Platform.isIOS
-                  ? 'BARQ Admin — iPhone'
-                  : 'BARQ Admin — Android',
-              'platform': Platform.isIOS ? 'ios' : 'android',
-            }),
-          )
-          .timeout(const Duration(seconds: 25));
-      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
-      if (response.statusCode != 200) {
-        throw Exception(
-          data['error'] == 'identity_verification_failed'
-              ? 'رفض الخادم إثبات Google؛ تحقق من حساب المالك وإعدادات Preview'
-              : 'تعذر إنشاء جلسة الإدارة (' +
-                  response.statusCode.toString() +
-                  ')',
-        );
-      }
-      _token = (data['accessToken'] ?? '').toString();
-      _refreshToken = (data['refreshToken'] ?? '').toString();
-      _sessionId = (data['sessionId'] ?? '').toString();
-      if (_token.isEmpty || _refreshToken.isEmpty || _sessionId.isEmpty) {
-        throw Exception('استجابة إنشاء الجلسة غير مكتملة');
-      }
-      await _secure.write(key: 'barq_admin_owner_token', value: _token);
-      await _secure.write(
-        key: 'barq_admin_refresh_token',
-        value: _refreshToken,
-      );
-      await _secure.write(key: 'barq_admin_session_id', value: _sessionId);
-      await _load();
-    } catch (error) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(error.toString().replaceFirst('Exception: ', '')),
-          ),
-        );
-    }
-  }
-
-  Future<void> _rotateActivationCode() async {
-    if (_token.isEmpty || !isValidAdminApiBase(_apiBase)) return;
-    try {
-      final response = await http
-          .post(
-            Uri.parse(_base + '/v1/auth/activation-code/rotate'),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 20));
-      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
-      if (response.statusCode != 200 ||
-          (data['code'] ?? '').toString().isEmpty) {
-        throw Exception('تعذر إنشاء رمز التفعيل');
-      }
-      _activationCode = data['code'].toString();
-      await _secure.write(
-        key: 'barq_admin_activation_code',
-        value: _activationCode,
-      );
-      if (mounted) setState(() {});
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString())),
-        );
-      }
-    }
-  }
-
-  Future<void> _revokeActivationCode() async {
-    try {
-      final response = await http
-          .post(
-            Uri.parse(_base + '/v1/auth/activation-code/revoke'),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) {
-        throw Exception('تعذر إلغاء رمز التفعيل');
-      }
-      _activationCode = '';
-      await _secure.delete(key: 'barq_admin_activation_code');
-      if (mounted) setState(() {});
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString())),
-        );
-      }
-    }
-  }
-
-  Future<void> _activateWithCode(String rawCode) async {
-    if (!isValidAdminApiBase(_apiBase)) return;
-    final code = rawCode.toUpperCase().replaceAll(RegExp(r'[\s-]'), '');
-    if (!RegExp(r'^[A-F0-9]{48}$').hasMatch(code)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('رمز التفعيل غير مكتمل')),
-      );
-      return;
-    }
-    try {
-      final response = await http
-          .post(
-            Uri.parse(_base + '/v1/auth/activate'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'code': code,
-              'deviceName': Platform.isIOS
-                  ? 'BARQ Admin — iPhone'
-                  : 'BARQ Admin — Android',
-              'platform': Platform.isIOS ? 'ios' : 'android',
-            }),
-          )
-          .timeout(const Duration(seconds: 25));
-      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
-      if (response.statusCode != 200) {
-        throw Exception(
-          response.statusCode == 429
-              ? 'محاولات كثيرة؛ انتظر دقيقة'
-              : 'رمز التفعيل غير صحيح أو ملغى',
-        );
-      }
-      _token = (data['accessToken'] ?? '').toString();
-      _refreshToken = (data['refreshToken'] ?? '').toString();
-      _sessionId = (data['sessionId'] ?? '').toString();
-      if (_token.isEmpty || _refreshToken.isEmpty || _sessionId.isEmpty) {
-        throw Exception('استجابة التفعيل غير مكتملة');
-      }
-      await _secure.write(key: 'barq_admin_owner_token', value: _token);
-      await _secure.write(
-          key: 'barq_admin_refresh_token', value: _refreshToken);
-      await _secure.write(key: 'barq_admin_session_id', value: _sessionId);
-      if (mounted) Navigator.of(context).pop();
-      await _load();
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString())),
-        );
-      }
-    }
-  }
-
-  Future<void> _showActivationEntry() async {
-    final controller = TextEditingController();
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('تفعيل BARQ Admin'),
-        content: TextField(
-          controller: controller,
-          textCapitalization: TextCapitalization.characters,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: const InputDecoration(labelText: 'رمز التفعيل'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => _activateWithCode(controller.text),
-            child: const Text('تفعيل'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-  }
-
-  Widget _activationCodeCard() {
-    final grouped = _activationCode
-        .replaceAllMapped(
-          RegExp(r'.{1,6}'),
-          (match) => match.group(0)! + ' ',
-        )
-        .trim();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'رمز تفعيل هاتف آخر',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'يعمل على أي هاتف تثبّت عليه BARQ Admin حتى تجدده أو تلغيه.',
-              style: TextStyle(color: Colors.white70, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            if (_activationCode.isEmpty)
-              const Text('لم يتم إنشاء رمز بعد', textAlign: TextAlign.center)
-            else
-              SelectableText(
-                grouped,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1,
-                ),
-              ),
-            FilledButton.icon(
-              onPressed: _rotateActivationCode,
-              icon: const Icon(Icons.autorenew),
-              label: Text(
-                _activationCode.isEmpty ? 'إنشاء رمز التفعيل' : 'تجديد الرمز',
-              ),
-            ),
-            if (_activationCode.isNotEmpty)
-              TextButton.icon(
-                onPressed: () async {
-                  await Clipboard.setData(
-                    ClipboardData(text: _activationCode),
-                  );
-                },
-                icon: const Icon(Icons.copy),
-                label: const Text('نسخ الرمز'),
-              ),
-            if (_activationCode.isNotEmpty)
-              TextButton(
-                onPressed: _revokeActivationCode,
-                child: const Text('إلغاء الرمز'),
-              ),
-          ],
-        ),
-      ),
-    );
   }
 
   void _cancelOutboxRetry() {
@@ -1764,9 +1765,10 @@ class _AdminHomePageState extends State<AdminHomePage>
       'priority': 'normal',
       'idempotencyKey': idempotencyKey,
     };
-    if (_online && _apiBase.isNotEmpty && _token.isNotEmpty) {
+    String? deliveryIssue;
+    if (_apiBase.isNotEmpty && _token.isNotEmpty) {
       try {
-        final response = await http
+        Future<http.Response> send() => http
             .post(
               Uri.parse(_base + '/v1/tasks'),
               headers: {..._headers, 'X-Idempotency-Key': idempotencyKey},
@@ -1777,14 +1779,24 @@ class _AdminHomePageState extends State<AdminHomePage>
               }),
             )
             .timeout(const Duration(seconds: 18));
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw Exception('تعذر إرسال المهمة');
+        var response = await send();
+        if (response.statusCode == 401 && await _refreshSession()) {
+          response = await send();
         }
-        await _load();
-        return;
-      } catch (_) {
-        // Save locally and retry synchronization when a connection returns.
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          await _load();
+          return;
+        }
+        deliveryIssue = 'HTTP ${response.statusCode}';
+      } on TimeoutException {
+        deliveryIssue = 'انتهت مهلة الاتصال بالخادم';
+      } on http.ClientException {
+        deliveryIssue = 'تعذر الوصول إلى خادم BARQ Admin';
+      } catch (error) {
+        deliveryIssue = error.toString().replaceFirst('Exception: ', '');
       }
+    } else {
+      deliveryIssue = 'لا توجد جلسة اتصال بالخادم';
     }
     final raw = prefs.getString(_outboxKey);
     final pending = normalizeOutboxDrafts(
@@ -1810,10 +1822,11 @@ class _AdminHomePageState extends State<AdminHomePage>
           ..._tasks,
         ];
       });
+      final issue = deliveryIssue;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'حُفظت المهمة على هذا الهاتف وستُزامن عند عودة الاتصال',
+            'لم يؤكد الخادم استلام المهمة ($issue). حُفظت محليًا وستُعاد محاولة إرسالها.',
           ),
         ),
       );
@@ -1898,7 +1911,6 @@ class _AdminHomePageState extends State<AdminHomePage>
       _token = '';
       _refreshToken = '';
       _sessionId = '';
-      _activationCode = '';
       _cacheSavedAt = null;
       _workspace = {};
       _tasks = [];
@@ -1916,62 +1928,68 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _showSettings() async {
     final baseController = TextEditingController(text: _apiBase);
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _surface,
-      builder: (context) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          MediaQuery.of(context).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'إعداد الاتصال الآمن',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+    bool? saved;
+    try {
+      saved = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: _surface,
+          title: const Text('إعداد الاتصال الآمن'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'أدخل عنوان خادم الإدارة. ستستخدم رمز المالك الرئيسي لتسجيل الدخول.',
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: baseController,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'عنوان خادم BARQ Admin',
+                    hintText: 'https://example.com/admin',
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'عنوان خادم الإدارة فقط. تسجيل الدخول يتم عبر Google ولا تُدخل أي رمز يدويًا.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('إلغاء'),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: baseController,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'عنوان خادم BARQ Admin',
-              ),
-            ),
-            const SizedBox(height: 16),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
               child: const Text('حفظ الاتصال'),
             ),
           ],
         ),
-      ),
-    );
-    if (saved == true) {
+      );
+      if (!mounted || saved != true) return;
       final base = baseController.text.trim().replaceFirst(RegExp(r'/+$'), '');
       if (!isValidAdminApiBase(base)) {
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('أدخل عنوان HTTPS صحيحًا لخادم الإدارة'),
-            ),
-          );
-      } else {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('barq_admin_api_base', base);
-        await _load();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('أدخل عنوان HTTPS صحيحًا لخادم الإدارة'),
+          ),
+        );
+        return;
       }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('barq_admin_api_base', base);
+      // Let the dialog route finish its teardown before rebuilding the page
+      // and starting network requests. This avoids overlapping route cleanup
+      // with the page's inherited-widget dependents on older Android devices.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
+      await _load();
+    } finally {
+      baseController.dispose();
     }
-    baseController.dispose();
   }
 
   Future<String> _requestImageAnalysis(
@@ -2089,6 +2107,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         prefs.getString('barq_admin_brain_conversation_id');
     final controller = TextEditingController();
     final messages = <Map<String, String>>[];
+    final taskCards = <Map<String, dynamic>>[];
     var sending = false;
 
     if (conversationId != null && conversationId.isNotEmpty) {
@@ -2119,6 +2138,21 @@ class _AdminHomePageState extends State<AdminHomePage>
       } catch (_) {
         conversationId = null;
         await prefs.remove('barq_admin_brain_conversation_id');
+      }
+    }
+
+    if (conversationId != null && conversationId.isNotEmpty) {
+      try {
+        final taskHistory = await _getJson(
+          '/v1/brain/conversations/$conversationId/tasks',
+        );
+        taskCards.addAll(
+          (taskHistory['tasks'] as List? ?? const [])
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item)),
+        );
+      } catch (_) {
+        // Keep the conversation readable if task-card refresh is temporarily unavailable.
       }
     }
 
@@ -2198,6 +2232,107 @@ class _AdminHomePageState extends State<AdminHomePage>
             }
           }
 
+          Future<void> sendTask() async {
+            final prompt = controller.text.trim();
+            if (prompt.isEmpty || sending) return;
+            controller.clear();
+            setDialogState(() => sending = true);
+            final idempotencyKey =
+                '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
+            try {
+              if (conversationId == null || conversationId!.isEmpty) {
+                final conversationResponse = await http
+                    .post(
+                      Uri.parse(_base + '/v1/brain/conversations'),
+                      headers: _headers,
+                      body: jsonEncode({}),
+                    )
+                    .timeout(const Duration(seconds: 18));
+                final conversationData = Map<String, dynamic>.from(
+                  jsonDecode(conversationResponse.body) as Map,
+                );
+                if (conversationResponse.statusCode < 200 ||
+                    conversationResponse.statusCode >= 300) {
+                  throw Exception(
+                    (conversationData['error'] ?? 'تعذر بدء محادثة BARQ Brain')
+                        .toString(),
+                  );
+                }
+                conversationId =
+                    (conversationData['conversationId'] ?? '').toString();
+                if (conversationId == null || conversationId!.isEmpty) {
+                  throw Exception('لم يُرجع الخادم رقم المحادثة');
+                }
+                await prefs.setString(
+                  'barq_admin_brain_conversation_id',
+                  conversationId!,
+                );
+              }
+              Future<http.Response> submitTask() => http
+                  .post(
+                    Uri.parse(_base + '/v1/tasks'),
+                    headers: {
+                      ..._headers,
+                      'X-Idempotency-Key': idempotencyKey,
+                    },
+                    body: jsonEncode({
+                      'title': prompt.length > 180
+                          ? prompt.substring(0, 180)
+                          : prompt,
+                      'description': prompt,
+                      'priority': 'normal',
+                      'conversationId': conversationId,
+                    }),
+                  )
+                  .timeout(const Duration(seconds: 18));
+              var response = await submitTask();
+              if (response.statusCode == 401 && await _refreshSession()) {
+                response = await submitTask();
+              }
+              final data = Map<String, dynamic>.from(
+                jsonDecode(response.body) as Map,
+              );
+              if (response.statusCode < 200 || response.statusCode >= 300) {
+                throw Exception(
+                  (data['error'] ?? 'تعذر إرسال المهمة إلى BARQ Brain')
+                      .toString(),
+                );
+              }
+              final task = data['task'];
+              if (task is! Map) throw Exception('لم يُرجع الخادم بطاقة المهمة');
+              setDialogState(() {
+                taskCards.add(Map<String, dynamic>.from(task));
+              });
+            } catch (error) {
+              setDialogState(() {
+                messages.add({
+                  'role': 'error',
+                  'content': error.toString().replaceFirst('Exception: ', ''),
+                });
+              });
+            } finally {
+              setDialogState(() => sending = false);
+            }
+          }
+
+          Future<void> refreshTaskCards() async {
+            if (conversationId == null || conversationId!.isEmpty) return;
+            try {
+              final latest = await _getJson(
+                '/v1/brain/conversations/$conversationId/tasks',
+              );
+              setDialogState(() {
+                taskCards
+                  ..clear()
+                  ..addAll(
+                    (latest['tasks'] as List? ?? const [])
+                        .whereType<Map>()
+                        .map((item) => Map<String, dynamic>.from(item)),
+                  );
+              });
+            } catch (_) {}
+          }
+
           return Dialog(
             insetPadding: const EdgeInsets.all(12),
             child: SizedBox(
@@ -2221,11 +2356,17 @@ class _AdminHomePageState extends State<AdminHomePage>
                                 fontWeight: FontWeight.bold, fontSize: 17),
                           ),
                         ),
+                        IconButton(
+                          tooltip: 'تحديث بطاقات المهام',
+                          onPressed: sending ? null : refreshTaskCards,
+                          icon: const Icon(Icons.refresh),
+                        ),
                         TextButton(
                           onPressed: sending
                               ? null
                               : () async {
                                   conversationId = null;
+                                  taskCards.clear();
                                   messages.clear();
                                   await prefs.remove(
                                       'barq_admin_brain_conversation_id');
@@ -2243,16 +2384,134 @@ class _AdminHomePageState extends State<AdminHomePage>
                     ),
                     const Divider(),
                     Expanded(
-                      child: messages.isEmpty
+                      child: messages.isEmpty && taskCards.isEmpty
                           ? const Center(
                               child: Text(
-                                'ابدأ بسؤالي عن برق أو اطلب مني مراجعة مشكلة أو بناء ميزة. سأستند إلى مصادر المشروع المفهرسة وأوضح ما لم أتحقق منه.',
+                                'ابدأ بسؤالي عن برق أو اطلب مني مراجعة مشكلة أو بناء ميزة. يمكنك أيضًا إرسال مهمة لي لتظهر هنا كبطاقة واحدة مع حالتها وتقدمها.',
                                 textAlign: TextAlign.center,
                               ),
                             )
                           : ListView.builder(
-                              itemCount: messages.length,
+                              itemCount: messages.length + taskCards.length,
                               itemBuilder: (context, index) {
+                                if (index >= messages.length) {
+                                  final task =
+                                      taskCards[index - messages.length];
+                                  final status =
+                                      (task['status'] ?? 'queued').toString();
+                                  final statusLabel = switch (status) {
+                                    'queued' => 'في الانتظار',
+                                    'running' => 'قيد التنفيذ',
+                                    'paused' => 'متوقفة مؤقتًا',
+                                    'needs_approval' => 'بانتظار موافقتك',
+                                    'failed' => 'تعذّر التنفيذ',
+                                    'completed' => 'مكتملة',
+                                    'cancelled' => 'أُلغيت',
+                                    _ => status,
+                                  };
+                                  final checkpoint =
+                                      (task['checkpoint_version'] ?? 0)
+                                          .toString();
+                                  final nextAction =
+                                      (task['next_action'] ?? '').toString();
+                                  var resultText = '';
+                                  final resultJson =
+                                      (task['result_json'] ?? '').toString();
+                                  if (resultJson.isNotEmpty) {
+                                    try {
+                                      final result = jsonDecode(resultJson);
+                                      if (result is Map) {
+                                        resultText =
+                                            (result['answer'] ?? '').toString();
+                                      }
+                                    } catch (_) {}
+                                  }
+                                  return Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Container(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 520),
+                                      margin: const EdgeInsets.symmetric(
+                                          vertical: 7),
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        color: _blue.withValues(alpha: .12),
+                                        border: Border.all(
+                                          color: _blue.withValues(alpha: .45),
+                                        ),
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              const Icon(Icons.task_alt,
+                                                  color: _blue),
+                                              const SizedBox(width: 8),
+                                              const Expanded(
+                                                child: Text(
+                                                  'مهمة BARQ Brain',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                              Text(
+                                                statusLabel,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            (task['title'] ?? 'مهمة جديدة')
+                                                .toString(),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          if (nextAction.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            Text('الخطوة التالية: $nextAction'),
+                                          ],
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            'نقاط التقدم: $checkpoint',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.white60,
+                                            ),
+                                          ),
+                                          if (resultText.isNotEmpty) ...[
+                                            const Divider(height: 18),
+                                            const Text(
+                                              'رد BARQ Brain:',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 5),
+                                            SelectableText(resultText),
+                                          ],
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: TextButton.icon(
+                                              onPressed: refreshTaskCards,
+                                              icon: const Icon(Icons.refresh,
+                                                  size: 16),
+                                              label: const Text('تحديث الحالة'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }
                                 final item = messages[index];
                                 final role = item['role'];
                                 final isOwner = role == 'user';
@@ -2308,13 +2567,24 @@ class _AdminHomePageState extends State<AdminHomePage>
                       ),
                     ),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: sending ? null : sendMessage,
-                        icon: const Icon(Icons.send),
-                        label: const Text('إرسال'),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: sending ? null : sendMessage,
+                            icon: const Icon(Icons.send),
+                            label: const Text('إرسال رسالة'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: sending ? null : sendTask,
+                            icon: const Icon(Icons.add_task),
+                            label: const Text('إرسال كمهمة'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -2785,6 +3055,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   Future<void> _showCreateTask({bool assistant = false}) async {
+    if (assistant) {
+      await _showBrainChat();
+      return;
+    }
     final titleController = TextEditingController();
     final descriptionController = TextEditingController();
     final result = await showModalBottomSheet<bool>(
@@ -4194,7 +4468,6 @@ class _AdminHomePageState extends State<AdminHomePage>
             },
           ),
         ),
-        if (_token.isNotEmpty) _activationCodeCard(),
         const SizedBox(height: 14),
         Row(
           children: [
@@ -4258,7 +4531,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                     border: Border.all(color: _blue.withValues(alpha: .25)),
                   ),
                   child: const Text(
-                    'نطاق العمل الحالي: المرحلة السادسة لإدارة منصة برق، وتشمل صفحة المستخدمين والمجموعات، مع جميع اختبارات ومعايير المعرفة المتبقية من المرحلة الخامسة. BARQ Brain هو المساعد والحارس نفسه، بهوية واحدة؛ يعمل على فهم المشروعين وفهرسة المتطلبات والقرارات والبنية والكود والواجهات والاختبارات، ويُظهر المصادر وما لم تتم تغطيته بعد. BARQ هو المنتج، وSPARK ميزة القصص فقط، وBARQ Admin تطبيق الإدارة المستقل. لا دمج أو نشر أو تغيير إنتاج أو إجراء تدميري دون موافقة محددة. يعتمد دخول المالك على Google OIDC مع PKCE والتحقق من الهوية والجلسة على الخادم.',
+                    'نطاق العمل الحالي: المرحلة السادسة لإدارة منصة برق، وتشمل صفحة المستخدمين والمجموعات، مع جميع اختبارات ومعايير المعرفة المتبقية من المرحلة الخامسة. BARQ Brain هو المساعد والحارس نفسه، بهوية واحدة؛ يعمل على فهم المشروعين وفهرسة المتطلبات والقرارات والبنية والكود والواجهات والاختبارات، ويُظهر المصادر وما لم تتم تغطيته بعد. BARQ هو المنتج، وSPARK ميزة القصص فقط، وBARQ Admin تطبيق الإدارة المستقل. لا دمج أو نشر أو تغيير إنتاج أو إجراء تدميري دون موافقة محددة. يعتمد دخول المالك على رمز رئيسي يتحقق منه الخادم، مع جلسة مستقلة وآمنة لكل جهاز.',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.5,
@@ -4316,6 +4589,68 @@ class _AdminHomePageState extends State<AdminHomePage>
     );
   }
 
+  Future<void> _loginWithMasterCode() async {
+    final code = _masterCodeController.text.trim();
+    if (!isValidAdminApiBase(_apiBase)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('عنوان خادم الإدارة غير مضبوط بعد')),
+      );
+      return;
+    }
+    if (!isValidMasterOwnerCode(code)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أدخل رمز المالك الصحيح')),
+      );
+      return;
+    }
+    if (_masterLoginBusy) return;
+    setState(() => _masterLoginBusy = true);
+    try {
+      final response = await http
+          .post(
+            Uri.parse(_base + '/v1/auth/master-login'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'code': code,
+              'deviceName': Platform.isIOS
+                  ? 'BARQ Admin — iPhone'
+                  : 'BARQ Admin — Android',
+              'platform': Platform.isIOS ? 'ios' : 'android',
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      if (response.statusCode != 200) {
+        throw Exception(
+          response.statusCode == 429
+              ? 'محاولات كثيرة؛ انتظر قليلًا ثم حاول مجددًا'
+              : 'تعذر التحقق من رمز المالك',
+        );
+      }
+      _token = (data['accessToken'] ?? '').toString();
+      _refreshToken = (data['refreshToken'] ?? '').toString();
+      _sessionId = (data['sessionId'] ?? '').toString();
+      if (_token.isEmpty || _refreshToken.isEmpty || _sessionId.isEmpty) {
+        throw Exception('استجابة الخادم غير مكتملة');
+      }
+      await _secure.write(key: 'barq_admin_owner_token', value: _token);
+      await _secure.write(
+          key: 'barq_admin_refresh_token', value: _refreshToken);
+      await _secure.write(key: 'barq_admin_session_id', value: _sessionId);
+      _masterCodeController.clear();
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _masterLoginBusy = false);
+    }
+  }
+
   Widget _signInCard() => Card(
         child: Padding(
           padding: const EdgeInsets.all(18),
@@ -4325,31 +4660,39 @@ class _AdminHomePageState extends State<AdminHomePage>
               const Icon(Icons.verified_user_outlined, color: _gold, size: 34),
               const SizedBox(height: 10),
               const Text(
-                'تسجيل دخول مالك BARQ Admin',
+                'دخول مالك BARQ Admin',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 7),
               const Text(
-                'استخدم حساب Google المعتمد للمالك. سيُفتح تسجيل الدخول الآمن عبر المتصفح مع PKCE.',
+                'أدخل رمز المالك الرئيسي. يمكنك استخدام الرمز نفسه على أجهزتك الموثوقة.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white70, height: 1.4),
               ),
               const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: _apiBase.isEmpty ? _showSettings : _loginWithGoogle,
-                icon: const Icon(Icons.login),
-                label: Text(
-                  _apiBase.isEmpty
-                      ? 'إعداد عنوان الخادم'
-                      : 'المتابعة باستخدام Google',
+              TextField(
+                controller: _masterCodeController,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(
+                  labelText: 'رمز المالك الرئيسي',
+                  prefixIcon: Icon(Icons.key_outlined),
                 ),
               ),
-              TextButton.icon(
-                  onPressed:
-                      _apiBase.isEmpty ? _showSettings : _showActivationEntry,
-                  icon: const Icon(Icons.key_outlined),
-                  label: const Text('تفعيل برمز من الهاتف الأساسي')),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: _masterLoginBusy
+                    ? null
+                    : (_apiBase.isEmpty ? _showSettings : _loginWithMasterCode),
+                icon: const Icon(Icons.lock_open),
+                label: Text(
+                  _masterLoginBusy
+                      ? 'جارٍ التحقق…'
+                      : (_apiBase.isEmpty ? 'إعداد الاتصال' : 'دخول آمن'),
+                ),
+              ),
             ],
           ),
         ),
@@ -4903,8 +5246,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           if (_brainDiagnosesError.isNotEmpty)
             _emptyState('تعذر تحميل تشخيصات BARQ Brain', _brainDiagnosesError),
           if (_token.isEmpty)
-            _emptyState(
-                'يلزم تسجيل الدخول', 'سجّل الدخول بحساب المالك لعرض التشخيصات'),
+            _emptyState('يلزم تسجيل الدخول', 'أدخل رمز المالك لعرض التشخيصات'),
           if (_token.isNotEmpty) ...[
             const SizedBox(height: 8),
             const Text('الحوادث المتاحة للتحليل',

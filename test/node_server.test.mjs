@@ -32,6 +32,16 @@ test("standalone environment requires a database URL and JWT secret", () => {
   assert.equal(env.JWT_SECRET, "test-secret");
   assert.equal(env.DB != null, true);
   assert.equal(env.AI, null);
+  assert.equal(env.ADMIN_AI, null);
+
+  const configured = createNodeEnvironment({
+    JWT_SECRET: "test-secret",
+    BARQ_ADMIN_AI_API_KEY: "server-only-test-key",
+    BARQ_ADMIN_AI_BASE_URL: "https://ai.example/v1"
+  }, { DB: { prepare() {} } });
+  assert.equal(configured.AI, null, "Admin provider must not replace BARQ's shared AI binding");
+  assert.equal(configured.ADMIN_AI.isAvailable(), true);
+  assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gpt-4o-mini");
 });
 
 test("Node HTTP adapter forwards method, auth, range and binary request body", async () => {
