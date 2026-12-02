@@ -3,10 +3,11 @@ name: BARQ Admin approved Android delivery build
 on:
   push:
     branches:
-      - barq-admin-master-login-ui-2026-12-01
+      - barq-admin-brain-provider-settings-2026-12-03
   pull_request:
     branches:
       - main
+      - barq-admin-master-login-ui-2026-12-01
       - barq-admin-phase12-release-readiness-2026-12-01
 
 permissions:
@@ -21,11 +22,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout approved Phase 12 source
+      - name: Checkout proposed BARQ Admin update
         uses: actions/checkout@v4
         with:
           repository: alhmdanybdhmhmwd-cmd/siraj-api-2026
-          ref: barq-admin-master-login-ui-2026-12-01
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: source
 
       - name: Set up Java 17
