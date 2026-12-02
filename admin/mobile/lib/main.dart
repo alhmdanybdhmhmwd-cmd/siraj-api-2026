@@ -786,7 +786,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     try {
       final data = await _getJson('/v1/platform/ai-provider');
       if (!mounted) return;
-      final provider = Map<String, dynamic>.from(data['provider'] as Map? ?? {});
+      final provider =
+          Map<String, dynamic>.from(data['provider'] as Map? ?? {});
       setState(() {
         _aiProviderConfigured = provider['configured'] == true;
         _aiProviderModelController.text =
@@ -835,7 +836,9 @@ class _AdminHomePageState extends State<AdminHomePage>
         response = await send();
       }
       if (response.statusCode != 200) {
-        throw Exception('تعذر حفظ إعداد BARQ Brain (' + response.statusCode.toString() + ')');
+        throw Exception(
+          'تعذر حفظ إعداد BARQ Brain (' + response.statusCode.toString() + ')',
+        );
       }
       _aiProviderKeyController.clear();
       if (!mounted) return;
@@ -859,7 +862,9 @@ class _AdminHomePageState extends State<AdminHomePage>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('حذف مفتاح BARQ Brain؟'),
-        content: const Text('سيُحذف المفتاح المشفر من خادم الإدارة، وسيتوقف الذكاء الاصطناعي حتى إضافة مفتاح جديد.'),
+        content: const Text(
+          'سيُحذف المفتاح المشفر من خادم الإدارة، وسيتوقف الذكاء الاصطناعي حتى إضافة مفتاح جديد.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -886,7 +891,9 @@ class _AdminHomePageState extends State<AdminHomePage>
         response = await send();
       }
       if (response.statusCode != 200) {
-        throw Exception('تعذر حذف إعداد BARQ Brain (' + response.statusCode.toString() + ')');
+        throw Exception(
+          'تعذر حذف إعداد BARQ Brain (' + response.statusCode.toString() + ')',
+        );
       }
       _aiProviderKeyController.clear();
       if (mounted) {
@@ -916,13 +923,20 @@ class _AdminHomePageState extends State<AdminHomePage>
                   const Icon(Icons.psychology_outlined, color: _blue),
                   const SizedBox(width: 8),
                   const Expanded(
-                    child: Text('إعداد BARQ Brain',
-                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    child: Text(
+                      'إعداد BARQ Brain',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
                   ),
                   Text(
                     _aiProviderConfigured ? 'مفتاح محفوظ' : 'غير مهيأ',
                     style: TextStyle(
-                      color: _aiProviderConfigured ? Colors.greenAccent : Colors.white54,
+                      color: _aiProviderConfigured
+                          ? Colors.greenAccent
+                          : Colors.white54,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -931,7 +945,11 @@ class _AdminHomePageState extends State<AdminHomePage>
               const SizedBox(height: 8),
               const Text(
                 'أدخل مفتاح OpenAI. يُشفّر على الخادم ولا يُحفظ في الهاتف ولا يُعرض بعد الحفظ.',
-                style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.4),
+                style: TextStyle(
+                  color: Colors.white54,
+                  fontSize: 12,
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -972,11 +990,14 @@ class _AdminHomePageState extends State<AdminHomePage>
                         width: 16, height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.save_outlined),
-                label: Text(_aiProviderSaving ? 'جارٍ الحفظ...' : 'حفظ المفتاح المشفر'),
+                label: Text(
+                  _aiProviderSaving ? 'جارٍ الحفظ...' : 'حفظ المفتاح المشفر',
+                ),
               ),
               if (_aiProviderConfigured)
                 TextButton.icon(
-                  onPressed: _aiProviderSaving ? null : _deleteAiProviderSettings,
+                  onPressed:
+                      _aiProviderSaving ? null : _deleteAiProviderSettings,
                   icon: const Icon(Icons.delete_outline),
                   label: const Text('حذف المفتاح المحفوظ'),
                 ),
