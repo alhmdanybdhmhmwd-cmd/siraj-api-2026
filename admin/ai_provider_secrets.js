@@ -138,7 +138,7 @@ export function createStoredAdminAiProvider(env, fallbackProvider = null, create
       if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
       const selectedModel = typeof model === "string" && model.startsWith("@cf/")
         ? record.chat_model : model;
-      return provider.run(selectedModel, input);
+      return provider.run(record.chat_model, input);
     }
   });
 }
