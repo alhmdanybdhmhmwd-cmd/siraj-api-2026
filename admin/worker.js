@@ -2997,8 +2997,18 @@ async function handle(request, env) {
         conversationId, { model, sourceCount: sourceRefs.length });
       return response({ conversationId, answer: boundedAnswer, sources: sourceRefs }, 200, allowedOrigin);
     } catch (error) {
-      console.error("BARQ Brain chat request failed:", error);
-      return response({ error: "assistant_request_failed", conversationId, userMessageId }, 502, allowedOrigin);
+      const requestId = crypto.randomUUID();
+      const rawCode = error && typeof error.message === "string" ? error.message : "";
+      const errorCode = /^[a-zA-Z0-9_.:-]{1,80}$/.test(rawCode)
+        ? rawCode
+        : (error && typeof error.name === "string" ? error.name : "unknown_error");
+      console.error("BARQ Brain chat request failed", { requestId, errorCode });
+      return response({
+        error: "assistant_request_failed",
+        requestId,
+        conversationId,
+        userMessageId
+      }, 502, allowedOrigin);
     }
   }
 
