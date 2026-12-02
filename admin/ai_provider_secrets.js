@@ -2,6 +2,8 @@ import { createOpenAiCompatibleAiProvider } from "../src/src/runtime_adapters.js
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+// Keep BARQ_ADMIN_JWT_SECRET stable while provider records exist; rotate it only
+// with a controlled decrypt-and-reencrypt migration for these records.
 const KEY_INFO = "barq-admin-ai-provider-key:v1";
 const KEY_SALT = encoder.encode("BARQ Admin encrypted provider settings v1");
 const KEY_VERSION = 1;
