@@ -2029,7 +2029,7 @@ async function handle(request, env) {
         availability: { groups: groupsAvailable },
         health: {
           database: databaseProbe?.ok === 1,
-          aiBindingConfigured: Boolean(env.ADMIN_AI),
+          aiBindingConfigured: await hasConfiguredAdminAi(env, workspace),
           runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
         },
         collectedAt: new Date().toISOString()
@@ -2225,7 +2225,7 @@ async function handle(request, env) {
     }
     const health = {
       adminDatabase: { status: databaseStatus, checkedAt },
-      aiBinding: { status: env.ADMIN_AI ? "configured_unverified" : "not_configured" },
+      aiBinding: { status: await hasConfiguredAdminAi(env, workspace) ? "configured_unverified" : "not_configured" },
       taskQueue: { status: env.ADMIN_TASK_QUEUE ? "configured_unverified" : "not_configured" },
       deployment: { status: "unknown", reason: "deployment_provider_not_connected" },
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
@@ -3682,10 +3682,11 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
     try {
       await env.ADMIN_DB.prepare("SELECT 1 AS ok").first();
       const observedAt = now.toISOString();
+      const aiConfigured = await hasConfiguredAdminAi(env, item.workspace_id);
       const observations = [
         { source: "admin_database", status: "healthy", reason: "scheduled_database_probe_ok", confidence: "high" },
         { source: "task_queue", status: "unknown", reason: env.ADMIN_TASK_QUEUE ? "queue_binding_configured_unverified" : "queue_binding_not_configured", confidence: "none" },
-        { source: "ai_binding", status: "unknown", reason: env.ADMIN_AI ? "ai_binding_configured_unverified" : "ai_binding_not_configured", confidence: "none" }
+        { source: "ai_binding", status: "unknown", reason: aiConfigured ? "ai_binding_configured_unverified" : "ai_binding_not_configured", confidence: "none" }
       ];
       await env.ADMIN_DB.batch(observations.map(observation => env.ADMIN_DB.prepare(`
         INSERT INTO admin_platform_observations
