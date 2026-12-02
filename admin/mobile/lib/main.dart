@@ -2178,13 +2178,13 @@ class _AdminHomePageState extends State<AdminHomePage>
                                       decoration: BoxDecoration(
                                         color: _blue.withValues(alpha: .12),
                                         border: Border.all(
-                                            color: _blue.withValues(alpha: .45)),
-
-
+                                          color: _blue.withValues(alpha: .45),
+                                        ),
                                         borderRadius: BorderRadius.circular(16),
                                       ),
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Row(
                                             children: [
@@ -2192,45 +2192,50 @@ class _AdminHomePageState extends State<AdminHomePage>
                                                   color: _blue),
                                               const SizedBox(width: 8),
                                               const Expanded(
-                                                child: Text('مهمة BARQ Brain',
+                                                child: Text(
+                                                  'مهمة BARQ Brain',
                                                   style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.bold)),
-
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
                                               ),
-                                              Text(statusLabel,
-                                                  style: const TextStyle(
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.w600)),
-
+                                              Text(
+                                                statusLabel,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
                                             ],
                                           ),
                                           const SizedBox(height: 8),
                                           Text(
-                                              (task['title'] ?? 'مهمة جديدة')
-                                                  .toString(),
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.w600)),
-
+                                            (task['title'] ?? 'مهمة جديدة')
+                                                .toString(),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
                                           if (nextAction.isNotEmpty) ...[
                                             const SizedBox(height: 6),
-                                            Text(
-                                                'الخطوة التالية: ${nextAction}'),
+                                            Text('الخطوة التالية: $nextAction'),
                                           ],
                                           const SizedBox(height: 6),
-                                          Text('نقاط التقدم: ${checkpoint}',
-                                              style: const TextStyle(
-                                                  fontSize: 12,
-                                                  color: Colors.white60)),
-
+                                          Text(
+                                            'نقاط التقدم: $checkpoint',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.white60,
+                                            ),
+                                          ),
                                           if (resultText.isNotEmpty) ...[
                                             const Divider(height: 18),
-                                            const Text('رد BARQ Brain:',
-                                                style: TextStyle(
-                                                    fontWeight:
-                                                        FontWeight.bold)),
-
+                                            const Text(
+                                              'رد BARQ Brain:',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
                                             const SizedBox(height: 5),
                                             SelectableText(resultText),
                                           ],
