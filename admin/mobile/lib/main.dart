@@ -1220,7 +1220,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               Icons.lock_outline),
         ],
         const SizedBox(height: 14),
-        _aiProviderSettingsCard(),
+        if (_token.isNotEmpty) _aiProviderSettingsCard(),
         const SizedBox(height: 14),
         const Text('سجل الحوادث التشغيلية',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
