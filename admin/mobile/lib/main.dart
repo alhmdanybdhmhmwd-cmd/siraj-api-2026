@@ -83,8 +83,6 @@ class _AdminHomePageState extends State<AdminHomePage>
   String _sessionId = '';
   final TextEditingController _masterCodeController = TextEditingController();
   final TextEditingController _aiProviderKeyController = TextEditingController();
-  final TextEditingController _aiProviderBaseUrlController =
-      TextEditingController(text: 'https://api.openai.com/v1');
   final TextEditingController _aiProviderModelController =
       TextEditingController(text: 'gpt-4o-mini');
   bool _aiProviderConfigured = false;
@@ -193,7 +191,6 @@ class _AdminHomePageState extends State<AdminHomePage>
     _usersSearchController.dispose();
     _masterCodeController.dispose();
     _aiProviderKeyController.dispose();
-    _aiProviderBaseUrlController.dispose();
     _aiProviderModelController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
@@ -789,8 +786,6 @@ class _AdminHomePageState extends State<AdminHomePage>
       final provider = Map<String, dynamic>.from(data['provider'] as Map? ?? {});
       setState(() {
         _aiProviderConfigured = provider['configured'] == true;
-        _aiProviderBaseUrlController.text =
-            (provider['baseUrl'] as String?) ?? 'https://api.openai.com/v1';
         _aiProviderModelController.text =
             (provider['chatModel'] as String?) ?? 'gpt-4o-mini';
       });
@@ -823,9 +818,6 @@ class _AdminHomePageState extends State<AdminHomePage>
             headers: _headers,
             body: jsonEncode({
               'apiKey': apiKey,
-              'baseUrl': _aiProviderBaseUrlController.text.trim().isEmpty
-                  ? 'https://api.openai.com/v1'
-                  : _aiProviderBaseUrlController.text.trim(),
               'chatModel': _aiProviderModelController.text.trim().isEmpty
                   ? 'gpt-4o-mini'
                   : _aiProviderModelController.text.trim(),
@@ -946,13 +938,6 @@ class _AdminHomePageState extends State<AdminHomePage>
                   hintText: 'ألصق المفتاح هنا',
                   suffixIcon: Icon(Icons.lock_outline),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _aiProviderBaseUrlController,
-                keyboardType: TextInputType.url,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'رابط المزود'),
               ),
               const SizedBox(height: 10),
               TextField(
