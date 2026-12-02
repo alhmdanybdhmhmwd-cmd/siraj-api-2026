@@ -92,7 +92,22 @@ export function createStoredAdminAiProvider(env, fallbackProvider = null, create
   return Object.freeze({
     usesStoredAdminAiProviderSecret: true,
     isAvailable() {
-      return true;
+      return Boolean(fallbackProvider?.isAvailable?.() || fallbackProvider?.run);
+    },
+    async isConfigured(workspaceId) {
+      if (fallbackProvider?.isAvailable?.() || fallbackProvider?.run) return true;
+      let id = workspaceId;
+      if (!id) {
+        const workspace = await database.prepare(
+          "SELECT id FROM admin_workspaces WHERE owner_subject = ? LIMIT 1"
+        ).bind(ownerSubject).first();
+        id = workspace?.id;
+      }
+      if (!id) return false;
+      const record = await database.prepare(
+        "SELECT 1 AS configured FROM admin_ai_provider_secrets WHERE workspace_id = ? AND provider = 'openai_compatible' LIMIT 1"
+      ).bind(id).first();
+      return Boolean(record?.configured);
     },
     async run(model, input) {
       const workspace = await database.prepare(
