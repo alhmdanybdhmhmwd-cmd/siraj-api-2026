@@ -82,6 +82,17 @@ class _AdminHomePageState extends State<AdminHomePage>
   String _refreshToken = '';
   String _sessionId = '';
   final TextEditingController _masterCodeController = TextEditingController();
+  final TextEditingController _aiProviderKeyController =
+      TextEditingController();
+  final TextEditingController _aiProviderModelController =
+      TextEditingController(text: 'gpt-4o-mini');
+  final TextEditingController _aiProviderImageModelController =
+      TextEditingController();
+  bool _aiProviderConfigured = false;
+  bool _aiProviderLoading = false;
+  bool _aiProviderSaving = false;
+  String _aiProviderError = '';
+
   bool _masterLoginBusy = false;
   Future<bool>? _refreshFuture;
   String _connectionMessage = 'غير متصل';
@@ -182,6 +193,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     WidgetsBinding.instance.removeObserver(this);
     _usersSearchController.dispose();
     _masterCodeController.dispose();
+    _aiProviderKeyController.dispose();
+    _aiProviderModelController.dispose();
+    _aiProviderImageModelController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     super.dispose();
@@ -222,6 +236,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     _invalidatePlatformRequests();
     _platformOverview = {};
     _platformConfiguration = {};
+    _aiProviderConfigured = false;
+    _aiProviderKeyController.clear();
+    _aiProviderError = '';
     _configurationLoading = false;
     _configurationError = '';
     _platformHealth = {};
@@ -703,6 +720,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         _platformOverview = Map<String, dynamic>.from(data);
       });
       await _loadPlatformConfiguration();
+      await _loadAiProviderSettings();
       await _loadPlatformHealth();
       await _loadPlatformIncidents();
     } catch (error) {
@@ -749,6 +767,245 @@ class _AdminHomePageState extends State<AdminHomePage>
       }
     }
   }
+
+  Future<void> _loadAiProviderSettings() async {
+    if (_token.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _aiProviderConfigured = false;
+          _aiProviderLoading = false;
+          _aiProviderError = 'سجّل الدخول بحساب المالك لإعداد BARQ Brain';
+        });
+      }
+      return;
+    }
+    setState(() {
+      _aiProviderLoading = true;
+      _aiProviderError = '';
+    });
+    try {
+      final data = await _getJson('/v1/platform/ai-provider');
+      if (!mounted) return;
+      final provider =
+          Map<String, dynamic>.from(data['provider'] as Map? ?? {});
+      setState(() {
+        _aiProviderConfigured = provider['configured'] == true;
+        _aiProviderModelController.text =
+            (provider['chatModel'] as String?) ?? 'gpt-4o-mini';
+        _aiProviderImageModelController.text =
+            (provider['imageModel'] as String?) ?? '';
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _aiProviderError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _aiProviderLoading = false);
+    }
+  }
+
+  Future<void> _saveAiProviderSettings() async {
+    final apiKey = _aiProviderKeyController.text.trim();
+    if (apiKey.length < 12) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أدخل مفتاح API صالحًا أولًا')),
+      );
+      return;
+    }
+    setState(() {
+      _aiProviderSaving = true;
+      _aiProviderError = '';
+    });
+    try {
+      Future<http.Response> send() => http
+          .put(
+            Uri.parse(_base + '/v1/platform/ai-provider'),
+            headers: _headers,
+            body: jsonEncode({
+              'apiKey': apiKey,
+              'chatModel': _aiProviderModelController.text.trim().isEmpty
+                  ? 'gpt-4o-mini'
+                  : _aiProviderModelController.text.trim(),
+              'imageModel': _aiProviderImageModelController.text.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+      var response = await send();
+      if (response.statusCode == 401 && await _refreshSession()) {
+        response = await send();
+      }
+      if (response.statusCode != 200) {
+        throw Exception(
+          'تعذر حفظ إعداد BARQ Brain (' + response.statusCode.toString() + ')',
+        );
+      }
+      _aiProviderKeyController.clear();
+      if (!mounted) return;
+      setState(() => _aiProviderConfigured = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم حفظ إعداد BARQ Brain مشفرًا')),
+      );
+      await _loadAiProviderSettings();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _aiProviderError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _aiProviderSaving = false);
+    }
+  }
+
+  Future<void> _deleteAiProviderSettings() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف مفتاح BARQ Brain؟'),
+        content: const Text(
+          'سيُحذف المفتاح المشفر من خادم الإدارة، وسيتوقف الذكاء الاصطناعي حتى إضافة مفتاح جديد.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('حذف المفتاح'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _aiProviderSaving = true);
+    try {
+      Future<http.Response> send() => http
+          .delete(
+            Uri.parse(_base + '/v1/platform/ai-provider'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 20));
+      var response = await send();
+      if (response.statusCode == 401 && await _refreshSession()) {
+        response = await send();
+      }
+      if (response.statusCode != 200) {
+        throw Exception(
+          'تعذر حذف إعداد BARQ Brain (' + response.statusCode.toString() + ')',
+        );
+      }
+      _aiProviderKeyController.clear();
+      if (mounted) {
+        setState(() => _aiProviderConfigured = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم حذف مفتاح BARQ Brain')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _aiProviderError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _aiProviderSaving = false);
+    }
+  }
+
+  Widget _aiProviderSettingsCard() => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.psychology_outlined, color: _blue),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'إعداد BARQ Brain',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    _aiProviderConfigured ? 'مفتاح محفوظ' : 'غير مهيأ',
+                    style: TextStyle(
+                      color: _aiProviderConfigured
+                          ? Colors.greenAccent
+                          : Colors.white54,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'أدخل مفتاح OpenAI. يُشفّر على الخادم ولا يُحفظ في الهاتف ولا يُعرض بعد الحفظ.',
+                style: TextStyle(
+                  color: Colors.white54,
+                  fontSize: 12,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _aiProviderKeyController,
+                obscureText: true,
+                enableSuggestions: false,
+                autocorrect: false,
+                decoration: const InputDecoration(
+                  labelText: 'مفتاح API',
+                  hintText: 'ألصق المفتاح هنا',
+                  suffixIcon: Icon(Icons.lock_outline),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _aiProviderModelController,
+                decoration: const InputDecoration(labelText: 'نموذج المحادثة'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _aiProviderImageModelController,
+                decoration: const InputDecoration(
+                  labelText: 'نموذج الصور (اختياري)',
+                ),
+              ),
+              if (_aiProviderLoading) const LinearProgressIndicator(),
+              if (_aiProviderError.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_aiProviderError,
+                      style: const TextStyle(color: Colors.orangeAccent)),
+                ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: _aiProviderSaving ? null : _saveAiProviderSettings,
+                icon: _aiProviderSaving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.save_outlined),
+                label: Text(
+                  _aiProviderSaving ? 'جارٍ الحفظ...' : 'حفظ المفتاح المشفر',
+                ),
+              ),
+              if (_aiProviderConfigured)
+                TextButton.icon(
+                  onPressed:
+                      _aiProviderSaving ? null : _deleteAiProviderSettings,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('حذف المفتاح المحفوظ'),
+                ),
+            ],
+          ),
+        ),
+      );
 
   Future<void> _loadPlatformHealth() async {
     final requestVersion = ++_healthRequestVersion;
@@ -997,6 +1254,8 @@ class _AdminHomePageState extends State<AdminHomePage>
               configured(ownerAccess['signingSecretConfigured']),
               Icons.lock_outline),
         ],
+        const SizedBox(height: 14),
+        if (_token.isNotEmpty) _aiProviderSettingsCard(),
         const SizedBox(height: 14),
         const Text('سجل الحوادث التشغيلية',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),

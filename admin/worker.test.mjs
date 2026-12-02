@@ -1,5 +1,5 @@
 import test from "node:test";
-import worker from "./worker.js";
+import worker, { validateAiProviderSettingsInput } from "./worker.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -128,14 +128,14 @@ test("platform users and groups endpoints reject unauthenticated requests before
 test("platform overview is aggregate-only, owner-audited, and tolerates unavailable group tables", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/overview")');
-  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/configuration")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/ai-provider")');
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
   assert.match(route, /SELECT COUNT\(\*\) AS total FROM users/);
   assert.match(route, /SELECT COUNT\(\*\) AS total FROM chat_groups/);
   assert.match(route, /groupsAvailable/);
   assert.match(route, /SELECT 1 AS ok/);
-  assert.match(route, /aiBindingConfigured: Boolean\(env\.ADMIN_AI\)/);
+  assert.match(route, /aiBindingConfigured: await hasConfiguredAdminAi\(env, workspace\)/);
   assert.match(route, /runtimeMode:/);
   assert.match(route, /platform\.overview\.viewed/);
   assert.match(route, /platform_overview_unavailable/);
@@ -1451,4 +1451,31 @@ test("platform audit listing is searchable, bounded, paginated, and omits actor 
   assert.match(route, /target_id/);
   assert.doesNotMatch(route, /actor_subject|actor_device_id|password|token|private_messages|media/);
   assert.match(route, /invalid_audit_query/);
+});
+
+test("BARQ Brain provider settings validate keys, HTTPS endpoints, and bounded models", () => {
+  const valid = validateAiProviderSettingsInput({
+    apiKey: "sk-test-key-material-123456",
+    baseUrl: "https://api.openai.com/v1",
+    chatModel: "gpt-4o-mini",
+    visionModel: "gpt-4o-mini"
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.value.baseUrl, "https://api.openai.com/v1");
+  assert.equal(validateAiProviderSettingsInput({
+    apiKey: "sk-test-key-with whitespace-123",
+    baseUrl: "https://api.openai.com/v1"
+  }).error, "invalid_ai_provider_key");
+  assert.equal(validateAiProviderSettingsInput({
+    apiKey: "short",
+    baseUrl: "https://api.openai.com/v1"
+  }).ok, false);
+  assert.equal(validateAiProviderSettingsInput({
+    apiKey: "sk-test-key-material-123456",
+    baseUrl: "http://untrusted.example/v1"
+  }).error, "invalid_ai_provider_url");
+  assert.equal(validateAiProviderSettingsInput({
+    apiKey: "sk-test-key-material-123456",
+    baseUrl: "https://user:pass@api.openai.com/v1"
+  }).error, "invalid_ai_provider_url");
 });
