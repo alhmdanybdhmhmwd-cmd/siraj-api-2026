@@ -611,7 +611,7 @@ export async function processAdminTaskMessage(message, env) {
     message.retry({ delaySeconds: 60 });
     return;
   }
-  if (!env.ADMIN_AI) {
+  if (!await hasConfiguredAdminAi(env, payload.workspaceId)) {
     await env.ADMIN_DB.prepare("UPDATE admin_tasks SET next_action = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ? AND status = 'queued'")
       .bind("Waiting for the BARQ Admin AI binding to be configured", payload.taskId, payload.workspaceId).run();
     message.retry({ delaySeconds: 300 });
@@ -1119,6 +1119,15 @@ async function consumeAdminAuthRateLimit(env, bucketKey, maximum) {
   return Boolean(row);
 }
 
+async function hasConfiguredAdminAi(env, workspaceId) {
+  if (!env.ADMIN_AI) return false;
+  if (typeof env.ADMIN_AI.isConfigured === "function") {
+    try { return await env.ADMIN_AI.isConfigured(workspaceId); }
+    catch { return false; }
+  }
+  return true;
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   const configuredOrigin = env.BARQ_ADMIN_ALLOWED_ORIGIN || "";
@@ -1468,7 +1477,7 @@ async function handle(request, env) {
   if (request.method === "POST" && url.pathname === "/v1/brain/diagnose") {
     const parsed = validateBrainDiagnosisRequest(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
-    if (!env.ADMIN_AI) return response({ error: "assistant_unavailable" }, 503, allowedOrigin);
+    if (!await hasConfiguredAdminAi(env, workspace)) return response({ error: "assistant_unavailable" }, 503, allowedOrigin);
     const item = parsed.value;
     try {
       const evidenceRecords = [];
@@ -1902,7 +1911,7 @@ async function handle(request, env) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/generate-image") {
-    if (!env.ADMIN_AI) return response({ error: "admin_ai_unavailable" }, 503, allowedOrigin);
+    if (!await hasConfiguredAdminAi(env, workspace)) return response({ error: "admin_ai_unavailable" }, 503, allowedOrigin);
     const body = await readJson(request);
     if (!body) return response({ error: "invalid_body" }, 400, allowedOrigin);
     const validated = validateImageGenerationInput(body);
