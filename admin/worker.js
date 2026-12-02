@@ -1,5 +1,5 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
-import { encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
+import { createStoredAdminAiProvider, encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -1119,13 +1119,23 @@ async function consumeAdminAuthRateLimit(env, bucketKey, maximum) {
   return Boolean(row);
 }
 
+function getAdminAiProvider(env) {
+  // Prefer the owner-configured encrypted provider when present; retain the
+  // platform AI binding as a backwards-compatible fallback.
+  return createStoredAdminAiProvider(env, env.ADMIN_AI || null);
+}
+
 async function hasConfiguredAdminAi(env, workspaceId) {
-  if (!env.ADMIN_AI) return false;
-  if (typeof env.ADMIN_AI.isConfigured === "function") {
-    try { return await env.ADMIN_AI.isConfigured(workspaceId); }
-    catch { return false; }
+  const provider = getAdminAiProvider(env);
+  if (!provider) return false;
+  if (typeof provider.isConfigured === "function") {
+    try { return await provider.isConfigured(workspaceId); }
+    catch (error) {
+      console.error("BARQ Admin AI configuration check failed:", error);
+      return false;
+    }
   }
-  return true;
+  return typeof provider.run === "function";
 }
 
 async function handle(request, env) {
@@ -2963,7 +2973,9 @@ async function handle(request, env) {
         { role: "user", content: base[1].content }
       ];
       const model = env.BARQ_ADMIN_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct";
-      const generated = await env.ADMIN_AI.run(model, { messages, max_tokens: 2400 });
+      const aiProvider = getAdminAiProvider(env);
+      if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
+      const generated = await aiProvider.run(model, { messages, max_tokens: 2400 });
       const answer = typeof generated?.response === "string"
         ? generated.response.trim()
         : typeof generated === "string" ? generated.trim() : "";
