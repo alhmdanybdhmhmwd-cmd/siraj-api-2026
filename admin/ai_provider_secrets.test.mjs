@@ -22,7 +22,7 @@ test("AI provider credentials are encrypted with authenticated encryption and ro
       nonce: encrypted.nonce,
       key_version: encrypted.keyVersion
     }, "a-different-root-secret-that-is-long-enough"),
-    /OperationError/
+    error => error?.name === "OperationError"
   );
 });
 
@@ -57,17 +57,19 @@ test("stored provider resolves credentials server-side and never exposes them", 
     }
   };
   let receivedKey = "";
+  let receivedModel = "";
   const provider = createStoredAdminAiProvider({
     ADMIN_DB: database,
     BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
     BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
   }, null, async options => {
     receivedKey = options.apiKey;
-    return { async run() { return { response: "ok" }; } };
+    return { async run(model) { receivedModel = model; return { response: "ok" }; } };
   });
   assert.equal(provider.isAvailable(), true);
-  assert.deepEqual(await provider.run("gpt-4o-mini", { messages: [{ role: "user", content: "hello" }] }), { response: "ok" });
+  assert.deepEqual(await provider.run("@cf/meta/llama-3.1-8b-instruct", { messages: [{ role: "user", content: "hello" }] }), { response: "ok" });
   assert.equal(receivedKey, "sk-test-private-key-123456");
+  assert.equal(receivedModel, "gpt-4o-mini");
   assert.equal(JSON.stringify(provider).includes("sk-test-private-key-123456"), false);
   assert.equal(calls.length, 2);
 });
