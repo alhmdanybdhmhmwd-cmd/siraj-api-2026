@@ -136,8 +136,6 @@ export function createStoredAdminAiProvider(env, fallbackProvider = null, create
         imageModel: record.image_model
       });
       if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
-      const selectedModel = typeof model === "string" && model.startsWith("@cf/")
-        ? record.chat_model : model;
       return provider.run(record.chat_model, input);
     }
   });
