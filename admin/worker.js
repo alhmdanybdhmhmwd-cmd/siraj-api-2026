@@ -3007,7 +3007,7 @@ async function handle(request, env) {
       ]);
       const errorCode = knownErrorCodes.has(rawCode)
         ? rawCode
-        : /^ai_provider_http_(?:4\\d\\d|5\\d\\d)$/.test(rawCode)
+        : /^ai_provider_http_(?:4\d\d|5\d\d)$/.test(rawCode)
           ? rawCode
           : "internal_error";
       console.error("BARQ Brain chat request failed", { requestId, errorCode });
