@@ -5,6 +5,7 @@ on:
     branches:
       - barq-admin-brain-provider-settings-2026-12-03
       - feat/barq-brain-gemini-groq-routing-2026-12-03
+      - feat/barq-admin-conversations-ui-2026-12-04
   pull_request:
     branches:
       - main
