@@ -8,6 +8,15 @@ import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validat
 
 
 
+test("Brain chat provider defaults to Gemini and accepts only explicit Groq selection", () => {
+  assert.deepEqual(validateBrainChatInput({ message: "hello" }), {
+    ok: true,
+    value: { message: "hello", conversationId: null, provider: "gemini" }
+  });
+  assert.equal(validateBrainChatInput({ message: "hello", provider: "groq" }).value.provider, "groq");
+  assert.equal(validateBrainChatInput({ message: "hello", provider: "unknown" }).ok, false);
+});
+
 test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_401")), "ai_provider_http_401");
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_429")), "ai_provider_http_429");
