@@ -1953,7 +1953,7 @@ async function handle(request, env) {
     const validated = validateImageGenerationInput(body);
     if (!validated.ok) return response({ error: validated.error }, 400, allowedOrigin);
     const { prompt } = validated.value;
-    const model = "gemini-3.1-flash-image";
+    const model = "gemini-3.1-flash-lite-image";
     try {
       const generated = await getAdminAiProvider(env).run(model, { prompt, steps: 4 });
       const checkedImage = validateGeneratedImage(generated?.image);
