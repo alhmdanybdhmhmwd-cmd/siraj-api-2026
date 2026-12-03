@@ -1081,7 +1081,7 @@ export function classifyAdminAiError(error) {
 
 function getAdminAiProvider(env) {
   // Gemini is primary; Groq is used only when explicitly selected.
-  // No legacy OpenAI/Workers-AI fallback is permitted.
+  // No legacy provider fallback is permitted.
   return createRoutedAdminAiProvider(env);
 }
 
