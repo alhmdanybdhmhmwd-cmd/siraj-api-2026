@@ -3,7 +3,7 @@ import worker, { validateAiProviderSettingsInput, classifyAdminAiError } from ".
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, validateImageGenerationInput, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -519,6 +519,15 @@ test("BARQ Brain prompts include current workspace context and no execution auth
   assert.match(messages[0].content, /Never publish to production/);
   assert.match(messages[0].content, /two-hour target/);
   assert.match(messages[0].content, /owner explicitly approved Google OIDC with Authorization Code \+ PKCE/);
+});
+
+test("image generation prompts are bounded and reject empty or malformed requests", () => {
+  assert.deepEqual(validateImageGenerationInput({ prompt: "  صورة برق زرقاء  " }), {
+    ok: true, value: { prompt: "صورة برق زرقاء" }
+  });
+  assert.equal(validateImageGenerationInput({ prompt: "" }).ok, false);
+  assert.equal(validateImageGenerationInput({ prompt: "x".repeat(1601) }).ok, false);
+  assert.equal(validateImageGenerationInput([]).ok, false);
 });
 
 test("vision requests accept bounded JPEG PNG and WebP data URLs only", () => {
