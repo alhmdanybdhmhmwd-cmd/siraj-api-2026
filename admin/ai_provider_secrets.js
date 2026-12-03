@@ -144,8 +144,8 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
 }
 
 /**
- * Gemini is the normal route. Groq is attempted only after a transient Gemini
- * failure; network-level Groq failures become a safe, UI-actionable VPN code.
+ * Gemini is the default provider. Groq is used only when the caller explicitly
+ * selects it with input.provider === "groq"; it is never an automatic fallback.
  */
 export function createRoutedAdminAiProvider(env, fallbackProvider = null, createProvider) {
   const gemini = createStoredNamedAdminAiProvider(env, "gemini", createProvider);
@@ -156,23 +156,23 @@ export function createRoutedAdminAiProvider(env, fallbackProvider = null, create
       return Boolean(fallbackProvider?.isAvailable?.() || fallbackProvider?.run);
     },
     async run(model, input = {}) {
-      if (gemini && await gemini.isConfigured()) {
+      const requestedProvider = input?.provider === "groq" ? "groq" : "gemini";
+      const selected = requestedProvider === "groq" ? groq : gemini;
+      if (selected && await selected.isConfigured()) {
         try {
-          return await gemini.run(model, input);
-        } catch (primaryError) {
-          if (!isTransientProviderFailure(primaryError) ||
-              !groq || !await groq.isConfigured()) throw primaryError;
-          try {
-            return await groq.run(model, input);
-          } catch (backupError) {
-            if (isProviderNetworkFailure(backupError)) {
-              throw new Error("ai_provider_vpn_required");
-            }
-            throw backupError;
+          const { provider: _selectedProvider, ...providerInput } = input || {};
+          return await selected.run(model, providerInput);
+        } catch (error) {
+          if (requestedProvider === "groq" && isProviderNetworkFailure(error)) {
+            throw new Error("ai_provider_vpn_required");
           }
+          throw error;
         }
       }
-      if (fallbackProvider?.run) return fallbackProvider.run(model, input);
+      if (requestedProvider === "gemini" && fallbackProvider?.run) {
+        const { provider: _selectedProvider, ...providerInput } = input || {};
+        return fallbackProvider.run(model, providerInput);
+      }
       throw new Error("admin_ai_provider_not_configured");
     }
   });
