@@ -2201,8 +2201,9 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<String> _requestImageAnalysis(
     Uint8List bytes,
     String mimeType,
-    String prompt,
-  ) async {
+    String prompt, {
+    String provider = 'gemini',
+  }) async {
     if (_apiBase.isEmpty || _token.isEmpty || !isValidAdminApiBase(_apiBase)) {
       throw Exception('أكمل إعداد اتصال HTTPS وجلسة المالك أولًا');
     }
@@ -2218,6 +2219,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ? 'حلل هذه الصورة واشرح ما يظهر فيها.'
                 : prompt.trim(),
             'image': 'data:' + mimeType + ';base64,' + base64Encode(bytes),
+            'provider': provider,
           }),
         )
         .timeout(const Duration(seconds: 90));
@@ -2230,11 +2232,13 @@ class _AdminHomePageState extends State<AdminHomePage>
       );
     }
     if (response.statusCode != 200) {
-      final message = data is Map && data['error'] == 'admin_ai_unavailable'
-          ? 'خدمة الذكاء الاصطناعي غير مهيأة على الخادم بعد'
-          : data is Map && data['error'] == 'vision_model_license_required'
-              ? 'يلزم تفعيل اتفاقية ترخيص نموذج الرؤية في حساب Cloudflare قبل استخدام تحليل الصور'
-              : data is Map && data['error'] == 'image_too_large'
+      final message = data is Map && data['error'] == 'ai_provider_vpn_required'
+          ? 'تعذر اتصال خادم الإدارة بمزود Groq. اتصال VPN على الهاتف لا يغيّر اتصال الخادم؛ استخدم Gemini أو أعد المحاولة بعد توفير اتصال مناسب للخادم.'
+          : data is Map && data['error'] == 'admin_ai_unavailable'
+              ? 'خدمة الذكاء الاصطناعي غير مهيأة على الخادم بعد'
+              : data is Map && data['error'] == 'vision_model_license_required'
+                  ? 'تعذر تفعيل نموذج الرؤية على الخادم؛ راجع إعدادات مزود الذكاء الاصطناعي'
+                  : data is Map && data['error'] == 'image_too_large'
                   ? 'الصورة أكبر من الحد المسموح'
                   : data is Map && data['error'] == 'invalid_image_or_prompt'
                       ? 'صيغة الصورة غير مدعومة أو لا يطابق محتواها نوعها؛ استخدم JPEG أو PNG أو WebP'
@@ -3004,6 +3008,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     String selectedMime = 'image/jpeg';
     String selectedName = '';
     bool busy = false;
+    String selectedVisionProvider = 'gemini';
     String? result;
     await showModalBottomSheet<void>(
       context: context,
@@ -3038,6 +3043,35 @@ class _AdminHomePageState extends State<AdminHomePage>
                     const Text(
                       'اختر صورة من المعرض أو التقط صورة بالكاميرا. الحد الأقصى 4 ميغابايت، ولا تُحفظ الصورة على الخادم.',
                       style: TextStyle(color: Colors.white60, fontSize: 12),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: selectedVisionProvider,
+                      decoration: const InputDecoration(
+                        labelText: 'مزود تحليل الصورة',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'gemini',
+                          child: Text('Gemini — الأساسي (دون VPN)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'groq',
+                          child: Text('Groq — اختياري (اتصال الخادم)'),
+                        ),
+                      ],
+                      onChanged: busy
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setSheetState(() => selectedVisionProvider = value);
+                              }
+                            },
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'يُستخدم Gemini تلقائيًا. اختر Groq فقط عند الحاجة؛ وإذا تعذر اتصال الخادم به فسيبقى Gemini وبقية التطبيق متاحين.',
+                      style: TextStyle(color: Colors.white54, fontSize: 11),
                     ),
                     const SizedBox(height: 14),
                     if (selectedBytes == null)
@@ -3219,6 +3253,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                                   selectedBytes!,
                                   selectedMime,
                                   promptController.text,
+                                  provider: selectedVisionProvider,
                                 );
                                 if (sheetContext.mounted)
                                   Navigator.pop(sheetContext);
