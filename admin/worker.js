@@ -2071,6 +2071,84 @@ async function handle(request, env) {
   }
 
 
+
+  const namedAiProviderMatch = url.pathname.match(/^\\/v1\\/platform\\/ai-provider\\/(gemini|groq)$/);
+  if (namedAiProviderMatch && request.method === "GET") {
+    const providerName = namedAiProviderMatch[1];
+    try {
+      const saved = await env.ADMIN_DB.prepare(
+        "SELECT chat_model, vision_model, enabled, updated_at FROM admin_ai_provider_credentials WHERE workspace_id = ? AND provider = ? LIMIT 1"
+      ).bind(workspace, providerName).first();
+      return response({ provider: {
+        name: providerName,
+        configured: Boolean(saved),
+        enabled: saved?.enabled === 1,
+        chatModel: saved?.chat_model || "",
+        visionModel: saved?.vision_model || "",
+        updatedAt: saved?.updated_at || null
+      } }, 200, allowedOrigin);
+    } catch {
+      return response({ error: "ai_provider_settings_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (namedAiProviderMatch && request.method === "PUT") {
+    if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
+      return response({ error: "ai_provider_encryption_unavailable" }, 503, allowedOrigin);
+    }
+    const body = await readJson(request);
+    const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : "";
+    const chatModel = typeof body?.chatModel === "string" ? body.chatModel.trim() : "";
+    const visionModel = typeof body?.visionModel === "string" ? body.visionModel.trim() : "";
+    if (apiKey.length < 12 || apiKey.length > 512 || /\\s/.test(apiKey) ||
+        !chatModel || chatModel.length > 120 || !visionModel || visionModel.length > 120) {
+      return response({ error: "invalid_ai_provider_settings" }, 400, allowedOrigin);
+    }
+    const providerName = namedAiProviderMatch[1];
+    try {
+      const encrypted = await encryptAdminAiProviderSecret(apiKey, env.BARQ_ADMIN_JWT_SECRET);
+      const baseUrl = providerName === "gemini"
+        ? "https://generativelanguage.googleapis.com/v1beta/openai"
+        : "https://api.groq.com/openai/v1";
+      await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_ai_provider_credentials
+          (workspace_id, provider, ciphertext, nonce, key_version, base_url,
+           chat_model, vision_model, enabled, created_by, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        ON CONFLICT(workspace_id, provider) DO UPDATE SET
+          ciphertext = excluded.ciphertext,
+          nonce = excluded.nonce,
+          key_version = excluded.key_version,
+          base_url = excluded.base_url,
+          chat_model = excluded.chat_model,
+          vision_model = excluded.vision_model,
+          enabled = 1,
+          updated_by = excluded.updated_by,
+          updated_at = CURRENT_TIMESTAMP
+      `).bind(workspace, providerName, encrypted.ciphertext, encrypted.nonce,
+        encrypted.keyVersion, baseUrl, chatModel, visionModel, actor.subject, actor.subject).run();
+      await audit(env, workspace, actor, "platform.ai_provider.updated", "platform",
+        providerName, { provider: providerName, chatModel, visionModel });
+      return response({ ok: true, configured: true, provider: providerName }, 200, allowedOrigin);
+    } catch {
+      return response({ error: "ai_provider_settings_save_failed" }, 503, allowedOrigin);
+    }
+  }
+
+  if (namedAiProviderMatch && request.method === "DELETE") {
+    const providerName = namedAiProviderMatch[1];
+    try {
+      await env.ADMIN_DB.prepare(
+        "DELETE FROM admin_ai_provider_credentials WHERE workspace_id = ? AND provider = ?"
+      ).bind(workspace, providerName).run();
+      await audit(env, workspace, actor, "platform.ai_provider.deleted", "platform",
+        providerName, { provider: providerName });
+      return response({ ok: true, configured: false, provider: providerName }, 200, allowedOrigin);
+    } catch {
+      return response({ error: "ai_provider_settings_delete_failed" }, 503, allowedOrigin);
+    }
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/platform/ai-provider") {
     try {
       const saved = await env.ADMIN_DB.prepare(`
