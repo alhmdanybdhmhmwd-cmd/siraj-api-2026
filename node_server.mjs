@@ -5,7 +5,8 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createClient } from "@libsql/client";
 import worker from "./src/src/index.js";
-import { createLibsqlDatabaseProvider, createOpenAiCompatibleAiProvider } from "./src/src/runtime_adapters.js";
+import { createLibsqlDatabaseProvider } from "./src/src/runtime_adapters.js";
+import { createRoutedAdminAiProvider } from "./admin/ai_provider_secrets.js";
 
 const REQUIRED_ENV = ["JWT_SECRET"];
 const SERVER_DIRECTORY = dirname(fileURLToPath(import.meta.url));
@@ -59,12 +60,10 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     authToken: source.LIBSQL_AUTH_TOKEN || source.DATABASE_AUTH_TOKEN || undefined
   }));
   const database = overrides.DB || createLibsqlDatabaseProvider(client);
-  const adminAi = overrides.ADMIN_AI || createOpenAiCompatibleAiProvider({
-    apiKey: source.BARQ_ADMIN_AI_API_KEY || source.OPENAI_API_KEY,
-    baseUrl: source.BARQ_ADMIN_AI_BASE_URL || "https://api.openai.com/v1",
-    chatModel: source.BARQ_ADMIN_AI_MODEL || "gpt-4o-mini",
-    visionModel: source.BARQ_ADMIN_AI_VISION_MODEL || source.BARQ_ADMIN_AI_MODEL || "gpt-4o-mini",
-    imageModel: source.BARQ_ADMIN_AI_IMAGE_MODEL || ""
+  const adminAi = createRoutedAdminAiProvider({
+    ADMIN_DB: database,
+    BARQ_ADMIN_JWT_SECRET: source.BARQ_ADMIN_JWT_SECRET,
+    BARQ_ADMIN_OWNER_SUBJECT: source.BARQ_ADMIN_OWNER_SUBJECT
   });
   return {
     // Keep BARQ's existing Worker AI binding separate. BARQ Admin's standalone
@@ -92,7 +91,7 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_OWNER_SUBJECT: source.BARQ_ADMIN_OWNER_SUBJECT,
     BARQ_ADMIN_JWT_SECRET: source.BARQ_ADMIN_JWT_SECRET,
     BARQ_ADMIN_ALLOWED_ORIGIN: source.BARQ_ADMIN_ALLOWED_ORIGIN,
-    BARQ_ADMIN_AI_MODEL: source.BARQ_ADMIN_AI_MODEL || (adminAi ? "gpt-4o-mini" : undefined),
+    BARQ_ADMIN_AI_MODEL: source.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash",
     BARQ_ADMIN_TASK_QUEUE_NAME: source.BARQ_ADMIN_TASK_QUEUE_NAME,
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
     BARQ_ADMIN_AUTO_MIGRATE: source.BARQ_ADMIN_AUTO_MIGRATE === "true",
