@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSharedAdminEnvironment, handleSharedAdminRequest, handleSharedAdminQueue } from "./shared_runtime.js";
 
-test("shared Admin environment maps the existing BARQ DB and AI bindings", () => {
+test("shared Admin environment maps BARQ DB and uses isolated Gemini/Groq routing", () => {
   const DB = { prepare() {} };
   const AI = { run() {} };
   const ADMIN_TASK_QUEUE = { send() {} };
@@ -11,19 +11,20 @@ test("shared Admin environment maps the existing BARQ DB and AI bindings", () =>
     BARQ_ADMIN_ALLOWED_ORIGIN: "https://admin.example"
   });
   assert.equal(env.ADMIN_DB, DB);
-  assert.equal(env.ADMIN_AI, AI);
+  assert.notEqual(env.ADMIN_AI, AI);
+  assert.equal(typeof env.ADMIN_AI.run, "function");
   assert.equal(env.ADMIN_TASK_QUEUE, ADMIN_TASK_QUEUE);
   assert.equal(env.BARQ_ADMIN_ALLOWED_ORIGIN, "https://admin.example");
   assert.equal(env.BARQ_ADMIN_TASK_QUEUE_NAME, null);
   assert.equal(env.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME, null);
 });
 
-test("shared Admin environment prefers the standalone Admin AI provider over BARQ AI", () => {
+test("shared Admin environment does not use a raw BARQ AI binding as fallback", () => {
   const DB = { prepare() {} };
   const AI = { run() {} };
-  const ADMIN_AI = { run() {} };
-  const env = createSharedAdminEnvironment({ DB, AI, ADMIN_AI });
-  assert.equal(env.ADMIN_AI, ADMIN_AI);
+  const env = createSharedAdminEnvironment({ DB, AI });
+  assert.notEqual(env.ADMIN_AI, AI);
+  assert.equal(typeof env.ADMIN_AI.run, "function");
 });
 
 test("shared Admin environment never uses a separate ADMIN_DB fallback", () => {
