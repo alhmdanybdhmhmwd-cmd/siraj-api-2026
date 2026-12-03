@@ -1086,6 +1086,11 @@ function getAdminAiProvider(env) {
 }
 
 async function hasConfiguredAdminAi(env, workspaceId) {
+  // Explicit test/runtime adapters may expose run() without persisted credentials.
+  // Production Node and shared runtimes inject the routed Gemini/Groq provider,
+  // whose isConfigured() checks the owner's Gemini credential in Admin DB.
+  if (env?.ADMIN_AI && typeof env.ADMIN_AI.run === "function" &&
+      typeof env.ADMIN_AI.isConfigured !== "function") return true;
   const provider = getAdminAiProvider(env);
   if (!provider) return false;
   if (typeof provider.isConfigured === "function") {
@@ -2792,7 +2797,7 @@ async function handle(request, env) {
             return response({ error: "idempotency_key_reused" }, 409, allowedOrigin);
           }
           let dispatched = false;
-          if (existing.status === "queued" && env.ADMIN_TASK_QUEUE && env.ADMIN_AI) {
+          if (existing.status === "queued" && env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
             await env.ADMIN_TASK_QUEUE.send({ taskId: existing.id, workspaceId: workspace });
             dispatched = true;
           }
@@ -2826,7 +2831,7 @@ async function handle(request, env) {
       "SELECT id, title, description, status, priority, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = ? AND workspace_id = ?"
     ).bind(id, workspace).first();
     let dispatched = false;
-    if (env.ADMIN_TASK_QUEUE && env.ADMIN_AI) {
+    if (env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
       await env.ADMIN_TASK_QUEUE.send({ taskId: id, workspaceId: workspace });
       dispatched = true;
     }
@@ -3231,7 +3236,7 @@ async function handle(request, env) {
     await audit(env, workspace, actor, "task.status.changed", "task", taskId,
       { from: task.status, to: nextStatus });
     let dispatched = false;
-    if (nextStatus === "queued" && env.ADMIN_TASK_QUEUE && env.ADMIN_AI) {
+    if (nextStatus === "queued" && env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
       await env.ADMIN_TASK_QUEUE.send({ taskId, workspaceId: workspace });
       dispatched = true;
     }
@@ -3557,7 +3562,7 @@ export async function processAdminDeadLetterMessage(message, env) {
     }
 
     if ((current?.status === "queued" || current?.status === "running") &&
-        (!env.ADMIN_TASK_QUEUE || !env.ADMIN_AI)) {
+        (!env.ADMIN_TASK_QUEUE || !(await hasConfiguredAdminAi(env, payload.workspaceId)))) {
       // Missing runtime bindings are configuration gaps, not terminal task failures.
       message.retry({ delaySeconds: 300 });
       return;
