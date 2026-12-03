@@ -2072,7 +2072,7 @@ async function handle(request, env) {
 
 
 
-  const namedAiProviderMatch = url.pathname === "/v1/platform/ai-provider/gemini" ? ["gemini"] : url.pathname === "/v1/platform/ai-provider/groq" ? ["groq"] : null;
+  const namedAiProviderMatch = url.pathname === "/v1/platform/ai-provider/gemini" ? [null, "gemini"] : url.pathname === "/v1/platform/ai-provider/groq" ? [null, "groq"] : null;
   if (namedAiProviderMatch && request.method === "GET") {
     const providerName = namedAiProviderMatch[1];
     try {
