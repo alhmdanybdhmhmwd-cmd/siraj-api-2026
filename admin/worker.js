@@ -24,13 +24,12 @@ export function validateAiProviderSettingsInput(value) {
     ? value.chatModel.trim() : "gpt-4o-mini";
   const visionModel = typeof value.visionModel === "string" && value.visionModel.trim()
     ? value.visionModel.trim() : chatModel;
-  const imageModel = typeof value.imageModel === "string" ? value.imageModel.trim() : "";
   const containsWhitespace = [...apiKey].some(character => character.trim().length === 0);
   if (apiKey.length < 12 || apiKey.length > 512 || containsWhitespace) {
     return { ok: false, error: "invalid_ai_provider_key" };
   }
   if (baseUrl.length > 500 || chatModel.length > 120 ||
-      visionModel.length > 120 || imageModel.length > 120) {
+      visionModel.length > 120) {
     return { ok: false, error: "invalid_ai_provider_settings" };
   }
   let parsed;
@@ -41,7 +40,7 @@ export function validateAiProviderSettingsInput(value) {
       parsed.search || parsed.hash) {
     return { ok: false, error: "invalid_ai_provider_url" };
   }
-  return { ok: true, value: { apiKey, baseUrl, chatModel, visionModel, imageModel } };
+  return { ok: true, value: { apiKey, baseUrl, chatModel, visionModel } };
 }
 
 
@@ -1112,8 +1111,6 @@ export function classifyAdminAiError(error) {
     "assistant_empty_result",
     "ai_provider_invalid_response",
     "ai_provider_empty_response",
-    "ai_image_model_not_configured",
-    "ai_provider_empty_image",
     "ai_provider_vpn_required"
   ]);
   if (knownErrorCodes.has(rawCode)) return rawCode;
@@ -1926,48 +1923,6 @@ async function handle(request, env) {
     return response({ ok: true }, 200, allowedOrigin);
   }
 
-  if (request.method === "POST" && url.pathname === "/v1/brain/generate-image") {
-    const parsed = validateImageGenerationInput(await readJson(request));
-    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
-    const imageProvider = createStoredAdminAiProvider(env, env.ADMIN_AI || null);
-    if (!imageProvider?.run || !await imageProvider.isConfigured(workspace)) {
-      return response({ error: "image_generation_unavailable" }, 503, allowedOrigin);
-    }
-    try {
-      const generated = await imageProvider.run(
-        env.BARQ_ADMIN_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct",
-        { prompt: parsed.value.prompt, steps: 4 }
-      );
-      const image = typeof generated?.image === "string" ? generated.image : "";
-      if (!image || image.length > 16 * 1024 * 1024 ||
-          !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(image)) {
-        throw new Error("ai_provider_empty_image");
-      }
-      await audit(env, workspace, actor, "brain.image_generated", "image",
-        crypto.randomUUID(), { provider: "openai_compatible", model: "configured_image_model" });
-      return response({
-        image,
-        mimeType: "image/png",
-        model: "configured_image_model",
-        generatedAt: new Date().toISOString()
-      }, 200, allowedOrigin);
-    } catch (error) {
-      const code = classifyAdminAiError(error);
-      console.error("BARQ Brain image generation failed:", code);
-      if (code === "ai_provider_vpn_required") {
-        return response({ error: code }, 503, allowedOrigin);
-      }
-      if (String(error?.message || "") === "ai_image_model_not_configured") {
-        return response({ error: "image_model_not_configured" }, 503, allowedOrigin);
-      }
-      if (code === "ai_provider_http_429") {
-        return response({ error: code }, 429, allowedOrigin);
-      }
-      return response({ error: code === "internal_error" ? "image_generation_failed" : code },
-        502, allowedOrigin);
-    }
-  }
-
   if (request.method === "POST" && url.pathname === "/v1/brain/vision") {
     if (!await hasConfiguredAdminAi(env, workspace)) return response({ error: "admin_ai_unavailable" }, 503, allowedOrigin);
     const maxImageBytes = 4 * 1024 * 1024;
@@ -2153,7 +2108,7 @@ async function handle(request, env) {
   if (request.method === "GET" && url.pathname === "/v1/platform/ai-provider") {
     try {
       const saved = await env.ADMIN_DB.prepare(`
-        SELECT base_url, chat_model, vision_model, image_model, updated_at
+        SELECT base_url, chat_model, vision_model, updated_at
         FROM admin_ai_provider_secrets
         WHERE workspace_id = ? AND provider = 'openai_compatible'
         LIMIT 1
@@ -2197,7 +2152,6 @@ async function handle(request, env) {
           base_url = excluded.base_url,
           chat_model = excluded.chat_model,
           vision_model = excluded.vision_model,
-          image_model = excluded.image_model,
           updated_by = excluded.updated_by,
           updated_at = CURRENT_TIMESTAMP
       `).bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
