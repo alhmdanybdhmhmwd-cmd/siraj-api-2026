@@ -1,5 +1,5 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
-import { createStoredAdminAiProvider, encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
+import { createRoutedAdminAiProvider, createStoredAdminAiProvider, encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -1127,7 +1127,8 @@ export function classifyAdminAiError(error) {
     "ai_provider_invalid_response",
     "ai_provider_empty_response",
     "ai_image_model_not_configured",
-    "ai_provider_empty_image"
+    "ai_provider_empty_image",
+    "ai_provider_vpn_required"
   ]);
   if (knownErrorCodes.has(rawCode)) return rawCode;
   if (/^ai_provider_http_(?:4\d\d|5\d\d)$/.test(rawCode)) return rawCode;
@@ -1141,7 +1142,7 @@ export function classifyAdminAiError(error) {
 function getAdminAiProvider(env) {
   // Prefer the owner-configured encrypted provider when present; retain the
   // platform AI binding as a backwards-compatible fallback.
-  return createStoredAdminAiProvider(env, env.ADMIN_AI || null);
+  return createRoutedAdminAiProvider(env, createStoredAdminAiProvider(env, env.ADMIN_AI || null));
 }
 
 async function hasConfiguredAdminAi(env, workspaceId) {
