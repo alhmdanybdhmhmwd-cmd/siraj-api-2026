@@ -365,8 +365,9 @@ export function validateVisionInput(value, maxImageBytes = 4 * 1024 * 1024) {
   }
   const image = typeof value.image === "string" ? value.image : "";
   const prompt = typeof value.prompt === "string" ? value.prompt.trim() : "";
+  const provider = value.provider == null ? "gemini" : String(value.provider);
   const match = image.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
-  if (!match || !prompt || prompt.length > 2000) {
+  if (!match || !prompt || prompt.length > 2000 || !["gemini", "groq"].includes(provider)) {
     return { ok: false, error: "invalid_image_or_prompt" };
   }
   let imageBytes;
@@ -390,7 +391,7 @@ export function validateVisionInput(value, maxImageBytes = 4 * 1024 * 1024) {
   if (imageBytes < 1 || imageBytes > maxImageBytes) {
     return { ok: false, error: "image_too_large" };
   }
-  return { ok: true, value: { image, prompt, mimeType: match[1], imageBytes } };
+  return { ok: true, value: { image, prompt, mimeType: match[1], imageBytes, provider } };
 }
 
 export function validateImageGenerationInput(value) {
@@ -1949,13 +1950,16 @@ async function handle(request, env) {
     if (!validated.ok) {
       return response({ error: validated.error, maxBytes: maxImageBytes }, validated.error === "image_too_large" ? 413 : 400, allowedOrigin);
     }
-    const { image, prompt, mimeType, imageBytes } = validated.value;
-    const model = "@cf/meta/llama-3.2-11b-vision-instruct";
+    const { image, prompt, mimeType, imageBytes, provider } = validated.value;
+    const model = env.BARQ_ADMIN_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct";
     try {
-      const generated = await env.ADMIN_AI.run(model, {
+      const aiProvider = getAdminAiProvider(env);
+      if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
+      const generated = await aiProvider.run(model, {
         messages: buildVisionMessages(prompt),
         image,
-        max_tokens: 1200
+        max_tokens: 1200,
+        provider
       });
       const answer = typeof generated?.response === "string"
         ? generated.response.trim()
