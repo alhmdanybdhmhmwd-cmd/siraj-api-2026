@@ -121,7 +121,7 @@ test("Gemini handles requests directly without attempting the Groq fallback", as
     ADMIN_DB: database,
     BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
     BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
-  }, null, async options => ({
+  }, async options => ({
     async run() {
       attemptedProviders.push(options.baseUrl);
       return { response: "Gemini response" };
