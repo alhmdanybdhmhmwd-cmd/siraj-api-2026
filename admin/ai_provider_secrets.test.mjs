@@ -208,3 +208,68 @@ test("Gemini handles requests directly without attempting the Groq fallback", as
     "https://generativelanguage.googleapis.com/v1beta/openai"
   ]);
 });
+
+test("Gemini native image generation uses its image model and preserves returned MIME type", async () => {
+  const encrypted = await encryptAdminAiProviderSecret("sk-gemini-image-test-key-123456", ROOT_SECRET);
+  const database = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async first() {
+              if (sql.includes("SELECT id FROM admin_workspaces")) return { id: "owner:primary" };
+              if (sql.includes("admin_ai_provider_credentials") && args[1] === "gemini") {
+                return {
+                  ...encrypted,
+                  key_version: encrypted.keyVersion,
+                  chat_model: "gemini-chat",
+                  vision_model: "gemini-vision"
+                };
+              }
+              return null;
+            }
+          };
+        }
+      };
+    }
+  };
+  const requests = [];
+  const mockFetch = async (url, init) => {
+    requests.push({ url, init });
+    return {
+      ok: true,
+      async json() {
+        return {
+          candidates: [{
+            content: {
+              parts: [{
+                inlineData: {
+                  mimeType: "image/png",
+                  data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l0sAAAAASUVORK5CYII="
+                }
+              }]
+            }
+          }]
+        };
+      }
+    };
+  };
+  const { createRoutedAdminAiProvider } = await import("./ai_provider_secrets.js");
+  const routed = createRoutedAdminAiProvider({
+    ADMIN_DB: database,
+    BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
+    BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
+  }, {
+    async run() { throw new Error("legacy image provider must not be used"); }
+  }, async () => ({
+    async run() { throw new Error("chat adapter must not handle image generation"); }
+  }), mockFetch);
+
+  const result = await routed.run("unused", { prompt: "a blue lightning icon", steps: 4 });
+  assert.equal(result.mimeType, "image/png");
+  assert.match(result.image, /^iVBOR/);
+  assert.equal(requests.length, 1);
+  assert.match(requests[0].url, /models\/gemini-3\.1-flash-image:generateContent$/);
+  assert.equal(requests[0].init.headers["x-goog-api-key"], "sk-gemini-image-test-key-123456");
+  assert.deepEqual(JSON.parse(requests[0].init.body).generationConfig.responseModalities, ["TEXT", "IMAGE"]);
+});
