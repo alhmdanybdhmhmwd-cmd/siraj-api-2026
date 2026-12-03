@@ -31,6 +31,7 @@ test("standalone environment requires a database URL and JWT secret", () => {
   );
   assert.equal(env.JWT_SECRET, "test-secret");
   assert.equal(env.DB != null, true);
+  assert.equal(env.ADMIN_DB, env.DB, "Admin routes must use the same standalone libSQL adapter");
   assert.equal(env.AI, null);
   assert.equal(env.ADMIN_AI, null);
 
