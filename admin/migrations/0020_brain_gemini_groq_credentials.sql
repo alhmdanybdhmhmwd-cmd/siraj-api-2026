@@ -1,5 +1,4 @@
 -- Separate encrypted credentials for the explicitly selected Gemini and Groq routes.
--- Existing OpenAI-compatible image-generation credentials and FLUX routes remain untouched.
 CREATE TABLE IF NOT EXISTS admin_ai_provider_credentials (
   workspace_id TEXT NOT NULL,
   provider TEXT NOT NULL CHECK (provider IN ('gemini', 'groq')),
