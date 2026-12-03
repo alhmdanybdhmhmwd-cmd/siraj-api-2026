@@ -90,14 +90,14 @@ class _AdminHomePageState extends State<AdminHomePage>
       TextEditingController();
   final TextEditingController _geminiApiKeyController = TextEditingController();
   final TextEditingController _geminiChatModelController =
-      TextEditingController(text: 'gemini-2.5-flash');
+      TextEditingController(text: 'gemini-3.8-flash');
   final TextEditingController _geminiVisionModelController =
-      TextEditingController(text: 'gemini-2.5-flash');
+      TextEditingController(text: 'gemini-3.8-flash');
   final TextEditingController _groqApiKeyController = TextEditingController();
   final TextEditingController _groqChatModelController =
-      TextEditingController(text: 'meta-llama/llama-4-scout-17b-16e-instruct');
+      TextEditingController(text: 'qwen/qwen3.8-27b');
   final TextEditingController _groqVisionModelController =
-      TextEditingController(text: 'meta-llama/llama-4-scout-17b-16e-instruct');
+      TextEditingController(text: 'qwen/qwen3.8-27b');
   final Map<String, bool> _namedAiProviderConfigured = {
     'gemini': false,
     'groq': false,
