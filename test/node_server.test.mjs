@@ -85,7 +85,8 @@ test("standalone environment requires a database URL and JWT secret", async () =
     BARQ_ADMIN_JWT_SECRET: "barq-admin-test-root-secret-32-bytes-minimum",
     BARQ_ADMIN_OWNER_SUBJECT: "owner-subject",
     BARQ_ADMIN_AI_API_KEY: "obsolete-openai-key-must-be-ignored",
-    OPENAI_API_KEY: "obsolete-openai-key-must-be-ignored"
+    OPENAI_API_KEY: "obsolete-openai-key-must-be-ignored",
+    BARQ_ADMIN_AI_MODEL: "gpt-4o-mini"
   }, { DB: {
     prepare(sql) {
       return { bind() { return { async first() {
