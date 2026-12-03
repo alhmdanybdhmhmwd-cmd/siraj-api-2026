@@ -2766,7 +2766,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                                               SizedBox(width: 7),
                                               Expanded(
                                                 child: Text(
-                                                  'تعذر الوصول إلى Groq. فعّل VPN ثم أعد المحاولة. سيبقى Gemini وبقية التطبيق متاحين.',
+                                                  'اتصال خادم الإدارة بـGroq غير متاح. VPN الهاتف وحده لا يغيّر اتصال الخادم؛ يلزم مسار VPN على Railway. سيبقى Gemini وبقية التطبيق متاحين.',
                                                   style: TextStyle(color: Colors.orangeAccent, fontSize: 12),
                                                 ),
                                               ),
@@ -2778,7 +2778,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                                                 ? null
                                                 : () => sendMessage(lastPrompt),
                                             icon: const Icon(Icons.refresh, size: 16),
-                                            label: const Text('إعادة المحاولة بعد تفعيل VPN'),
+                                            label: const Text('إعادة المحاولة بعد تجهيز اتصال الخادم'),
                                           ),
                                         ],
                                       ],
