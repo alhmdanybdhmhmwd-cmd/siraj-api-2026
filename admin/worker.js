@@ -2120,7 +2120,6 @@ async function handle(request, env) {
           baseUrl: saved?.base_url || "https://api.openai.com/v1",
           chatModel: saved?.chat_model || "gpt-4o-mini",
           visionModel: saved?.vision_model || "gpt-4o-mini",
-          imageModel: saved?.image_model || "",
           updatedAt: saved?.updated_at || null
         }
       }, 200, allowedOrigin);
@@ -2143,8 +2142,8 @@ async function handle(request, env) {
       await env.ADMIN_DB.prepare(`
         INSERT INTO admin_ai_provider_secrets
           (workspace_id, provider, ciphertext, nonce, key_version, base_url,
-           chat_model, vision_model, image_model, created_by, updated_by)
-        VALUES (?, 'openai_compatible', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           chat_model, vision_model, created_by, updated_by)
+        VALUES (?, 'openai_compatible', ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(workspace_id, provider) DO UPDATE SET
           ciphertext = excluded.ciphertext,
           nonce = excluded.nonce,
@@ -2156,7 +2155,7 @@ async function handle(request, env) {
           updated_at = CURRENT_TIMESTAMP
       `).bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
         parsed.value.baseUrl, parsed.value.chatModel, parsed.value.visionModel,
-        parsed.value.imageModel, actor.subject, actor.subject).run();
+        actor.subject, actor.subject).run();
       await audit(env, workspace, actor, "platform.ai_provider.updated", "platform",
         "ai_provider", { provider: "openai_compatible", chatModel: parsed.value.chatModel });
       return response({ ok: true, configured: true }, 200, allowedOrigin);
