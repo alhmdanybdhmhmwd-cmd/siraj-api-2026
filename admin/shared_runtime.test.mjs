@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSharedAdminEnvironment, handleSharedAdminRequest, handleSharedAdminQueue } from "./shared_runtime.js";
 
-test("shared Admin environment maps BARQ DB and uses isolated Gemini/Groq routing", () => {
+test("shared Admin environment maps BARQ DB and uses isolated Gemini/Groq routing", async () => {
   const DB = { prepare() {} };
   const AI = { run() {} };
   const ADMIN_TASK_QUEUE = { send() {} };
@@ -13,6 +13,7 @@ test("shared Admin environment maps BARQ DB and uses isolated Gemini/Groq routin
   assert.equal(env.ADMIN_DB, DB);
   assert.notEqual(env.ADMIN_AI, AI);
   assert.equal(typeof env.ADMIN_AI.run, "function");
+  assert.equal(await env.ADMIN_AI.isConfigured(), false);
   assert.equal(env.ADMIN_TASK_QUEUE, ADMIN_TASK_QUEUE);
   assert.equal(env.BARQ_ADMIN_ALLOWED_ORIGIN, "https://admin.example");
   assert.equal(env.BARQ_ADMIN_TASK_QUEUE_NAME, null);
