@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - barq-admin-brain-provider-settings-2026-12-03
+      - feat/barq-brain-gemini-groq-routing-2026-12-03
   pull_request:
     branches:
       - main
