@@ -268,9 +268,9 @@ void main() {
         find.text('سجّل الدخول بحساب المالك لإعداد الجدولة'), findsOneWidget);
   });
 
-  testWidgets('switching between every Admin page keeps the widget tree stable', (
-    tester,
-  ) async {
+  testWidgets(
+    'switching between every Admin page keeps the widget tree stable',
+    (tester) async {
     await tester.pumpWidget(const BarqAdminApp());
     await tester.pumpAndSettle();
 
@@ -312,5 +312,4 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
-
 }
