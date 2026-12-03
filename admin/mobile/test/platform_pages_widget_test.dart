@@ -303,7 +303,7 @@ void main() {
     }
 
     await openGrowthPage('جاهزية الإطلاق');
-    await tapBottomTab('المهام');
+    await tapBottomTab('المحادثات');
     await openGrowthPage('مسودات التسويق');
     await tapBottomTab('الرئيسية');
     await openGrowthPage('مؤشرات النمو');
