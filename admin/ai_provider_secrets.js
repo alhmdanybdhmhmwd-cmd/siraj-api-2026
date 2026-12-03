@@ -79,7 +79,7 @@ const AI_PROVIDER_ENDPOINTS = Object.freeze({
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
   groq: "https://api.groq.com/openai/v1"
 });
-const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
+const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-lite-image";
 
 async function generateGeminiImage(apiKey, input, fetchImpl = globalThis.fetch) {
   if (typeof fetchImpl !== "function") throw new Error("ai_provider_transport_unavailable");
