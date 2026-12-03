@@ -154,13 +154,12 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
  * Gemini is the default provider. Groq is used only when the caller explicitly
  * selects it with input.provider === "groq"; it is never an automatic fallback.
  */
-export function createRoutedAdminAiProvider(env, fallbackProvider = null, createProvider) {
+export function createRoutedAdminAiProvider(env, createProvider) {
   const gemini = createStoredNamedAdminAiProvider(env, "gemini", createProvider);
   const groq = createStoredNamedAdminAiProvider(env, "groq", createProvider);
   return Object.freeze({
     async isConfigured(workspaceId) {
-      if (await gemini?.isConfigured(workspaceId)) return true;
-      return Boolean(fallbackProvider?.isAvailable?.() || fallbackProvider?.run);
+      return Boolean(await gemini?.isConfigured(workspaceId));
     },
     async run(model, input = {}) {
       const requestedProvider = input?.provider === "groq" ? "groq" : "gemini";
@@ -175,10 +174,6 @@ export function createRoutedAdminAiProvider(env, fallbackProvider = null, create
           }
           throw error;
         }
-      }
-      if (requestedProvider === "gemini" && fallbackProvider?.run) {
-        const { provider: _selectedProvider, ...providerInput } = input || {};
-        return fallbackProvider.run(model, providerInput);
       }
       throw new Error("admin_ai_provider_not_configured");
     }
