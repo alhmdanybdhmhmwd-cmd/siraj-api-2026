@@ -411,12 +411,18 @@ export function validateGeneratedImage(value, maxImageBytes = 8 * 1024 * 1024) {
   }
   try {
     const binary = atob(image);
-    if (binary.length < 4 || binary.length > maxImageBytes ||
-        binary.charCodeAt(0) !== 0xff || binary.charCodeAt(1) !== 0xd8 ||
-        binary.charCodeAt(2) !== 0xff || btoa(binary) !== image) {
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isPng = bytes.length >= 8 &&
+      [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte);
+    const isWebp = bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+      String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
+    const mimeType = isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : "";
+    if (binary.length < 4 || binary.length > maxImageBytes || !mimeType || btoa(binary) !== image) {
       return { ok: false, error: "image_generation_invalid_result" };
     }
-    return { ok: true, value: { image, mimeType: "image/jpeg", imageBytes: binary.length } };
+    return { ok: true, value: { image, mimeType, imageBytes: binary.length } };
   } catch {
     return { ok: false, error: "image_generation_invalid_result" };
   }
@@ -1947,20 +1953,20 @@ async function handle(request, env) {
     const validated = validateImageGenerationInput(body);
     if (!validated.ok) return response({ error: validated.error }, 400, allowedOrigin);
     const { prompt } = validated.value;
-    const model = "@cf/black-forest-labs/flux-1-schnell";
+    const model = "gemini-3.1-flash-image";
     try {
-      const generated = await env.ADMIN_AI.run(model, { prompt, steps: 4 });
+      const generated = await getAdminAiProvider(env).run(model, { prompt, steps: 4 });
       const checkedImage = validateGeneratedImage(generated?.image);
       if (!checkedImage.ok) throw new Error(checkedImage.error);
-      const { image, imageBytes } = checkedImage.value;
+      const { image, mimeType, imageBytes } = checkedImage.value;
       await audit(env, workspace, actor, "brain.image_generated", "image", crypto.randomUUID(), {
         imageBytes,
         promptLength: prompt.length,
         model
       });
       return response({
-        image: "data:image/jpeg;base64," + image,
-        mimeType: "image/jpeg",
+        image: "data:" + mimeType + ";base64," + image,
+        mimeType,
         imageBytes,
         model,
         generatedAt: new Date().toISOString(),
