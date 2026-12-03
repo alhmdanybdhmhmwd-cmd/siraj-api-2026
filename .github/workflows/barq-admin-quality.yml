@@ -1,5 +1,6 @@
 name: BARQ Admin Quality
 # Run Admin worker and mobile quality checks on the BARQ Brain provider branch.
+# Keep formatting, analyzer, widget, and Android wiring checks on every branch update.
 
 on:
   pull_request:
