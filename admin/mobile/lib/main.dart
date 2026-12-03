@@ -212,6 +212,12 @@ class _AdminHomePageState extends State<AdminHomePage>
     _aiProviderKeyController.dispose();
     _aiProviderModelController.dispose();
     _aiProviderImageModelController.dispose();
+    _geminiApiKeyController.dispose();
+    _geminiChatModelController.dispose();
+    _geminiVisionModelController.dispose();
+    _groqApiKeyController.dispose();
+    _groqChatModelController.dispose();
+    _groqVisionModelController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     super.dispose();
@@ -864,7 +870,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         : _groqVisionModelController.text.trim();
     if (apiKey.length < 12 || chatModel.isEmpty || visionModel.isEmpty) {
       setState(() => _namedAiProviderError =
-          'أدخل مفتاح المزود ومعرّدي نموذجي المحادثة والرؤية أولًا');
+          'أدخل مفتاح المزود ومعرّفي نموذجي المحادثة والرؤية أولًا');
       return;
     }
     setState(() {
