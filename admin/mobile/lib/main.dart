@@ -2266,6 +2266,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     final messages = <Map<String, String>>[];
     final taskCards = <Map<String, dynamic>>[];
     var sending = false;
+    var selectedAiProvider = 'gemini';
     String? lastPrompt;
 
     if (conversationId != null && conversationId.isNotEmpty) {
@@ -2343,6 +2344,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                     headers: _headers,
                     body: jsonEncode({
                       'message': prompt,
+                      'provider': selectedAiProvider,
                       if (conversationId != null)
                         'conversationId': conversationId,
                     }),
@@ -2754,6 +2756,30 @@ class _AdminHomePageState extends State<AdminHomePage>
                           ],
                         ),
                       ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: selectedAiProvider,
+                      decoration: const InputDecoration(
+                        labelText: 'مزود BARQ Brain لهذه الرسالة',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'gemini',
+                          child: Text('Gemini — الأساسي (دون VPN)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'groq',
+                          child: Text('Groq — اختياري (قد يحتاج VPN للخادم)'),
+                        ),
+                      ],
+                      onChanged: sending
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                updateDialogState(() => selectedAiProvider = value);
+                              }
+                            },
+                    ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: controller,
