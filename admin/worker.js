@@ -2100,7 +2100,7 @@ async function handle(request, env) {
     const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : "";
     const chatModel = typeof body?.chatModel === "string" ? body.chatModel.trim() : "";
     const visionModel = typeof body?.visionModel === "string" ? body.visionModel.trim() : "";
-    if (apiKey.length < 12 || apiKey.length > 512 || /\\s/.test(apiKey) ||
+    if (apiKey.length < 12 || apiKey.length > 512 || /\s/.test(apiKey) ||
         !chatModel || chatModel.length > 120 || !visionModel || visionModel.length > 120) {
       return response({ error: "invalid_ai_provider_settings" }, 400, allowedOrigin);
     }
