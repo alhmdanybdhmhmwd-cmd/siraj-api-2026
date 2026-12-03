@@ -3755,7 +3755,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                       label: const Text('محادثات BARQ Brain'),
                     )
                   : null,
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: (_tab == 12 || _tab == 13) ? null : NavigationBar(
         selectedIndex: _tab < 7 ? _tab : 0,
         onDestinationSelected: (value) {
           setState(() => _tab = value);
@@ -5075,7 +5075,10 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
-                  onPressed: _showBrainChat,
+                  onPressed: () {
+                    setState(() => _tab = 1);
+                    _loadBrainConversations();
+                  },
                   icon: const Icon(Icons.chat_bubble_outline),
                   label: const Text('تحدث مع BARQ Brain'),
                 ),
