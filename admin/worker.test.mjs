@@ -529,6 +529,17 @@ test("vision requests accept bounded JPEG PNG and WebP data URLs only", () => {
   assert.equal(valid.ok, true);
   assert.equal(valid.value.mimeType, "image/jpeg");
   assert.equal(valid.value.imageBytes, 4);
+  assert.equal(valid.value.provider, "gemini");
+  assert.equal(validateVisionInput({
+    prompt: "describe",
+    image: "data:image/jpeg;base64,/9j/2Q==",
+    provider: "groq"
+  }).value.provider, "groq");
+  assert.equal(validateVisionInput({
+    prompt: "describe",
+    image: "data:image/jpeg;base64,/9j/2Q==",
+    provider: "other"
+  }).ok, false);
   assert.equal(validateVisionInput({ prompt: "describe", image: "data:image/jpeg;base64,iVBORw0KGgo=" }).error, "invalid_image_or_prompt");
   assert.equal(validateVisionInput({ prompt: "describe", image: "data:image/png;base64,iVBORw0KGgo=" }).ok, true);
   assert.equal(validateVisionInput({ prompt: "describe", image: "data:image/webp;base64,UklGRgAAAABXRUJQ" }).ok, true);
