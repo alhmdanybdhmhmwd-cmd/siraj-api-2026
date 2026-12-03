@@ -1927,7 +1927,45 @@ async function handle(request, env) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/generate-image") {
-    return response({ error: "image_generation_disabled" }, 410, allowedOrigin);
+    const parsed = validateImageGenerationInput(await readJson(request));
+    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const imageProvider = createStoredAdminAiProvider(env, env.ADMIN_AI || null);
+    if (!imageProvider?.run || !await imageProvider.isConfigured(workspace)) {
+      return response({ error: "image_generation_unavailable" }, 503, allowedOrigin);
+    }
+    try {
+      const generated = await imageProvider.run(
+        env.BARQ_ADMIN_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct",
+        { prompt: parsed.value.prompt, steps: 4 }
+      );
+      const image = typeof generated?.image === "string" ? generated.image : "";
+      if (!image || image.length > 16 * 1024 * 1024 ||
+          !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(image)) {
+        throw new Error("ai_provider_empty_image");
+      }
+      await audit(env, workspace, actor, "brain.image_generated", "image",
+        crypto.randomUUID(), { provider: "openai_compatible", model: "configured_image_model" });
+      return response({
+        image,
+        mimeType: "image/png",
+        model: "configured_image_model",
+        generatedAt: new Date().toISOString()
+      }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Brain image generation failed:", error);
+      const code = classifyAdminAiError(error);
+      if (code === "ai_provider_vpn_required") {
+        return response({ error: code }, 503, allowedOrigin);
+      }
+      if (String(error?.message || "") === "ai_image_model_not_configured") {
+        return response({ error: "image_model_not_configured" }, 503, allowedOrigin);
+      }
+      if (code === "ai_provider_http_429") {
+        return response({ error: code }, 429, allowedOrigin);
+      }
+      return response({ error: code === "internal_error" ? "image_generation_failed" : code },
+        502, allowedOrigin);
+    }
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/vision") {
