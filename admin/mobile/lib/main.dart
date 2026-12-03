@@ -2250,55 +2250,6 @@ class _AdminHomePageState extends State<AdminHomePage>
     return answer;
   }
 
-  Future<Uint8List> _requestImageGeneration(String prompt) async {
-    if (_apiBase.isEmpty || _token.isEmpty || !isValidAdminApiBase(_apiBase)) {
-      throw Exception('أكمل إعداد اتصال HTTPS وجلسة المالك أولًا');
-    }
-    final response = await http
-        .post(
-          Uri.parse(_base + '/v1/brain/generate-image'),
-          headers: _headers,
-          body: jsonEncode({'prompt': prompt.trim()}),
-        )
-        .timeout(const Duration(seconds: 180));
-    dynamic data;
-    try {
-      data = jsonDecode(response.body);
-    } on FormatException {
-      throw Exception(
-        'استجابة الخادم غير مفهومة؛ تحقق من اتصال Preview ثم أعد المحاولة',
-      );
-    }
-    if (response.statusCode != 200) {
-      final message = data is Map && data['error'] == 'admin_ai_unavailable'
-          ? 'خدمة الذكاء الاصطناعي غير مهيأة على الخادم بعد'
-          : data is Map && data['error'] == 'invalid_image_prompt'
-              ? 'اكتب وصفًا للصورة لا يتجاوز 1600 حرف'
-              : data is Map &&
-                      data['error'] == 'image_generation_model_terms_required'
-                  ? 'يلزم قبول شروط نموذج إنشاء الصور في حساب Cloudflare قبل استخدامه'
-                  : data is Map && data['error'] == 'image_generation_failed'
-                      ? 'تعذر إنشاء الصورة؛ تحقق من تفعيل Workers AI ثم أعد المحاولة'
-                      : 'تعذر إنشاء الصورة (' +
-                          response.statusCode.toString() +
-                          ')';
-      throw Exception(message);
-    }
-    final imageUri = data is Map ? (data['image'] ?? '').toString() : '';
-    const prefix = 'data:image/jpeg;base64,';
-    if (!imageUri.startsWith(prefix))
-      throw Exception('لم يُرجع المساعد ملف صورة صالحًا');
-    final bytes = base64Decode(imageUri.substring(prefix.length));
-    if (bytes.length < 4 ||
-        bytes.length > 8 * 1024 * 1024 ||
-        bytes[0] != 0xff ||
-        bytes[1] != 0xd8 ||
-        bytes[2] != 0xff) {
-      throw Exception('ملف الصورة الناتج غير صالح أو يتجاوز الحجم المسموح');
-    }
-    return bytes;
-  }
-
   Future<void> _showBrainChat() async {
     if (_token.isEmpty || !_online) {
       ScaffoldMessenger.of(context).showSnackBar(
