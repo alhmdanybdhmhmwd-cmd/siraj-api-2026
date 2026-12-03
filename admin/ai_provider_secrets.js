@@ -224,7 +224,7 @@ export function createStoredAdminAiProvider(env, fallbackProvider = null, create
         throw new Error("admin_ai_provider_not_configured");
       }
       const record = await database.prepare(`
-        SELECT ciphertext, nonce, key_version, base_url, chat_model, vision_model, image_model
+        SELECT ciphertext, nonce, key_version, base_url, chat_model, vision_model
         FROM admin_ai_provider_secrets
         WHERE workspace_id = ? AND provider = 'openai_compatible'
         LIMIT 1
@@ -238,8 +238,7 @@ export function createStoredAdminAiProvider(env, fallbackProvider = null, create
         apiKey,
         baseUrl: record.base_url,
         chatModel: record.chat_model,
-        visionModel: record.vision_model,
-        imageModel: record.image_model
+        visionModel: record.vision_model
       });
       if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
       return provider.run(record.chat_model || model, input);
