@@ -269,7 +269,7 @@ test("Gemini native image generation uses its image model and preserves returned
   assert.equal(result.mimeType, "image/png");
   assert.match(result.image, /^iVBOR/);
   assert.equal(requests.length, 1);
-  assert.match(requests[0].url, /models\/gemini-3\.1-flash-image:generateContent$/);
+  assert.match(requests[0].url, /models\/gemini-3\.1-flash-lite-image:generateContent$/);
   assert.equal(requests[0].init.headers["x-goog-api-key"], "sk-gemini-image-test-key-123456");
   assert.deepEqual(JSON.parse(requests[0].init.body).generationConfig.responseModalities, ["TEXT", "IMAGE"]);
 });
