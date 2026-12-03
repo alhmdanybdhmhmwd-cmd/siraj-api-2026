@@ -69,16 +69,19 @@ test("standalone environment requires a database URL and JWT secret", () => {
   assert.equal(env.DB != null, true);
   assert.equal(env.ADMIN_DB, env.DB, "Admin routes must use the same standalone libSQL adapter");
   assert.equal(env.AI, null);
-  assert.equal(env.ADMIN_AI, null);
+  assert.equal(typeof env.ADMIN_AI.run, "function");
+  assert.equal(await env.ADMIN_AI.isConfigured(), false);
 
   const configured = createNodeEnvironment({
     JWT_SECRET: "test-secret",
-    BARQ_ADMIN_AI_API_KEY: "server-only-test-key",
-    BARQ_ADMIN_AI_BASE_URL: "https://ai.example/v1"
+    BARQ_ADMIN_JWT_SECRET: "barq-admin-test-root-secret-32-bytes-minimum",
+    BARQ_ADMIN_OWNER_SUBJECT: "owner-subject",
+    BARQ_ADMIN_AI_API_KEY: "obsolete-openai-key-must-be-ignored",
+    OPENAI_API_KEY: "obsolete-openai-key-must-be-ignored"
   }, { DB: { prepare() {} } });
   assert.equal(configured.AI, null, "Admin provider must not replace BARQ's shared AI binding");
-  assert.equal(configured.ADMIN_AI.isAvailable(), true);
-  assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gpt-4o-mini");
+  assert.equal(typeof configured.ADMIN_AI.run, "function");
+  assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gemini-3.8-flash");
 });
 
 test("Node HTTP adapter forwards method, auth, range and binary request body", async () => {
