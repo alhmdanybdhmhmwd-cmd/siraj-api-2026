@@ -34,6 +34,8 @@ export function createOpenAiCompatibleAiProvider({
   fetchImpl = globalThis.fetch,
   retry503Attempts = 1,
   retry503DelayMs = 500,
+  retryTimeoutRetries = 0,
+  retryTimeoutDelayMs = 500,
   requestTimeoutMs = 90000
 } = {}) {
   const secret = typeof apiKey === "string" ? apiKey.trim() : "";
@@ -106,15 +108,33 @@ export function createOpenAiCompatibleAiProvider({
       const timeoutMs = Number.isSafeInteger(requestTimeoutMs)
         ? Math.max(1000, Math.min(requestTimeoutMs, 90000))
         : 90000;
+      const maxTimeoutRetries = Number.isSafeInteger(retryTimeoutRetries)
+        ? Math.max(0, Math.min(retryTimeoutRetries, 2))
+        : 0;
+      const timeoutDelayMs = Number.isSafeInteger(retryTimeoutDelayMs)
+        ? Math.max(0, Math.min(retryTimeoutDelayMs, 5000))
+        : 500;
+      const totalAttempts = Math.max(maxAttempts, maxTimeoutRetries + 1);
+      let timeoutRetriesUsed = 0;
       let response;
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        response = await fetchImpl(chatUrl, {
-          method: "POST",
-          headers,
-          body: requestBody,
-          signal: AbortSignal.timeout(timeoutMs)
-        });
-        if (response.status !== 503 || attempt === maxAttempts) break;
+      for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+        try {
+          response = await fetchImpl(chatUrl, {
+            method: "POST",
+            headers,
+            body: requestBody,
+            signal: AbortSignal.timeout(timeoutMs)
+          });
+        } catch (error) {
+          const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+          if (!timedOut || timeoutRetriesUsed >= maxTimeoutRetries || attempt === totalAttempts) {
+            throw error;
+          }
+          timeoutRetriesUsed++;
+          if (timeoutDelayMs > 0) await new Promise(resolve => setTimeout(resolve, timeoutDelayMs));
+          continue;
+        }
+        if (response.status !== 503 || attempt >= maxAttempts) break;
         const delayMs = Math.max(0, Math.min(retry503DelayMs, 5000)) * attempt;
         if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
       }
