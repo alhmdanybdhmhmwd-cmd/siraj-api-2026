@@ -115,3 +115,50 @@ test("Gemini remains primary and a network-blocked Groq fallback requests VPN", 
     /ai_provider_vpn_required/
   );
 });
+
+
+test("Gemini handles requests directly without attempting the Groq fallback", async () => {
+  const encrypted = await encryptAdminAiProviderSecret("sk-gemini-test-key-123456", ROOT_SECRET);
+  const database = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async first() {
+              if (sql.includes("SELECT id FROM admin_workspaces")) return { id: "owner:primary" };
+              if (sql.includes("admin_ai_provider_credentials") && args[1] === "gemini") {
+                return {
+                  ...encrypted,
+                  key_version: encrypted.keyVersion,
+                  chat_model: "gemini-3.8-flash",
+                  vision_model: "gemini-3.8-flash"
+                };
+              }
+              return null;
+            }
+          };
+        }
+      };
+    }
+  };
+  const { createRoutedAdminAiProvider } = await import("./ai_provider_secrets.js");
+  const attemptedProviders = [];
+  const routed = createRoutedAdminAiProvider({
+    ADMIN_DB: database,
+    BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
+    BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
+  }, null, async options => ({
+    async run() {
+      attemptedProviders.push(options.baseUrl);
+      return { response: "Gemini response" };
+    }
+  }));
+
+  assert.deepEqual(
+    await routed.run("unused-model", { messages: [{ role: "user", content: "hello" }] }),
+    { response: "Gemini response" }
+  );
+  assert.deepEqual(attemptedProviders, [
+    "https://generativelanguage.googleapis.com/v1beta/openai"
+  ]);
+});
