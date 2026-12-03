@@ -137,3 +137,55 @@ test("OpenAI-compatible adapter does not retry non-503 responses", async () => {
   );
   assert.equal(calls, 1);
 });
+
+
+test("OpenAI-compatible adapter retries one request timeout then returns the response", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createOpenAiCompatibleAiProvider({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    chatModel: "test-model",
+    retry503Attempts: 2,
+    retryTimeoutRetries: 1,
+    retryTimeoutDelayMs: 0,
+    requestTimeoutMs: 30000,
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) {
+        const error = new Error("request timed out");
+        error.name = "TimeoutError";
+        throw error;
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "جاهز" } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+  });
+  assert.deepEqual(await provider.run("test-model", {
+    messages: [{ role: "user", content: "test" }]
+  }), { response: "جاهز" });
+  assert.equal(calls, 2);
+});
+
+test("OpenAI-compatible adapter stops after its single configured timeout retry", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createOpenAiCompatibleAiProvider({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    retry503Attempts: 2,
+    retryTimeoutRetries: 1,
+    retryTimeoutDelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      const error = new Error("request timed out");
+      error.name = "TimeoutError";
+      throw error;
+    }
+  });
+  await assert.rejects(
+    provider.run("test-model", { messages: [{ role: "user", content: "test" }] }),
+    error => error?.name === "TimeoutError"
+  );
+  assert.equal(calls, 2);
+});
