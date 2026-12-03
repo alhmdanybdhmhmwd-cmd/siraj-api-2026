@@ -75,7 +75,7 @@ test("stored provider resolves credentials server-side and never exposes them", 
 });
 
 
-test("Gemini remains primary and a network-blocked Groq fallback requests VPN", async () => {
+test("Gemini remains the default and Groq is used only after explicit selection", async () => {
   const encrypted = await encryptAdminAiProviderSecret("sk-provider-test-key-123456", ROOT_SECRET);
   const database = {
     prepare(sql) {
@@ -84,7 +84,8 @@ test("Gemini remains primary and a network-blocked Groq fallback requests VPN", 
           return {
             async first() {
               if (sql.includes("SELECT id FROM admin_workspaces")) return { id: "owner:primary" };
-              if (sql.includes("admin_ai_provider_credentials")) {
+              if (sql.includes("SELECT 1 AS configured")) return { configured: 1 };
+              if (sql.includes("SELECT ciphertext")) {
                 return {
                   ...encrypted,
                   key_version: encrypted.keyVersion,
@@ -100,23 +101,39 @@ test("Gemini remains primary and a network-blocked Groq fallback requests VPN", 
     }
   };
   const { createRoutedAdminAiProvider } = await import("./ai_provider_secrets.js");
+  const attemptedProviders = [];
   const routed = createRoutedAdminAiProvider({
     ADMIN_DB: database,
     BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
     BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
   }, null, async options => ({
     async run() {
+      attemptedProviders.push(options.baseUrl);
       if (options.baseUrl.includes("googleapis")) throw new Error("ai_provider_http_429");
       throw new TypeError("fetch failed");
     }
   }));
+
   await assert.rejects(
     () => routed.run("ignored-model", { messages: [{ role: "user", content: "hello" }] }),
+    /ai_provider_http_429/
+  );
+  assert.deepEqual(attemptedProviders, [
+    "https://generativelanguage.googleapis.com/v1beta/openai"
+  ]);
+
+  await assert.rejects(
+    () => routed.run("ignored-model", {
+      provider: "groq",
+      messages: [{ role: "user", content: "hello" }]
+    }),
     /ai_provider_vpn_required/
   );
+  assert.deepEqual(attemptedProviders, [
+    "https://generativelanguage.googleapis.com/v1beta/openai",
+    "https://api.groq.com/openai/v1"
+  ]);
 });
-
-
 
 test("Gemini handles requests directly without attempting the Groq fallback", async () => {
   const encrypted = await encryptAdminAiProviderSecret("sk-gemini-test-key-123456", ROOT_SECRET);
@@ -127,7 +144,8 @@ test("Gemini handles requests directly without attempting the Groq fallback", as
           return {
             async first() {
               if (sql.includes("SELECT id FROM admin_workspaces")) return { id: "owner:primary" };
-              if (sql.includes("admin_ai_provider_credentials") && args[1] === "gemini") {
+              if (sql.includes("SELECT 1 AS configured")) return { configured: 1 };
+              if (sql.includes("SELECT ciphertext") && args[1] === "gemini") {
                 return {
                   ...encrypted,
                   key_version: encrypted.keyVersion,
