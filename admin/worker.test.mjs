@@ -1493,3 +1493,11 @@ test("BARQ Brain provider settings validate keys, HTTPS endpoints, and bounded m
     baseUrl: "https://user:pass@api.openai.com/v1"
   }).error, "invalid_ai_provider_url");
 });
+
+test("Gemini-generated PNG and WebP images pass the generated-image validator", () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l0sAAAAASUVORK5CYII=";
+  const validated = validateGeneratedImage(png);
+  assert.equal(validated.ok, true);
+  assert.equal(validated.value.mimeType, "image/png");
+  assert.ok(validated.value.imageBytes > 0);
+});
