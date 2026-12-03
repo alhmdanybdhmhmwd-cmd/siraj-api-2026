@@ -1130,7 +1130,7 @@ export function classifyAdminAiError(error) {
     "ai_provider_empty_image"
   ]);
   if (knownErrorCodes.has(rawCode)) return rawCode;
-  if (/^ai_provider_http_(?:4\\d\\d|5\\d\\d)$/.test(rawCode)) return rawCode;
+  if (/^ai_provider_http_(?:4\d\d|5\d\d)$/.test(rawCode)) return rawCode;
   if (error?.name === "OperationError") return "ai_provider_secret_decryption_failed";
   if (error?.name === "TimeoutError" || error?.name === "AbortError") {
     return "ai_provider_timeout";
