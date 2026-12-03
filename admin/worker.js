@@ -393,18 +393,6 @@ export function validateVisionInput(value, maxImageBytes = 4 * 1024 * 1024) {
   return { ok: true, value: { image, prompt, mimeType: match[1], imageBytes, provider } };
 }
 
-export function validateImageGenerationInput(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return { ok: false, error: "invalid_body" };
-  }
-  const prompt = typeof value.prompt === "string" ? value.prompt.trim() : "";
-  if (!prompt || prompt.length > 1600) {
-    return { ok: false, error: "invalid_image_prompt" };
-  }
-  return { ok: true, value: { prompt } };
-}
-
-
 export function buildVisionMessages(prompt) {
   return [
     {
