@@ -1968,11 +1968,13 @@ async function handle(request, env) {
       await audit(env, workspace, actor, "brain.image_analyzed", "image", crypto.randomUUID(), {
         mimeType,
         imageBytes,
-        model
+        provider,
+        model: "configured_vision_model"
       });
       return response({
         answer: answer.slice(0, 12000),
-        model,
+        provider,
+        model: "configured_vision_model",
         generatedAt: new Date().toISOString(),
         imageStored: false
       }, 200, allowedOrigin);
@@ -1982,7 +1984,11 @@ async function handle(request, env) {
       if (/license|agreement|5016/i.test(message)) {
         return response({ error: "vision_model_license_required" }, 503, allowedOrigin);
       }
-      return response({ error: "vision_analysis_failed" }, 502, allowedOrigin);
+      const errorCode = classifyAdminAiError(error);
+      if (errorCode === "ai_provider_vpn_required") {
+        return response({ error: errorCode }, 503, allowedOrigin);
+      }
+      return response({ error: "vision_analysis_failed", errorCode }, 502, allowedOrigin);
     }
   }
 
