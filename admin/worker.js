@@ -1086,7 +1086,10 @@ function getAdminAiProvider(env) {
 }
 
 async function hasConfiguredAdminAi(env, workspaceId) {
-  const provider = getAdminAiProvider(env);
+  // Node and shared runtimes inject the routed Gemini/Groq provider here.
+  // Explicit test/runtime adapters are also honored; chat routes still build
+  // their own Gemini/Groq router and never fall back to a legacy provider.
+  const provider = env?.ADMIN_AI || getAdminAiProvider(env);
   if (!provider) return false;
   if (typeof provider.isConfigured === "function") {
     try { return await provider.isConfigured(workspaceId); }
