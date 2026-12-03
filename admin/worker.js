@@ -1952,8 +1952,8 @@ async function handle(request, env) {
         generatedAt: new Date().toISOString()
       }, 200, allowedOrigin);
     } catch (error) {
-      console.error("BARQ Brain image generation failed:", error);
       const code = classifyAdminAiError(error);
+      console.error("BARQ Brain image generation failed:", code);
       if (code === "ai_provider_vpn_required") {
         return response({ error: code }, 503, allowedOrigin);
       }
