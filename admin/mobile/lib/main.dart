@@ -2239,17 +2239,17 @@ class _AdminHomePageState extends State<AdminHomePage>
               ? 'خدمة الذكاء الاصطناعي غير مهيأة على الخادم بعد'
               : data is Map && data['error'] == 'vision_model_license_required'
                   ? 'تعذر تفعيل نموذج الرؤية على الخادم؛ راجع إعدادات مزود الذكاء الاصطناعي'
-                   : data is Map && data['error'] == 'image_too_large'
-                       ? 'الصورة أكبر من الحد المسموح'
-                       : data is Map &&
-                               data['error'] == 'invalid_image_or_prompt'
-                           ? 'صيغة الصورة غير مدعومة أو لا يطابق محتواها نوعها؛ استخدم JPEG أو PNG أو WebP'
-                           : data is Map &&
-                                   data['error'] == 'vision_analysis_failed'
-                               ? 'تعذر على نموذج الرؤية تحليل الصورة؛ جرّب صورة أوضح أو أعد المحاولة'
-                               : 'تعذر تحليل الصورة (' +
-                                   response.statusCode.toString() +
-                                   ')';
+                  : data is Map && data['error'] == 'image_too_large'
+                      ? 'الصورة أكبر من الحد المسموح'
+                      : data is Map &&
+                              data['error'] == 'invalid_image_or_prompt'
+                          ? 'صيغة الصورة غير مدعومة أو لا يطابق محتواها نوعها؛ استخدم JPEG أو PNG أو WebP'
+                          : data is Map &&
+                                  data['error'] == 'vision_analysis_failed'
+                              ? 'تعذر على نموذج الرؤية تحليل الصورة؛ جرّب صورة أوضح أو أعد المحاولة'
+                              : 'تعذر تحليل الصورة (' +
+                                  response.statusCode.toString() +
+                                  ')';
       throw Exception(message);
     }
     final answer = data is Map ? (data['answer'] ?? '').toString().trim() : '';
@@ -5632,3 +5632,4 @@ class _AdminHomePageState extends State<AdminHomePage>
         ),
       );
 }
+
