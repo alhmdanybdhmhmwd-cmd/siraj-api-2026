@@ -6,7 +6,7 @@ const ADMIN_PREFIX = "/admin";
 export function createSharedAdminEnvironment(env) {
   return {
     ...env,
-    // BARQ Admin intentionally shares the existing BARQ D1 and AI bindings.
+    // BARQ Admin intentionally shares the existing BARQ D1 binding.
     // Never fall back to a second Admin database in this integration path.
     ADMIN_DB: env?.DB ?? null,
     // BARQ Brain uses only the owner-configured Gemini/Groq credentials.
