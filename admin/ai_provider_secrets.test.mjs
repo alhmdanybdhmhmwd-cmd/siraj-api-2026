@@ -48,7 +48,6 @@ test("stored provider resolves credentials server-side and never exposes them", 
                 base_url: "https://api.openai.com/v1",
                 chat_model: "gpt-4o-mini",
                 vision_model: "gpt-4o-mini",
-                image_model: ""
               };
             }
           };
