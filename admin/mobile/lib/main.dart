@@ -2380,6 +2380,10 @@ class _AdminHomePageState extends State<AdminHomePage>
         response = await submit();
       }
       final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      final returnedConversationId = (data['conversationId'] ?? '').toString();
+      if (returnedConversationId.isNotEmpty && mounted) {
+        setState(() => _activeBrainConversationId = returnedConversationId);
+      }
       if (response.statusCode != 200) {
         throw Exception(
           (data['error'] ?? 'تعذر الحصول على رد BARQ Brain').toString() +
@@ -3731,7 +3735,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   _growthMetricsView(),
                   _brainDiagnosisView(),
                   _platformScheduleView(),
-                  _brainChatView(),
+                  SafeArea(child: _brainChatView()),
                   _tasksView(),
                 ],
               ),
@@ -3750,7 +3754,10 @@ class _AdminHomePageState extends State<AdminHomePage>
                 )
               : _tab == 0
                   ? FloatingActionButton.extended(
-                      onPressed: () => setState(() => _tab = 1),
+                      onPressed: () {
+                        setState(() => _tab = 1);
+                        _loadBrainConversations();
+                      },
                       icon: const Icon(Icons.chat_bubble_outline),
                       label: const Text('محادثات BARQ Brain'),
                     )
