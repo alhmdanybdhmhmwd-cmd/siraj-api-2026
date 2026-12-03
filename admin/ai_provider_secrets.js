@@ -156,6 +156,13 @@ export function createRoutedAdminAiProvider(env, fallbackProvider = null, create
       return Boolean(fallbackProvider?.isAvailable?.() || fallbackProvider?.run);
     },
     async run(model, input = {}) {
+      // Image generation remains on the separately configured legacy provider.
+      // Gemini/Groq credentials are chat + vision only and must not shadow FLUX
+      // or the existing OpenAI-compatible image-generation route.
+      if (typeof input.prompt === "string" && Number.isInteger(input.steps)) {
+        if (fallbackProvider?.run) return fallbackProvider.run(model, input);
+        throw new Error("ai_image_model_not_configured");
+      }
       if (gemini && await gemini.isConfigured()) {
         try {
           return await gemini.run(model, input);
