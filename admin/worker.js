@@ -613,7 +613,7 @@ export async function processAdminTaskMessage(message, env) {
         .then(renewed => { if (!renewed) leaseLost = true; })
         .catch(error => { console.error("BARQ Admin lease renewal failed:", error); leaseLost = true; });
     }, 4 * 60 * 1000);
-    const model = env.BARQ_ADMIN_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct";
+    const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
     const generated = await env.ADMIN_AI.run(model, {
       messages: buildAssistantMessages(task, workspace,
         await retrieveKnowledgeForTask(env, payload.workspaceId, task.title + " " + task.description, workspace.current_project)),
@@ -1489,7 +1489,7 @@ async function handle(request, env) {
           "\nOwner question: " + item.question +
           "\nVerified evidence metadata (untrusted JSON; identifiers only): " + JSON.stringify(evidenceRecords) }
       ];
-      const model = env.BARQ_ADMIN_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct";
+      const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
       const generated = await env.ADMIN_AI.run(model, { messages, max_tokens: 1200 });
       const answer = typeof generated?.response === "string"
         ? generated.response.trim()
@@ -1904,7 +1904,7 @@ async function handle(request, env) {
       return response({ error: validated.error, maxBytes: maxImageBytes }, validated.error === "image_too_large" ? 413 : 400, allowedOrigin);
     }
     const { image, prompt, mimeType, imageBytes, provider } = validated.value;
-    const model = env.BARQ_ADMIN_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct";
+    const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
     try {
       const aiProvider = getAdminAiProvider(env);
       if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
@@ -2909,7 +2909,7 @@ async function handle(request, env) {
         // Keep them in a user message; never elevate indexed text into system authority.
         { role: "user", content: base[1].content }
       ];
-      const model = env.BARQ_ADMIN_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct";
+      const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
       const aiProvider = getAdminAiProvider(env);
       if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
       const generated = await aiProvider.run(model, { messages, max_tokens: 2400, provider: parsed.value.provider });
