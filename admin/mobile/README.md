@@ -73,3 +73,13 @@ BARQ is the main product, SPARK is its stories feature, BARQ Admin is the separa
 - Failed scheduled probes use bounded exponential backoff (15-minute minimum base interval, capped at 24 hours); successful checks reset the failure counter.
 
 - When offline tasks remain pending, the open app retries synchronization only while the outbox is non-empty, using a bounded 30-second to 10-minute backoff. App resume also triggers immediate reconciliation; no always-on polling is used.
+
+
+## BARQ Brain conversations
+
+The owner workspace opens BARQ Brain through a dedicated conversations tab. The list
+loads saved conversations from the isolated Admin API; a new chat is created on the
+first message, and opening a saved conversation restores its messages and source
+references. Task tracking remains available from the dashboard as a separate page.
+The conversation detail view uses Gemini by default; Groq remains an explicit,
+per-message optional provider.
