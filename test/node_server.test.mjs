@@ -31,15 +31,23 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     const migrationDirectory = join(directory, "migrations");
     const { mkdir, writeFile } = await import("node:fs/promises");
     await mkdir(migrationDirectory);
-    const migration = await readFile(
-      new URL("../admin/migrations/0020_brain_gemini_groq_credentials.sql", import.meta.url),
-      "utf8"
-    );
-    await writeFile(join(migrationDirectory, "0020_brain_gemini_groq_credentials.sql"), migration);
+    for (const name of [
+      "0019_ai_provider_secrets.sql",
+      "0020_brain_gemini_groq_credentials.sql",
+      "0021_remove_legacy_openai_provider.sql"
+    ]) {
+      const migration = await readFile(
+        new URL("../admin/migrations/" + name, import.meta.url),
+        "utf8"
+      );
+      await writeFile(join(migrationDirectory, name), migration);
+    }
     const first = await applyAdminPreviewMigrations(client, migrationDirectory);
     const second = await applyAdminPreviewMigrations(client, migrationDirectory);
-    assert.equal(first, 1);
-    assert.equal(second, 1);
+    assert.equal(first, 3);
+    assert.equal(second, 3);
+    const legacyColumns = await client.execute("PRAGMA table_info(admin_ai_provider_secrets)");
+    assert.equal(legacyColumns.rows.length, 0, "retired OpenAI credential table must be dropped");
     const columns = await client.execute("PRAGMA table_info(admin_ai_provider_credentials)");
     assert.ok(columns.rows.some(row => row.name === "provider"));
     assert.ok(columns.rows.some(row => row.name === "ciphertext"));
