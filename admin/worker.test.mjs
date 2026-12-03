@@ -151,7 +151,7 @@ test("platform users and groups endpoints reject unauthenticated requests before
 test("platform overview is aggregate-only, owner-audited, and tolerates unavailable group tables", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/overview")');
-  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/ai-provider")');
+  const end = source.indexOf('const namedAiProviderMatch =', start);
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
   assert.match(route, /SELECT COUNT\(\*\) AS total FROM users/);
@@ -849,7 +849,7 @@ test("knowledge sources remain isolated by selected project with only owner cont
 
 test("BARQ Brain chat input is bounded and conversation-scoped", () => {
   assert.deepEqual(validateBrainChatInput({ message: "  كيف نطور برق؟  " }), {
-    ok: true, value: { message: "كيف نطور برق؟", conversationId: null }
+    ok: true, value: { message: "كيف نطور برق؟", conversationId: null, provider: "gemini" }
   });
   assert.equal(validateBrainChatInput({ message: " " }).ok, false);
   assert.equal(validateBrainChatInput({ message: "x".repeat(8001) }).ok, false);
