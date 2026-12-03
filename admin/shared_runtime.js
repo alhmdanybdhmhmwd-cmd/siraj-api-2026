@@ -20,6 +20,7 @@ export function createSharedAdminEnvironment(env) {
     // never inherit the standalone Preview queue names in BARQ's Worker.
     BARQ_ADMIN_TASK_QUEUE_NAME: env?.BARQ_ADMIN_TASK_QUEUE_NAME || null,
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: env?.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME || null,
+    BARQ_ADMIN_AI_MODEL: "gemini-3.8-flash",
     BARQ_ADMIN_RUNTIME_MODE: "shared"
   };
 }
