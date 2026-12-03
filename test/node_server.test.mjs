@@ -66,7 +66,7 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
   }
 });
 
-test("standalone environment requires a database URL and JWT secret", () => {
+test("standalone environment requires a database URL and JWT secret", async () => {
   assert.throws(() => createNodeEnvironment({ JWT_SECRET: "test" }), /LIBSQL_URL/);
   assert.throws(() => createNodeEnvironment({ LIBSQL_URL: "file:barq.db" }), /JWT_SECRET/);
   const env = createNodeEnvironment(
