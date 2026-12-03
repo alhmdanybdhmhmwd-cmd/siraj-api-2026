@@ -11,6 +11,7 @@ import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validat
 test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_401")), "ai_provider_http_401");
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_429")), "ai_provider_http_429");
+  assert.equal(classifyAdminAiError(new Error("ai_provider_vpn_required")), "ai_provider_vpn_required");
   assert.equal(classifyAdminAiError(new Error("assistant_empty_result")), "assistant_empty_result");
   const decryptError = new Error("OperationError");
   decryptError.name = "OperationError";
