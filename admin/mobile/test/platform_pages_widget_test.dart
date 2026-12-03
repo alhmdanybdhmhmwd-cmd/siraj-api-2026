@@ -278,9 +278,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Exercise repeated in-place changes, not a fresh app mount per page.
+    // Exercise the new conversation list and repeated in-place page changes.
+    await tapBottomTab('المحادثات');
+    expect(find.text('محادثات BARQ Brain'), findsOneWidget);
     for (final label in [
-      'المهام',
+      'المحادثات',
       'الموافقات',
       'السجل',
       'المستخدمون',
