@@ -2198,6 +2198,49 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Future<Uint8List> _requestImageGeneration(String prompt) async {
+    if (_apiBase.isEmpty || _token.isEmpty || !isValidAdminApiBase(_apiBase)) {
+      throw Exception('أكمل إعداد اتصال HTTPS وجلسة المالك أولًا');
+    }
+    final response = await http
+        .post(
+          Uri.parse(_base + '/v1/brain/generate-image'),
+          headers: _headers,
+          body: jsonEncode({'prompt': prompt.trim()}),
+        )
+        .timeout(const Duration(seconds: 150));
+    dynamic data;
+    try {
+      data = jsonDecode(response.body);
+    } on FormatException {
+      throw Exception('استجابة الخادم غير مفهومة؛ أعد المحاولة');
+    }
+    if (response.statusCode != 200) {
+      final code = data is Map ? (data['error'] ?? '').toString() : '';
+      final message = code == 'image_generation_unavailable'
+          ? 'إعداد مزود إنشاء الصور غير مكتمل على الخادم'
+          : code == 'image_model_not_configured'
+              ? 'أدخل نموذج إنشاء الصور في إعدادات مزود الخدمة أولًا'
+              : code == 'ai_provider_http_429'
+                  ? 'تم بلوغ حد الطلبات أو الحصة لدى مزود إنشاء الصور؛ حاول لاحقًا'
+                  : code == 'ai_provider_vpn_required'
+                      ? 'تعذر اتصال خادم الإدارة بمزود إنشاء الصور؛ اتصال VPN على الهاتف لا يغيّر اتصال الخادم'
+                      : 'تعذر إنشاء الصورة (' + response.statusCode.toString() + ')';
+      throw Exception(message);
+    }
+    final encoded = data is Map ? (data['image'] ?? '').toString() : '';
+    if (encoded.isEmpty) throw Exception('لم يُرجع مزود الصور ملفًا صالحًا');
+    try {
+      final bytes = base64Decode(encoded);
+      if (bytes.isEmpty || bytes.length > 12 * 1024 * 1024) {
+        throw Exception('حجم الصورة الناتجة غير صالح');
+      }
+      return bytes;
+    } on FormatException {
+      throw Exception('صيغة الصورة الناتجة غير صالحة');
+    }
+  }
+
   Future<String> _requestImageAnalysis(
     Uint8List bytes,
     String mimeType,
@@ -2898,8 +2941,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                             await Share.shareXFiles([
                               XFile.fromData(
                                 generatedBytes!,
-                                mimeType: 'image/jpeg',
-                                name: 'barq-brain-image.jpg',
+                                mimeType: 'image/png',
+                                name: 'barq-brain-image.png',
                               ),
                             ], text: 'صورة أنشأها BARQ Brain');
                           } catch (error) {
