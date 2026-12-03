@@ -2314,22 +2314,22 @@ class _AdminHomePageState extends State<AdminHomePage>
         _activeBrainMessages = (data['messages'] as List? ?? const [])
             .whereType<Map>()
             .map((item) {
-              final message = Map<String, dynamic>.from(item);
-              final sources = message['sources'];
-              var content = (message['content'] ?? '').toString();
-              if (sources is List && sources.isNotEmpty) {
-                final refs = sources.whereType<Map>().map((source) {
-                  final path = (source['sourcePath'] ?? '').toString();
-                  final revision = (source['sourceRevision'] ?? '').toString();
-                  return revision.isEmpty ? '• $path' : '• $path @ $revision';
-                }).join('\n');
-                content += '\n\nالمصادر:\n$refs';
-              }
-              return <String, dynamic>{
-                'role': message['role'] ?? 'assistant',
-                'content': content,
-              };
-            }).toList();
+          final message = Map<String, dynamic>.from(item);
+          final sources = message['sources'];
+          var content = (message['content'] ?? '').toString();
+          if (sources is List && sources.isNotEmpty) {
+            final refs = sources.whereType<Map>().map((source) {
+              final path = (source['sourcePath'] ?? '').toString();
+              final revision = (source['sourceRevision'] ?? '').toString();
+              return revision.isEmpty ? '• $path' : '• $path @ $revision';
+            }).join('\n');
+            content += '\n\nالمصادر:\n$refs';
+          }
+          return <String, dynamic>{
+            'role': message['role'] ?? 'assistant',
+            'content': content,
+          };
+        }).toList();
       });
     } catch (error) {
       if (mounted && _activeBrainConversationId == id) {
