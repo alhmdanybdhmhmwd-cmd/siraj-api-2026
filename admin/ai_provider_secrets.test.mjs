@@ -117,6 +117,52 @@ test("Gemini remains primary and a network-blocked Groq fallback requests VPN", 
 });
 
 
+test("named chat providers preserve the legacy image-generation provider", async () => {
+  const encrypted = await encryptAdminAiProviderSecret("sk-gemini-test-key-123456", ROOT_SECRET);
+  const database = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async first() {
+              if (sql.includes("SELECT id FROM admin_workspaces")) return { id: "owner:primary" };
+              if (sql.includes("admin_ai_provider_credentials") && args[1] === "gemini") {
+                return {
+                  ...encrypted,
+                  key_version: encrypted.keyVersion,
+                  chat_model: "gemini-chat",
+                  vision_model: "gemini-vision"
+                };
+              }
+              return null;
+            }
+          };
+        }
+      };
+    }
+  };
+  const { createRoutedAdminAiProvider } = await import("./ai_provider_secrets.js");
+  const imageCalls = [];
+  const routed = createRoutedAdminAiProvider({
+    ADMIN_DB: database,
+    BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
+    BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
+  }, {
+    async run(model, input) {
+      imageCalls.push({ model, input });
+      return { image: "legacy-provider-image" };
+    }
+  }, async () => ({
+    async run() {
+      throw new Error("Gemini must not receive image-generation requests");
+    }
+  }));
+
+  const request = { prompt: "a blue lightning icon", steps: 4 };
+  assert.deepEqual(await routed.run("flux-model", request), { image: "legacy-provider-image" });
+  assert.deepEqual(imageCalls, [{ model: "flux-model", input: request }]);
+});
+
 test("Gemini handles requests directly without attempting the Groq fallback", async () => {
   const encrypted = await encryptAdminAiProviderSecret("sk-gemini-test-key-123456", ROOT_SECRET);
   const database = {
