@@ -61,7 +61,7 @@ test("Gemini remains the default and Groq is used only after explicit selection"
     ADMIN_DB: database,
     BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
     BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
-  }, null, async options => ({
+  }, async options => ({
     async run() {
       attemptedProviders.push(options.baseUrl);
       if (options.baseUrl.includes("googleapis")) throw new Error("ai_provider_http_429");
