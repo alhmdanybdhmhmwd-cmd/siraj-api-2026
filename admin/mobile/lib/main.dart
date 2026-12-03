@@ -929,7 +929,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
               const Text(
-                'Gemini هو المسار الأساسي للمحادثة وتحليل الصور. توليد الصور غير متاح حاليًا. Groq اختياري للمحادثة والرؤية فقط. تُشفّر المفاتيح على الخادم ولا تظهر كاملة داخل التطبيق.',
+                'Gemini هو المسار الأساسي للمحادثة وتحليل الصور. إعداد توليد الصور منفصل في قسم إعداد BARQ Brain باستخدام مزود متوافق ونموذج صور. Groq اختياري للمحادثة وتحليل الصور فقط. تُشفّر المفاتيح على الخادم ولا تظهر كاملة داخل التطبيق.',
                 style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
               ),
               const SizedBox(height: 12),
