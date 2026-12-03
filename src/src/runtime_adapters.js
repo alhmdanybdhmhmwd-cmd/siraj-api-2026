@@ -31,7 +31,6 @@ export function createOpenAiCompatibleAiProvider({
   baseUrl = "https://api.openai.com/v1",
   chatModel = "gpt-4o-mini",
   visionModel = chatModel,
-  imageModel = "",
   fetchImpl = globalThis.fetch
 } = {}) {
   const secret = typeof apiKey === "string" ? apiKey.trim() : "";
@@ -48,9 +47,6 @@ export function createOpenAiCompatibleAiProvider({
   const chatUrl = endpoint.endsWith("/chat/completions")
     ? endpoint
     : endpoint + "/chat/completions";
-  const imageUrl = endpoint.endsWith("/images/generations")
-    ? endpoint
-    : endpoint + "/images/generations";
   const headers = {
     "Authorization": "Bearer " + secret,
     "Content-Type": "application/json",
@@ -65,29 +61,6 @@ export function createOpenAiCompatibleAiProvider({
   return Object.freeze({
     isAvailable() { return true; },
     async run(model, input = {}) {
-      // Preserve the Admin image-generation route when the selected provider
-      // exposes a compatible image model; never silently send a Flux model to
-      // an unrelated chat-completions endpoint.
-      if (typeof input.prompt === "string" && Number.isInteger(input.steps)) {
-        if (!imageModel) throw new Error("ai_image_model_not_configured");
-        const response = await fetchImpl(imageUrl, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            model: imageModel,
-            prompt: input.prompt,
-            n: 1,
-            size: "1024x1024",
-            response_format: "b64_json"
-          }),
-          signal: AbortSignal.timeout(120000)
-        });
-        const payload = await readJson(response);
-        const image = payload?.data?.[0]?.b64_json;
-        if (typeof image !== "string" || !image) throw new Error("ai_provider_empty_image");
-        return { image };
-      }
-
       const messages = Array.isArray(input.messages) ? input.messages : null;
       if (!messages || messages.length < 1 ||
           messages.some(item => !item || !["system", "user", "assistant"].includes(item.role))) {
