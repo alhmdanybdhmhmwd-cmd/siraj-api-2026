@@ -737,11 +737,13 @@ export function validateBrainChatInput(value) {
   }
   const message = typeof value.message === "string" ? value.message.trim() : "";
   const conversationId = value.conversationId == null ? "" : String(value.conversationId);
+  const provider = value.provider == null ? "gemini" : String(value.provider);
   if (!message || message.length > 8000 ||
-      (conversationId && !/^[0-9a-f-]{36}$/i.test(conversationId))) {
+      (conversationId && !/^[0-9a-f-]{36}$/i.test(conversationId)) ||
+      !["gemini", "groq"].includes(provider)) {
     return { ok: false, error: "invalid_brain_chat_input" };
   }
-  return { ok: true, value: { message, conversationId: conversationId || null } };
+  return { ok: true, value: { message, conversationId: conversationId || null, provider } };
 }
 
 export function validateKnowledgeInput(value) {
@@ -3024,7 +3026,7 @@ async function handle(request, env) {
       const model = env.BARQ_ADMIN_AI_MODEL || "@cf/meta/llama-3.1-8b-instruct";
       const aiProvider = getAdminAiProvider(env);
       if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
-      const generated = await aiProvider.run(model, { messages, max_tokens: 2400 });
+      const generated = await aiProvider.run(model, { messages, max_tokens: 2400, provider: parsed.value.provider });
       const answer = typeof generated?.response === "string"
         ? generated.response.trim()
         : typeof generated === "string" ? generated.trim() : "";
