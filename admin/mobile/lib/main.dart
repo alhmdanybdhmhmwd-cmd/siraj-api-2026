@@ -3647,7 +3647,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: _tab == 12 ? null : AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -5418,11 +5418,6 @@ class _AdminHomePageState extends State<AdminHomePage>
             IconButton(onPressed: () => setState(() => _tab = 0), icon: const Icon(Icons.arrow_forward)),
             const Expanded(child: Text('سجل المهام ونقاط التقدم', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
           ]),
-          const SizedBox(height: 6),
-          const Text(
-            'المهام التي وصلت إلى الخادم يمكن استعادتها من أي جهاز بعد تسجيل الدخول.',
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-          ),
           const SizedBox(height: 6),
           const Text(
             'المهام التي وصلت إلى الخادم يمكن استعادتها من أي جهاز بعد تسجيل الدخول.',
