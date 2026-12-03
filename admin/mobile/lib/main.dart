@@ -86,8 +86,6 @@ class _AdminHomePageState extends State<AdminHomePage>
       TextEditingController();
   final TextEditingController _aiProviderModelController =
       TextEditingController(text: 'gpt-4o-mini');
-  final TextEditingController _aiProviderImageModelController =
-      TextEditingController();
   final TextEditingController _geminiApiKeyController = TextEditingController();
   final TextEditingController _geminiChatModelController =
       TextEditingController(text: 'gemini-3.8-flash');
@@ -211,7 +209,6 @@ class _AdminHomePageState extends State<AdminHomePage>
     _masterCodeController.dispose();
     _aiProviderKeyController.dispose();
     _aiProviderModelController.dispose();
-    _aiProviderImageModelController.dispose();
     _geminiApiKeyController.dispose();
     _geminiChatModelController.dispose();
     _geminiVisionModelController.dispose();
@@ -815,8 +812,6 @@ class _AdminHomePageState extends State<AdminHomePage>
         _aiProviderConfigured = provider['configured'] == true;
         _aiProviderModelController.text =
             (provider['chatModel'] as String?) ?? 'gpt-4o-mini';
-        _aiProviderImageModelController.text =
-            (provider['imageModel'] as String?) ?? '';
       });
     } catch (error) {
       if (mounted) {
@@ -929,7 +924,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
               const Text(
-                'Gemini هو المسار الأساسي للمحادثة وتحليل الصور. إعداد توليد الصور منفصل في قسم إعداد BARQ Brain باستخدام مزود متوافق ونموذج صور. Groq اختياري للمحادثة وتحليل الصور فقط. تُشفّر المفاتيح على الخادم ولا تظهر كاملة داخل التطبيق.',
+                'Gemini هو المسار الأساسي للمحادثة وتحليل الصور. Groq اختياري للمحادثة وتحليل الصور فقط. تُشفّر المفاتيح على الخادم ولا تظهر كاملة داخل التطبيق.',
                 style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
               ),
               const SizedBox(height: 12),
@@ -1031,7 +1026,6 @@ class _AdminHomePageState extends State<AdminHomePage>
               'chatModel': _aiProviderModelController.text.trim().isEmpty
                   ? 'gpt-4o-mini'
                   : _aiProviderModelController.text.trim(),
-              'imageModel': _aiProviderImageModelController.text.trim(),
             }),
           )
           .timeout(const Duration(seconds: 25));
@@ -1171,13 +1165,6 @@ class _AdminHomePageState extends State<AdminHomePage>
               TextField(
                 controller: _aiProviderModelController,
                 decoration: const InputDecoration(labelText: 'نموذج المحادثة'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _aiProviderImageModelController,
-                decoration: const InputDecoration(
-                  labelText: 'نموذج الصور (اختياري)',
-                ),
               ),
               if (_aiProviderLoading) const LinearProgressIndicator(),
               if (_aiProviderError.isNotEmpty)
@@ -2198,49 +2185,6 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
-  Future<Uint8List> _requestImageGeneration(String prompt) async {
-    if (_apiBase.isEmpty || _token.isEmpty || !isValidAdminApiBase(_apiBase)) {
-      throw Exception('أكمل إعداد اتصال HTTPS وجلسة المالك أولًا');
-    }
-    final response = await http
-        .post(
-          Uri.parse(_base + '/v1/brain/generate-image'),
-          headers: _headers,
-          body: jsonEncode({'prompt': prompt.trim()}),
-        )
-        .timeout(const Duration(seconds: 150));
-    dynamic data;
-    try {
-      data = jsonDecode(response.body);
-    } on FormatException {
-      throw Exception('استجابة الخادم غير مفهومة؛ أعد المحاولة');
-    }
-    if (response.statusCode != 200) {
-      final code = data is Map ? (data['error'] ?? '').toString() : '';
-      final message = code == 'image_generation_unavailable'
-          ? 'إعداد مزود إنشاء الصور غير مكتمل على الخادم'
-          : code == 'image_model_not_configured'
-              ? 'أدخل نموذج إنشاء الصور في إعدادات مزود الخدمة أولًا'
-              : code == 'ai_provider_http_429'
-                  ? 'تم بلوغ حد الطلبات أو الحصة لدى مزود إنشاء الصور؛ حاول لاحقًا'
-                  : code == 'ai_provider_vpn_required'
-                      ? 'تعذر اتصال خادم الإدارة بمزود إنشاء الصور؛ اتصال VPN على الهاتف لا يغيّر اتصال الخادم'
-                      : 'تعذر إنشاء الصورة (' + response.statusCode.toString() + ')';
-      throw Exception(message);
-    }
-    final encoded = data is Map ? (data['image'] ?? '').toString() : '';
-    if (encoded.isEmpty) throw Exception('لم يُرجع مزود الصور ملفًا صالحًا');
-    try {
-      final bytes = base64Decode(encoded);
-      if (bytes.isEmpty || bytes.length > 12 * 1024 * 1024) {
-        throw Exception('حجم الصورة الناتجة غير صالح');
-      }
-      return bytes;
-    } on FormatException {
-      throw Exception('صيغة الصورة الناتجة غير صالحة');
-    }
-  }
-
   Future<String> _requestImageAnalysis(
     Uint8List bytes,
     String mimeType,
@@ -2866,174 +2810,6 @@ class _AdminHomePageState extends State<AdminHomePage>
       ),
     );
     controller.dispose();
-  }
-
-  Future<void> _showImageGeneration() async {
-    if (_apiBase.isEmpty || _token.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('اضبط اتصال الخادم وجلسة المالك أولًا')),
-      );
-      return;
-    }
-    final promptController = TextEditingController();
-    Uint8List? generatedBytes;
-    bool busy = false;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _surface,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) => SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              18,
-              18,
-              MediaQuery.of(context).viewInsets.bottom + 20,
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * .86,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'إنشاء صورة مع BARQ Brain',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'اكتب وصفًا واضحًا للصورة. سيُنشئها المساعد ثم يعرضها هنا لتتمكن من مشاركتها أو إرسالها من هاتفك.',
-                      style: TextStyle(color: Colors.white60, fontSize: 12),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: promptController,
-                      maxLines: 4,
-                      maxLength: 1600,
-                      decoration: const InputDecoration(
-                        labelText: 'صف الصورة التي تريد إنشاءها',
-                        hintText:
-                            'مثال: مشهد سينمائي لمدينة مستقبلية يضيئها البرق الأزرق...',
-                      ),
-                    ),
-                    if (generatedBytes != null) ...[
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: Image.memory(
-                          generatedBytes!,
-                          fit: BoxFit.contain,
-                          height: 300,
-                          width: double.infinity,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          try {
-                            await Share.shareXFiles([
-                              XFile.fromData(
-                                generatedBytes!,
-                                mimeType: 'image/png',
-                                name: 'barq-brain-image.png',
-                              ),
-                            ], text: 'صورة أنشأها BARQ Brain');
-                          } catch (error) {
-                            if (mounted)
-                              ScaffoldMessenger.of(this.context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'تعذرت مشاركة الصورة: ' + error.toString(),
-                                  ),
-                                ),
-                              );
-                          }
-                        },
-                        icon: const Icon(Icons.share_outlined),
-                        label: const Text('مشاركة الصورة أو إرسالها'),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () async {
-                              final prompt = promptController.text.trim();
-                              if (prompt.isEmpty) {
-                                ScaffoldMessenger.of(this.context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('اكتب وصف الصورة أولًا'),
-                                  ),
-                                );
-                                return;
-                              }
-                              setSheetState(() {
-                                busy = true;
-                                generatedBytes = null;
-                              });
-                              try {
-                                final image = await _requestImageGeneration(
-                                  prompt,
-                                );
-                                if (sheetContext.mounted)
-                                  setSheetState(() {
-                                    generatedBytes = image;
-                                    busy = false;
-                                  });
-                              } catch (error) {
-                                if (sheetContext.mounted)
-                                  setSheetState(() => busy = false);
-                                if (mounted)
-                                  ScaffoldMessenger.of(this.context)
-                                      .showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        error.toString().replaceFirst(
-                                              'Exception: ',
-                                              '',
-                                            ),
-                                      ),
-                                    ),
-                                  );
-                              }
-                            },
-                      icon: busy
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.auto_awesome),
-                      label: Text(
-                        busy
-                            ? 'جارٍ إنشاء الصورة...'
-                            : generatedBytes == null
-                                ? 'أنشئ الصورة'
-                                : 'أنشئ صورة أخرى',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed:
-                          busy ? null : () => Navigator.pop(sheetContext),
-                      child: const Text('إغلاق'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    promptController.dispose();
   }
 
   Future<void> _showVisionAnalysis() async {
@@ -4858,12 +4634,6 @@ class _AdminHomePageState extends State<AdminHomePage>
                   onPressed: _showVisionAnalysis,
                   icon: const Icon(Icons.image_search_outlined),
                   label: const Text('أرسل صورة لتحليلها'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _showImageGeneration,
-                  icon: const Icon(Icons.auto_awesome),
-                  label: const Text('اطلب من المساعد إنشاء صورة'),
                 ),
               ],
             ),
