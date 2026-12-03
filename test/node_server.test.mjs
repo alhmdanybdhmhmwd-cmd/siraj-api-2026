@@ -86,9 +86,17 @@ test("standalone environment requires a database URL and JWT secret", async () =
     BARQ_ADMIN_OWNER_SUBJECT: "owner-subject",
     BARQ_ADMIN_AI_API_KEY: "obsolete-openai-key-must-be-ignored",
     OPENAI_API_KEY: "obsolete-openai-key-must-be-ignored"
-  }, { DB: { prepare() {} } });
+  }, { DB: {
+    prepare(sql) {
+      return { bind() { return { async first() {
+        return sql.includes("SELECT id FROM admin_workspaces") ? { id: "workspace-1" } : null;
+      } }; } };
+    }
+  } });
   assert.equal(configured.AI, null, "Admin provider must not replace BARQ's shared AI binding");
   assert.equal(typeof configured.ADMIN_AI.run, "function");
+  assert.equal(await configured.ADMIN_AI.isConfigured(), false,
+    "obsolete OpenAI environment keys must not configure BARQ Brain");
   assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gemini-3.8-flash");
 });
 
