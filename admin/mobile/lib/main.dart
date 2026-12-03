@@ -88,6 +88,22 @@ class _AdminHomePageState extends State<AdminHomePage>
       TextEditingController(text: 'gpt-4o-mini');
   final TextEditingController _aiProviderImageModelController =
       TextEditingController();
+  final TextEditingController _geminiApiKeyController = TextEditingController();
+  final TextEditingController _geminiChatModelController =
+      TextEditingController(text: 'gemini-2.5-flash');
+  final TextEditingController _geminiVisionModelController =
+      TextEditingController(text: 'gemini-2.5-flash');
+  final TextEditingController _groqApiKeyController = TextEditingController();
+  final TextEditingController _groqChatModelController =
+      TextEditingController(text: 'meta-llama/llama-4-scout-17b-16e-instruct');
+  final TextEditingController _groqVisionModelController =
+      TextEditingController(text: 'meta-llama/llama-4-scout-17b-16e-instruct');
+  final Map<String, bool> _namedAiProviderConfigured = {
+    'gemini': false,
+    'groq': false,
+  };
+  bool _namedAiProviderSaving = false;
+  String _namedAiProviderError = '';
   bool _aiProviderConfigured = false;
   bool _aiProviderLoading = false;
   bool _aiProviderSaving = false;
@@ -721,6 +737,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       });
       await _loadPlatformConfiguration();
       await _loadAiProviderSettings();
+      await _loadNamedAiProviderSettings();
       await _loadPlatformHealth();
       await _loadPlatformIncidents();
     } catch (error) {
@@ -804,6 +821,187 @@ class _AdminHomePageState extends State<AdminHomePage>
       if (mounted) setState(() => _aiProviderLoading = false);
     }
   }
+
+  Future<void> _loadNamedAiProviderSettings() async {
+    if (_token.isEmpty) return;
+    for (final providerName in const ['gemini', 'groq']) {
+      try {
+        final data = await _getJson('/v1/platform/ai-provider/' + providerName);
+        final provider =
+            Map<String, dynamic>.from(data['provider'] as Map? ?? {});
+        if (!mounted) return;
+        setState(() {
+          _namedAiProviderConfigured[providerName] =
+              provider['configured'] == true;
+          final chatModel = (provider['chatModel'] ?? '').toString();
+          final visionModel = (provider['visionModel'] ?? '').toString();
+          if (providerName == 'gemini') {
+            if (chatModel.isNotEmpty) _geminiChatModelController.text = chatModel;
+            if (visionModel.isNotEmpty) _geminiVisionModelController.text = visionModel;
+          } else {
+            if (chatModel.isNotEmpty) _groqChatModelController.text = chatModel;
+            if (visionModel.isNotEmpty) _groqVisionModelController.text = visionModel;
+          }
+        });
+      } catch (error) {
+        if (mounted) {
+          setState(() => _namedAiProviderError =
+              error.toString().replaceFirst('Exception: ', ''));
+        }
+      }
+    }
+  }
+
+  Future<void> _saveNamedAiProviderSettings(String providerName) async {
+    final apiKey = providerName == 'gemini'
+        ? _geminiApiKeyController.text.trim()
+        : _groqApiKeyController.text.trim();
+    final chatModel = providerName == 'gemini'
+        ? _geminiChatModelController.text.trim()
+        : _groqChatModelController.text.trim();
+    final visionModel = providerName == 'gemini'
+        ? _geminiVisionModelController.text.trim()
+        : _groqVisionModelController.text.trim();
+    if (apiKey.length < 12 || chatModel.isEmpty || visionModel.isEmpty) {
+      setState(() => _namedAiProviderError =
+          'أدخل مفتاح المزود ومعرّدي نموذجي المحادثة والرؤية أولًا');
+      return;
+    }
+    setState(() {
+      _namedAiProviderSaving = true;
+      _namedAiProviderError = '';
+    });
+    try {
+      Future<http.Response> submit() => http
+          .put(
+            Uri.parse(_base + '/v1/platform/ai-provider/' + providerName),
+            headers: _headers,
+            body: jsonEncode({
+              'apiKey': apiKey,
+              'chatModel': chatModel,
+              'visionModel': visionModel,
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+      var result = await submit();
+      if (result.statusCode == 401 && await _refreshSession()) {
+        result = await submit();
+      }
+      if (result.statusCode != 200) {
+        throw Exception('تعذر حفظ إعداد ' + providerName +
+            ' (' + result.statusCode.toString() + ')');
+      }
+      if (providerName == 'gemini') {
+        _geminiApiKeyController.clear();
+      } else {
+        _groqApiKeyController.clear();
+      }
+      if (mounted) {
+        setState(() => _namedAiProviderConfigured[providerName] = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تم حفظ إعداد ' + providerName + ' مشفرًا')),
+        );
+      }
+      await _loadNamedAiProviderSettings();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _namedAiProviderError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _namedAiProviderSaving = false);
+    }
+  }
+
+  Widget _namedAiProviderSettingsCard() => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('مزودو BARQ Brain',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              const Text(
+                'Gemini هو المسار الأساسي دون VPN. يُجرّب Groq احتياطيًا عند تعذر Gemini؛ وإذا تعذر الوصول إلى Groq ستظهر لك مطالبة بتفعيل VPN. المفاتيح تُشفّر على الخادم.',
+                style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+              _namedAiProviderInputSection(
+                title: 'Google Gemini',
+                providerName: 'gemini',
+                keyController: _geminiApiKeyController,
+                chatController: _geminiChatModelController,
+                visionController: _geminiVisionModelController,
+              ),
+              const Divider(height: 24),
+              _namedAiProviderInputSection(
+                title: 'Groq (احتياطي)',
+                providerName: 'groq',
+                keyController: _groqApiKeyController,
+                chatController: _groqChatModelController,
+                visionController: _groqVisionModelController,
+              ),
+              if (_namedAiProviderError.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_namedAiProviderError,
+                      style: const TextStyle(color: Colors.orangeAccent)),
+                ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _namedAiProviderInputSection({
+    required String title,
+    required String providerName,
+    required TextEditingController keyController,
+    required TextEditingController chatController,
+    required TextEditingController visionController,
+  }) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700))),
+            Text(
+              _namedAiProviderConfigured[providerName] == true
+                  ? 'مفتاح محفوظ'
+                  : 'غير مهيأ',
+              style: TextStyle(
+                color: _namedAiProviderConfigured[providerName] == true
+                    ? Colors.greenAccent
+                    : Colors.white54,
+              ),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          TextField(
+            controller: keyController,
+            obscureText: true,
+            enableSuggestions: false,
+            autocorrect: false,
+            decoration: const InputDecoration(labelText: 'مفتاح API'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: chatController,
+            decoration: const InputDecoration(labelText: 'معرّف نموذج المحادثة'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: visionController,
+            decoration: const InputDecoration(labelText: 'معرّف نموذج تحليل الصور'),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: _namedAiProviderSaving
+                ? null
+                : () => _saveNamedAiProviderSettings(providerName),
+            child: Text(_namedAiProviderSaving ? 'جارٍ الحفظ...' : 'حفظ إعداد ' + title),
+          ),
+        ],
+      );
 
   Future<void> _saveAiProviderSettings() async {
     final apiKey = _aiProviderKeyController.text.trim();
@@ -1256,6 +1454,8 @@ class _AdminHomePageState extends State<AdminHomePage>
         ],
         const SizedBox(height: 14),
         if (_token.isNotEmpty) _aiProviderSettingsCard(),
+        const SizedBox(height: 14),
+        if (_token.isNotEmpty) _namedAiProviderSettingsCard(),
         const SizedBox(height: 14),
         const Text('سجل الحوادث التشغيلية',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
