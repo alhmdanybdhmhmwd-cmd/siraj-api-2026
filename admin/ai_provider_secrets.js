@@ -79,6 +79,40 @@ const AI_PROVIDER_ENDPOINTS = Object.freeze({
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
   groq: "https://api.groq.com/openai/v1"
 });
+const GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image";
+
+async function generateGeminiImage(apiKey, input, fetchImpl = globalThis.fetch) {
+  if (typeof fetchImpl !== "function") throw new Error("ai_provider_transport_unavailable");
+  const response = await fetchImpl(
+    "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_IMAGE_MODEL + ":generateContent",
+    {
+      method: "POST",
+      headers: {
+        "x-goog-api-key": apiKey,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: input.prompt }] }],
+        generationConfig: { responseModalities: ["TEXT", "IMAGE"] }
+      }),
+      signal: AbortSignal.timeout(120000)
+    }
+  );
+  if (!response.ok) throw new Error("ai_provider_http_" + response.status);
+  let payload;
+  try { payload = await response.json(); }
+  catch { throw new Error("ai_provider_invalid_response"); }
+  const parts = payload?.candidates?.[0]?.content?.parts;
+  const imagePart = Array.isArray(parts)
+    ? parts.find(part => typeof part?.inlineData?.data === "string" && part.inlineData.data)
+    : null;
+  const mimeType = imagePart?.inlineData?.mimeType || "image/png";
+  if (!imagePart || !["image/png", "image/jpeg", "image/webp"].includes(mimeType)) {
+    throw new Error("ai_provider_empty_image");
+  }
+  return { image: imagePart.inlineData.data, mimeType };
+}
 
 function isTransientProviderFailure(error) {
   const code = typeof error?.message === "string" ? error.message : "";
@@ -94,7 +128,7 @@ function isProviderNetworkFailure(error) {
     );
 }
 
-export function createStoredNamedAdminAiProvider(env, providerName, createProvider) {
+export function createStoredNamedAdminAiProvider(env, providerName, createProvider, fetchImpl = globalThis.fetch) {
   if (!Object.hasOwn(AI_PROVIDER_ENDPOINTS, providerName)) {
     throw new TypeError("unsupported_admin_ai_provider");
   }
@@ -131,6 +165,10 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
       ).bind(workspace.id, providerName).first();
       if (!record) throw new Error("admin_ai_provider_not_configured");
       const apiKey = await decryptAdminAiProviderSecret(record, rootSecret);
+      if (providerName === "gemini" &&
+          typeof input.prompt === "string" && Number.isInteger(input.steps)) {
+        return generateGeminiImage(apiKey, input, fetchImpl);
+      }
       const provider = await factory({
         apiKey,
         baseUrl: AI_PROVIDER_ENDPOINTS[providerName],
@@ -147,20 +185,19 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
  * Gemini is the normal route. Groq is attempted only after a transient Gemini
  * failure; network-level Groq failures become a safe, UI-actionable VPN code.
  */
-export function createRoutedAdminAiProvider(env, fallbackProvider = null, createProvider) {
-  const gemini = createStoredNamedAdminAiProvider(env, "gemini", createProvider);
-  const groq = createStoredNamedAdminAiProvider(env, "groq", createProvider);
+export function createRoutedAdminAiProvider(env, fallbackProvider = null, createProvider, fetchImpl = globalThis.fetch) {
+  const gemini = createStoredNamedAdminAiProvider(env, "gemini", createProvider, fetchImpl);
+  const groq = createStoredNamedAdminAiProvider(env, "groq", createProvider, fetchImpl);
   return Object.freeze({
     async isConfigured(workspaceId) {
       if (await gemini?.isConfigured(workspaceId)) return true;
       return Boolean(fallbackProvider?.isAvailable?.() || fallbackProvider?.run);
     },
     async run(model, input = {}) {
-      // Image generation remains on the separately configured legacy provider.
-      // Gemini/Groq credentials are chat + vision only and must not shadow FLUX
-      // or the existing OpenAI-compatible image-generation route.
+      // Image generation is explicitly routed to Gemini's native image model.
+      // Groq and the legacy OpenAI-compatible provider remain separate from this path.
       if (typeof input.prompt === "string" && Number.isInteger(input.steps)) {
-        if (fallbackProvider?.run) return fallbackProvider.run(model, input);
+        if (gemini && await gemini.isConfigured()) return gemini.run(GEMINI_IMAGE_MODEL, input);
         throw new Error("ai_image_model_not_configured");
       }
       if (gemini && await gemini.isConfigured()) {
