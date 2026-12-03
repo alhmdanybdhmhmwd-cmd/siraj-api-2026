@@ -1,5 +1,5 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
-import { createRoutedAdminAiProvider, createStoredAdminAiProvider, encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
+import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -13,37 +13,6 @@ const TRANSITIONS = {
   cancelled: new Set()
 };
 const MAX_JSON_BYTES = 32 * 1024;
-export function validateAiProviderSettingsInput(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return { ok: false, error: "invalid_body" };
-  }
-  const apiKey = typeof value.apiKey === "string" ? value.apiKey.trim() : "";
-  const baseUrl = typeof value.baseUrl === "string" && value.baseUrl.trim()
-    ? value.baseUrl.trim() : "https://api.openai.com/v1";
-  const chatModel = typeof value.chatModel === "string" && value.chatModel.trim()
-    ? value.chatModel.trim() : "gpt-4o-mini";
-  const visionModel = typeof value.visionModel === "string" && value.visionModel.trim()
-    ? value.visionModel.trim() : chatModel;
-  const containsWhitespace = [...apiKey].some(character => character.trim().length === 0);
-  if (apiKey.length < 12 || apiKey.length > 512 || containsWhitespace) {
-    return { ok: false, error: "invalid_ai_provider_key" };
-  }
-  if (baseUrl.length > 500 || chatModel.length > 120 ||
-      visionModel.length > 120) {
-    return { ok: false, error: "invalid_ai_provider_settings" };
-  }
-  let parsed;
-  try { parsed = new URL(baseUrl); } catch { return { ok: false, error: "invalid_ai_provider_url" }; }
-  if (baseUrl !== "https://api.openai.com/v1" ||
-      parsed.protocol !== "https:" || parsed.hostname !== "api.openai.com" ||
-      parsed.pathname !== "/v1" || parsed.username || parsed.password ||
-      parsed.search || parsed.hash) {
-    return { ok: false, error: "invalid_ai_provider_url" };
-  }
-  return { ok: true, value: { apiKey, baseUrl, chatModel, visionModel } };
-}
-
-
 const PLATFORM_OBSERVATION_SOURCES = new Set([
   "admin_database", "ai_binding", "task_queue", "deployment", "media_storage", "barq_api"
 ]);
@@ -1111,9 +1080,9 @@ export function classifyAdminAiError(error) {
 }
 
 function getAdminAiProvider(env) {
-  // Prefer the owner-configured encrypted provider when present; retain the
-  // platform AI binding as a backwards-compatible fallback.
-  return createRoutedAdminAiProvider(env, createStoredAdminAiProvider(env, env.ADMIN_AI || null));
+  // Gemini is primary; Groq is used only when explicitly selected.
+  // No legacy OpenAI/Workers-AI fallback is permitted.
+  return createRoutedAdminAiProvider(env);
 }
 
 async function hasConfiguredAdminAi(env, workspaceId) {
@@ -2089,81 +2058,6 @@ async function handle(request, env) {
         providerName, { provider: providerName });
       return response({ ok: true, configured: false, provider: providerName }, 200, allowedOrigin);
     } catch {
-      return response({ error: "ai_provider_settings_delete_failed" }, 503, allowedOrigin);
-    }
-  }
-
-  if (request.method === "GET" && url.pathname === "/v1/platform/ai-provider") {
-    try {
-      const saved = await env.ADMIN_DB.prepare(`
-        SELECT base_url, chat_model, vision_model, updated_at
-        FROM admin_ai_provider_secrets
-        WHERE workspace_id = ? AND provider = 'openai_compatible'
-        LIMIT 1
-      `).bind(workspace).first();
-      return response({
-        provider: {
-          configured: Boolean(saved),
-          name: "OpenAI-compatible",
-          baseUrl: saved?.base_url || "https://api.openai.com/v1",
-          chatModel: saved?.chat_model || "gpt-4o-mini",
-          visionModel: saved?.vision_model || "gpt-4o-mini",
-          updatedAt: saved?.updated_at || null
-        }
-      }, 200, allowedOrigin);
-    } catch {
-      console.error("BARQ Admin AI provider settings read failed");
-      return response({ error: "ai_provider_settings_unavailable" }, 503, allowedOrigin);
-    }
-  }
-
-  if (request.method === "PUT" && url.pathname === "/v1/platform/ai-provider") {
-    if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
-      return response({ error: "ai_provider_encryption_unavailable" }, 503, allowedOrigin);
-    }
-    const parsed = validateAiProviderSettingsInput(await readJson(request));
-    if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
-    try {
-      const encrypted = await encryptAdminAiProviderSecret(
-        parsed.value.apiKey, env.BARQ_ADMIN_JWT_SECRET
-      );
-      await env.ADMIN_DB.prepare(`
-        INSERT INTO admin_ai_provider_secrets
-          (workspace_id, provider, ciphertext, nonce, key_version, base_url,
-           chat_model, vision_model, created_by, updated_by)
-        VALUES (?, 'openai_compatible', ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(workspace_id, provider) DO UPDATE SET
-          ciphertext = excluded.ciphertext,
-          nonce = excluded.nonce,
-          key_version = excluded.key_version,
-          base_url = excluded.base_url,
-          chat_model = excluded.chat_model,
-          vision_model = excluded.vision_model,
-          updated_by = excluded.updated_by,
-          updated_at = CURRENT_TIMESTAMP
-      `).bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
-        parsed.value.baseUrl, parsed.value.chatModel, parsed.value.visionModel,
-        actor.subject, actor.subject).run();
-      await audit(env, workspace, actor, "platform.ai_provider.updated", "platform",
-        "ai_provider", { provider: "openai_compatible", chatModel: parsed.value.chatModel });
-      return response({ ok: true, configured: true }, 200, allowedOrigin);
-    } catch {
-      console.error("BARQ Admin AI provider settings save failed");
-      return response({ error: "ai_provider_settings_save_failed" }, 503, allowedOrigin);
-    }
-  }
-
-  if (request.method === "DELETE" && url.pathname === "/v1/platform/ai-provider") {
-    try {
-      await env.ADMIN_DB.prepare(`
-        DELETE FROM admin_ai_provider_secrets
-        WHERE workspace_id = ? AND provider = 'openai_compatible'
-      `).bind(workspace).run();
-      await audit(env, workspace, actor, "platform.ai_provider.deleted", "platform",
-        "ai_provider", { provider: "openai_compatible" });
-      return response({ ok: true, configured: false }, 200, allowedOrigin);
-    } catch {
-      console.error("BARQ Admin AI provider settings delete failed");
       return response({ error: "ai_provider_settings_delete_failed" }, 503, allowedOrigin);
     }
   }
