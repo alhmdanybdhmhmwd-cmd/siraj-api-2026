@@ -2,6 +2,7 @@ name: BARQ Admin Quality
 # Run Admin worker and mobile quality checks on the BARQ Brain provider branch.
 # Keep formatting, analyzer, widget, and Android wiring checks on every branch update.
 # The quality workflow remains non-deploying and does not package an APK.
+# Mobile analyzer warnings are treated as failures until corrected.
 
 on:
   pull_request:
