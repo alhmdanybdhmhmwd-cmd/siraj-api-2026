@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
@@ -2775,7 +2774,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                       ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
-                      value: selectedAiProvider,
+                      initialValue: selectedAiProvider,
                       decoration: const InputDecoration(
                         labelText: 'مزود BARQ Brain لهذه الرسالة',
                       ),
@@ -2892,7 +2891,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: selectedVisionProvider,
+                      initialValue: selectedVisionProvider,
                       decoration: const InputDecoration(
                         labelText: 'مزود تحليل الصورة',
                       ),
