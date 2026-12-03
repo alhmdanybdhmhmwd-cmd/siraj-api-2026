@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createNodeApiServer, createNodeEnvironment, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminPreviewMigrations, createNodeApiServer, createNodeEnvironment, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
 
@@ -21,6 +22,41 @@ async function withServer(fetchHandler, run) {
     await new Promise(resolve => server.close(resolve));
   }
 }
+
+test("BARQ Admin named-provider migration applies idempotently to libSQL", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-admin-migration-"));
+  const client = createClient({ url: "file:" + join(directory, "admin.db") });
+  try {
+    await client.execute("CREATE TABLE admin_workspaces (id TEXT PRIMARY KEY, owner_subject TEXT NOT NULL)");
+    const migrationDirectory = join(directory, "migrations");
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    await mkdir(migrationDirectory);
+    const migration = await readFile(
+      new URL("../admin/migrations/0020_brain_gemini_groq_credentials.sql", import.meta.url),
+      "utf8"
+    );
+    await writeFile(join(migrationDirectory, "0020_brain_gemini_groq_credentials.sql"), migration);
+    const first = await applyAdminPreviewMigrations(client, migrationDirectory);
+    const second = await applyAdminPreviewMigrations(client, migrationDirectory);
+    assert.equal(first, 1);
+    assert.equal(second, 1);
+    const columns = await client.execute("PRAGMA table_info(admin_ai_provider_credentials)");
+    assert.ok(columns.rows.some(row => row.name === "provider"));
+    assert.ok(columns.rows.some(row => row.name === "ciphertext"));
+    await client.execute("INSERT INTO admin_workspaces (id, owner_subject) VALUES ('workspace-1', 'owner-1')");
+    await client.execute({
+      sql: "INSERT INTO admin_ai_provider_credentials (workspace_id, provider, ciphertext, nonce, base_url, chat_model, vision_model, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      args: ["workspace-1", "gemini", "cipher", "nonce", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-model", "gemini-vision", "owner-1", "owner-1"]
+    });
+    await assert.rejects(() => client.execute({
+      sql: "INSERT INTO admin_ai_provider_credentials (workspace_id, provider, ciphertext, nonce, base_url, chat_model, vision_model, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      args: ["workspace-1", "unsupported", "cipher", "nonce", "https://invalid", "model", "vision", "owner-1", "owner-1"]
+    }), /CHECK constraint/i);
+  } finally {
+    client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("standalone environment requires a database URL and JWT secret", () => {
   assert.throws(() => createNodeEnvironment({ JWT_SECRET: "test" }), /LIBSQL_URL/);
