@@ -31,7 +31,10 @@ export function createOpenAiCompatibleAiProvider({
   baseUrl = "https://api.openai.com/v1",
   chatModel = "gpt-4o-mini",
   visionModel = chatModel,
-  fetchImpl = globalThis.fetch
+  fetchImpl = globalThis.fetch,
+  retry503Attempts = 1,
+  retry503DelayMs = 500,
+  requestTimeoutMs = 90000
 } = {}) {
   const secret = typeof apiKey === "string" ? apiKey.trim() : "";
   if (!secret) return null;
@@ -92,16 +95,29 @@ export function createOpenAiCompatibleAiProvider({
       const maxTokens = Number.isSafeInteger(input.max_tokens)
         ? Math.max(1, Math.min(input.max_tokens, 8192))
         : 2048;
-      const response = await fetchImpl(chatUrl, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          model: selectedModel,
-          messages: normalizedMessages,
-          max_tokens: maxTokens
-        }),
-        signal: AbortSignal.timeout(90000)
+      const requestBody = JSON.stringify({
+        model: selectedModel,
+        messages: normalizedMessages,
+        max_tokens: maxTokens
       });
+      const maxAttempts = Number.isSafeInteger(retry503Attempts)
+        ? Math.max(1, Math.min(retry503Attempts, 3))
+        : 1;
+      const timeoutMs = Number.isSafeInteger(requestTimeoutMs)
+        ? Math.max(1000, Math.min(requestTimeoutMs, 90000))
+        : 90000;
+      let response;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        response = await fetchImpl(chatUrl, {
+          method: "POST",
+          headers,
+          body: requestBody,
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+        if (response.status !== 503 || attempt === maxAttempts) break;
+        const delayMs = Math.max(0, Math.min(retry503DelayMs, 5000)) * attempt;
+        if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
+      }
       const payload = await readJson(response);
       const content = payload?.choices?.[0]?.message?.content;
       const answer = typeof content === "string"
