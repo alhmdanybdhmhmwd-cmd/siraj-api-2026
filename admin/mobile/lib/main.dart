@@ -175,6 +175,16 @@ class _AdminHomePageState extends State<AdminHomePage>
   int _usersRequestVersion = 0;
   bool _usersLoading = false;
   String _usersError = '';
+  List<Map<String, dynamic>> _brainConversations = [];
+  bool _brainConversationsLoading = false;
+  String _brainConversationsError = '';
+  String? _activeBrainConversationId;
+  String _activeBrainConversationTitle = 'محادثة جديدة';
+  List<Map<String, dynamic>> _activeBrainMessages = [];
+  bool _brainChatLoadingHistory = false;
+  bool _brainChatSending = false;
+  String _brainChatProvider = 'gemini';
+  final TextEditingController _brainChatController = TextEditingController();
   int _tab = 0;
   bool _loading = true;
   bool _online = false;
@@ -216,6 +226,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     _groqVisionModelController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
+    _brainChatController.dispose();
     super.dispose();
   }
 
@@ -2256,6 +2267,415 @@ class _AdminHomePageState extends State<AdminHomePage>
     return answer;
   }
 
+  Future<void> _loadBrainConversations() async {
+    if (_token.isEmpty) {
+      if (mounted) setState(() => _brainConversationsError = 'سجّل الدخول بحساب المالك لعرض المحادثات');
+      return;
+    }
+    setState(() {
+      _brainConversationsLoading = true;
+      _brainConversationsError = '';
+    });
+    try {
+      final data = await _getJson('/v1/brain/conversations');
+      if (!mounted) return;
+      setState(() {
+        _brainConversations = (data['conversations'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+      });
+    } catch (error) {
+      if (mounted) setState(() => _brainConversationsError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _brainConversationsLoading = false);
+    }
+  }
+
+  Future<void> _openBrainConversation(Map<String, dynamic> conversation) async {
+    final id = (conversation['id'] ?? '').toString();
+    if (id.isEmpty) return;
+    setState(() {
+      _activeBrainConversationId = id;
+      _activeBrainConversationTitle =
+          (conversation['title'] ?? 'محادثة BARQ Brain').toString();
+      _activeBrainMessages = [];
+      _brainChatLoadingHistory = true;
+      _tab = 12;
+    });
+    try {
+      final data = await _getJson('/v1/brain/conversations/$id/messages');
+      if (!mounted || _activeBrainConversationId != id) return;
+      setState(() {
+        _activeBrainMessages = (data['messages'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) {
+              final message = Map<String, dynamic>.from(item);
+              final sources = message['sources'];
+              var content = (message['content'] ?? '').toString();
+              if (sources is List && sources.isNotEmpty) {
+                final refs = sources.whereType<Map>().map((source) {
+                  final path = (source['sourcePath'] ?? '').toString();
+                  final revision = (source['sourceRevision'] ?? '').toString();
+                  return revision.isEmpty ? '• $path' : '• $path @ $revision';
+                }).join('\n');
+                content += '\n\nالمصادر:\n$refs';
+              }
+              return <String, dynamic>{
+                'role': message['role'] ?? 'assistant',
+                'content': content,
+              };
+            }).toList();
+      });
+    } catch (error) {
+      if (mounted && _activeBrainConversationId == id) {
+        setState(() => _activeBrainMessages = [{
+          'role': 'error',
+          'content': error.toString().replaceFirst('Exception: ', ''),
+        }]);
+      }
+    } finally {
+      if (mounted && _activeBrainConversationId == id) {
+        setState(() => _brainChatLoadingHistory = false);
+      }
+    }
+  }
+
+  void _startNewBrainConversation() {
+    setState(() {
+      _activeBrainConversationId = null;
+      _activeBrainConversationTitle = 'محادثة جديدة';
+      _activeBrainMessages = [];
+      _brainChatController.clear();
+      _brainChatProvider = 'gemini';
+      _brainChatSending = false;
+      _tab = 12;
+    });
+  }
+
+  Future<void> _sendBrainChatMessage([String? suggestedPrompt]) async {
+    final prompt = (suggestedPrompt ?? _brainChatController.text).trim();
+    if (prompt.isEmpty || _brainChatSending) return;
+    _brainChatController.clear();
+    setState(() {
+      _activeBrainMessages.add({'role': 'user', 'content': prompt});
+      _brainChatSending = true;
+    });
+    try {
+      Future<http.Response> submit() => http
+          .post(
+            Uri.parse(_base + '/v1/brain/chat'),
+            headers: _headers,
+            body: jsonEncode({
+              'message': prompt,
+              'provider': _brainChatProvider,
+              if (_activeBrainConversationId != null)
+                'conversationId': _activeBrainConversationId,
+            }),
+          )
+          .timeout(const Duration(seconds: 90));
+      var response = await submit();
+      if (response.statusCode == 401 && await _refreshSession()) {
+        response = await submit();
+      }
+      final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      if (response.statusCode != 200) {
+        throw Exception(
+          (data['error'] ?? 'تعذر الحصول على رد BARQ Brain').toString() +
+          ((data['requestId'] ?? '').toString().isEmpty
+              ? ''
+              : ' · رقم التشخيص: ${data['requestId']}'),
+        );
+      }
+      final id = (data['conversationId'] ?? '').toString();
+      if (id.isEmpty) throw Exception('لم يُرجع الخادم رقم المحادثة');
+      final answer = (data['answer'] ?? '').toString();
+      final sources = data['sources'];
+      var content = answer;
+      if (sources is List && sources.isNotEmpty) {
+        final refs = sources.whereType<Map>().map((source) {
+          final path = (source['sourcePath'] ?? '').toString();
+          final revision = (source['sourceRevision'] ?? '').toString();
+          return revision.isEmpty ? '• $path' : '• $path @ $revision';
+        }).join('\n');
+        content += '\n\nالمصادر التي استند إليها:\n$refs';
+      }
+      if (!mounted) return;
+      setState(() {
+        _activeBrainConversationId = id;
+        if (_activeBrainConversationTitle == 'محادثة جديدة') {
+          _activeBrainConversationTitle =
+              prompt.length > 52 ? '${prompt.substring(0, 52)}…' : prompt;
+        }
+        _activeBrainMessages.add({'role': 'assistant', 'content': content});
+      });
+      await _loadBrainConversations();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _activeBrainMessages.add({
+          'role': 'error',
+          'content': error.toString().replaceFirst('Exception: ', ''),
+        }));
+      }
+    } finally {
+      if (mounted) setState(() => _brainChatSending = false);
+    }
+  }
+
+  Widget _brainConversationsView() => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('محادثات BARQ Brain',
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+              ),
+              IconButton(
+                tooltip: 'تحديث المحادثات',
+                onPressed: _brainConversationsLoading ? null : _loadBrainConversations,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          const Text(
+            'كل محادثة مستقلة، ويمكنك الرجوع إليها ومتابعة الحديث من حيث توقفت.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: _token.isEmpty ? null : _startNewBrainConversation,
+            icon: const Icon(Icons.add_comment_outlined),
+            label: const Text('محادثة جديدة'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+              alignment: Alignment.center,
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (_brainConversationsLoading) const LinearProgressIndicator(),
+          if (_brainConversationsError.isNotEmpty)
+            _emptyState('تعذر تحميل المحادثات', _brainConversationsError),
+          if (_token.isEmpty)
+            _emptyState('يلزم تسجيل الدخول', 'اتصل بخادم الإدارة وسجّل الدخول بحساب المالك'),
+          if (_brainConversations.isEmpty && !_brainConversationsLoading && _brainConversationsError.isEmpty && _token.isNotEmpty)
+            _emptyState('لا توجد محادثات بعد', 'اضغط «محادثة جديدة» وابدأ الحديث مع BARQ Brain'),
+          ..._brainConversations.map((conversation) {
+            final title = (conversation['title'] ?? 'محادثة BARQ Brain').toString();
+            final updated = (conversation['updated_at'] ?? conversation['created_at'] ?? '').toString();
+            return Card(
+              margin: const EdgeInsets.only(bottom: 9),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0x332785FF),
+                  child: Icon(Icons.auto_awesome, color: _blue),
+                ),
+                title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(updated.isEmpty ? 'محادثة محفوظة' : updated,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => _openBrainConversation(conversation),
+              ),
+            );
+          }),
+        ],
+      );
+
+  Widget _brainChatView() => Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: Color(0x223F506B))),
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'العودة إلى المحادثات',
+                  onPressed: () {
+                    setState(() => _tab = 1);
+                    _loadBrainConversations();
+                  },
+                  icon: const Icon(Icons.arrow_forward),
+                ),
+                const CircleAvatar(
+                  radius: 17,
+                  backgroundColor: Color(0x332785FF),
+                  child: Icon(Icons.auto_awesome, color: _blue, size: 18),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(_activeBrainConversationTitle,
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+                IconButton(
+                  tooltip: 'محادثة جديدة',
+                  onPressed: _brainChatSending ? null : _startNewBrainConversation,
+                  icon: const Icon(Icons.add_comment_outlined),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _brainChatLoadingHistory
+                ? const Center(child: CircularProgressIndicator())
+                : _activeBrainMessages.isEmpty
+                    ? ListView(
+                        padding: const EdgeInsets.all(18),
+                        children: [
+                          const SizedBox(height: 22),
+                          const CircleAvatar(
+                            radius: 30,
+                            backgroundColor: Color(0x332785FF),
+                            child: Icon(Icons.auto_awesome, color: _blue, size: 30),
+                          ),
+                          const SizedBox(height: 16),
+                          const Text('كيف أقدر أساعدك؟',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'اكتب ما تريد من BARQ Brain؛ سيحلل طلبك ويرد عليك، ويمكنه اقتراح الخطوات التالية.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white60, height: 1.5),
+                          ),
+                          const SizedBox(height: 22),
+                          _suggestionChip('حلّل مشكلة تقنية واقترح إصلاحًا آمنًا'),
+                          _suggestionChip('افحص حالة BARQ Admin والخدمات'),
+                          _suggestionChip('راجع فكرة ميزة جديدة في BARQ'),
+                        ],
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(14, 16, 14, 18),
+                        itemCount: _activeBrainMessages.length + (_brainChatSending ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (_brainChatSending && index == _activeBrainMessages.length) {
+                            return const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Row(children: [
+                                SizedBox(width: 17, height: 17,
+                                    child: CircularProgressIndicator(strokeWidth: 2)),
+                                SizedBox(width: 10),
+                                Text('BARQ Brain يكتب الرد…',
+                                    style: TextStyle(color: Colors.white60, fontSize: 12)),
+                              ]),
+                            );
+                          }
+                          final item = _activeBrainMessages[index];
+                          final role = (item['role'] ?? 'assistant').toString();
+                          final isOwner = role == 'user';
+                          final isError = role == 'error';
+                          return Align(
+                            alignment: isOwner ? Alignment.centerLeft : Alignment.centerRight,
+                            child: Container(
+                              constraints: const BoxConstraints(maxWidth: 560),
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: isError
+                                    ? const Color(0x33FF7777)
+                                    : isOwner
+                                        ? _blue.withValues(alpha: .18)
+                                        : _surface,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: isError ? const Color(0x66FF7777) :
+                                      isOwner ? _blue.withValues(alpha: .35) : Colors.white10,
+                                ),
+                              ),
+                              child: SelectableText((item['content'] ?? '').toString(),
+                                  style: TextStyle(
+                                    height: 1.5,
+                                    color: isError ? const Color(0xFFFFA0A0) : Colors.white,
+                                  )),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+          if (_activeBrainMessages.isNotEmpty && !_brainChatSending)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: Wrap(
+                spacing: 7,
+                runSpacing: 6,
+                children: [
+                  ActionChip(
+                    label: const Text('وضّح أكثر'),
+                    onPressed: () => _sendBrainChatMessage('وضّح إجابتك السابقة بمزيد من التفاصيل.'),
+                  ),
+                  ActionChip(
+                    label: const Text('ما الخطوة التالية؟'),
+                    onPressed: () => _sendBrainChatMessage('ما الخطوة التالية المقترحة؟'),
+                  ),
+                ],
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(12, 8, 12, 12 + MediaQuery.of(context).viewInsets.bottom * .0),
+            child: Column(
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: _brainChatProvider,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'مزود BARQ Brain',
+                    isDense: true,
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'gemini', child: Text('Gemini — الأساسي')),
+                    DropdownMenuItem(value: 'groq', child: Text('Groq — اختياري')),
+                  ],
+                  onChanged: _brainChatSending ? null : (value) {
+                    if (value != null) setState(() => _brainChatProvider = value);
+                  },
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _brainChatController,
+                        minLines: 1,
+                        maxLines: 5,
+                        textInputAction: TextInputAction.newline,
+                        onSubmitted: (_) {
+                          if (!_brainChatSending) _sendBrainChatMessage();
+                        },
+                        decoration: const InputDecoration(
+                          hintText: 'اكتب رسالة إلى BARQ Brain…',
+                          contentPadding: EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      tooltip: 'إرسال',
+                      onPressed: _brainChatSending ? null : _sendBrainChatMessage,
+                      icon: const Icon(Icons.arrow_upward),
+                      style: IconButton.styleFrom(backgroundColor: _blue),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  Widget _suggestionChip(String prompt) => Padding(
+        padding: const EdgeInsets.only(bottom: 9),
+        child: ActionChip(
+          avatar: const Icon(Icons.auto_awesome, size: 16),
+          label: Text(prompt),
+          onPressed: _brainChatSending ? null : () => _sendBrainChatMessage(prompt),
+        ),
+      );
+
   Future<void> _showBrainChat() async {
     if (_token.isEmpty || !_online) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -3300,7 +3720,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 index: _tab,
                 children: [
                   _dashboard(),
-                  _tasksView(),
+                  _brainConversationsView(),
                   _approvalsView(),
                   _auditView(),
                   _platformUsersView(),
@@ -3311,26 +3731,35 @@ class _AdminHomePageState extends State<AdminHomePage>
                   _growthMetricsView(),
                   _brainDiagnosisView(),
                   _platformScheduleView(),
+                  _brainChatView(),
+                  _tasksView(),
                 ],
               ),
       ),
       floatingActionButton: _tab == 1
           ? FloatingActionButton.extended(
-              onPressed: () => _showCreateTask(),
-              icon: const Icon(Icons.add),
-              label: const Text('مهمة جديدة'),
+              onPressed: _token.isEmpty ? null : _startNewBrainConversation,
+              icon: const Icon(Icons.add_comment_outlined),
+              label: const Text('محادثة جديدة'),
             )
-          : _tab == 0
+          : _tab == 13
               ? FloatingActionButton.extended(
-                  onPressed: () => _showCreateTask(assistant: true),
-                  icon: const Icon(Icons.bolt),
-                  label: const Text('اسأل BARQ Brain'),
+                  onPressed: () => _showCreateTask(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('مهمة جديدة'),
                 )
-              : null,
+              : _tab == 0
+                  ? FloatingActionButton.extended(
+                      onPressed: () => setState(() => _tab = 1),
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      label: const Text('محادثات BARQ Brain'),
+                    )
+                  : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab < 7 ? _tab : 0,
         onDestinationSelected: (value) {
           setState(() => _tab = value);
+          if (value == 1) _loadBrainConversations();
           if (value == 4) _loadPlatformUsers(page: 1);
           if (value == 5) _loadPlatformGroups(page: 1);
           if (value == 6) _loadPlatformOverview();
@@ -3341,7 +3770,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             selectedIcon: Icon(Icons.dashboard),
             label: 'الرئيسية',
           ),
-          NavigationDestination(icon: Icon(Icons.task_alt), label: 'المهام'),
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'المحادثات'),
           NavigationDestination(
             icon: Icon(Icons.verified_user_outlined),
             label: 'الموافقات',
@@ -4675,7 +5104,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
             TextButton(
-              onPressed: () => setState(() => _tab = 1),
+              onPressed: () => setState(() => _tab = 13),
               child: const Text('عرض الكل'),
             ),
           ],
@@ -4982,8 +5411,13 @@ class _AdminHomePageState extends State<AdminHomePage>
   Widget _tasksView() => ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: [
+          Row(children: [
+            IconButton(onPressed: () => setState(() => _tab = 0), icon: const Icon(Icons.arrow_forward)),
+            const Expanded(child: Text('سجل المهام ونقاط التقدم', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+          ]),
+          const SizedBox(height: 6),
           const Text(
-            'سجل المهام ونقاط التقدم',
+            'المهام التي وصلت إلى الخادم يمكن استعادتها من أي جهاز بعد تسجيل الدخول.',
             style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
