@@ -837,11 +837,14 @@ class _AdminHomePageState extends State<AdminHomePage>
           final chatModel = (provider['chatModel'] ?? '').toString();
           final visionModel = (provider['visionModel'] ?? '').toString();
           if (providerName == 'gemini') {
-            if (chatModel.isNotEmpty) _geminiChatModelController.text = chatModel;
-            if (visionModel.isNotEmpty) _geminiVisionModelController.text = visionModel;
+            if (chatModel.isNotEmpty)
+              _geminiChatModelController.text = chatModel;
+            if (visionModel.isNotEmpty)
+              _geminiVisionModelController.text = visionModel;
           } else {
             if (chatModel.isNotEmpty) _groqChatModelController.text = chatModel;
-            if (visionModel.isNotEmpty) _groqVisionModelController.text = visionModel;
+            if (visionModel.isNotEmpty)
+              _groqVisionModelController.text = visionModel;
           }
         });
       } catch (error) {
@@ -889,8 +892,11 @@ class _AdminHomePageState extends State<AdminHomePage>
         result = await submit();
       }
       if (result.statusCode != 200) {
-        throw Exception('تعذر حفظ إعداد ' + providerName +
-            ' (' + result.statusCode.toString() + ')');
+        throw Exception('تعذر حفظ إعداد ' +
+            providerName +
+            ' (' +
+            result.statusCode.toString() +
+            ')');
       }
       if (providerName == 'gemini') {
         _geminiApiKeyController.clear();
@@ -925,7 +931,8 @@ class _AdminHomePageState extends State<AdminHomePage>
               const SizedBox(height: 6),
               const Text(
                 'Gemini هو المسار الأساسي للمحادثة وتحليل الصور. Groq اختياري للمحادثة وتحليل الصور فقط. تُشفّر المفاتيح على الخادم ولا تظهر كاملة داخل التطبيق.',
-                style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
+                style:
+                    TextStyle(color: Colors.white60, fontSize: 12, height: 1.5),
               ),
               const SizedBox(height: 12),
               _namedAiProviderInputSection(
@@ -960,11 +967,14 @@ class _AdminHomePageState extends State<AdminHomePage>
     required TextEditingController keyController,
     required TextEditingController chatController,
     required TextEditingController visionController,
-  }) => Column(
+  }) =>
+      Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(children: [
-            Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700))),
+            Expanded(
+                child: Text(title,
+                    style: const TextStyle(fontWeight: FontWeight.w700))),
             Text(
               _namedAiProviderConfigured[providerName] == true
                   ? 'مفتاح محفوظ'
@@ -987,19 +997,23 @@ class _AdminHomePageState extends State<AdminHomePage>
           const SizedBox(height: 8),
           TextField(
             controller: chatController,
-            decoration: const InputDecoration(labelText: 'معرّف نموذج المحادثة'),
+            decoration:
+                const InputDecoration(labelText: 'معرّف نموذج المحادثة'),
           ),
           const SizedBox(height: 8),
           TextField(
             controller: visionController,
-            decoration: const InputDecoration(labelText: 'معرّف نموذج تحليل الصور'),
+            decoration:
+                const InputDecoration(labelText: 'معرّف نموذج تحليل الصور'),
           ),
           const SizedBox(height: 8),
           FilledButton(
             onPressed: _namedAiProviderSaving
                 ? null
                 : () => _saveNamedAiProviderSettings(providerName),
-            child: Text(_namedAiProviderSaving ? 'جارٍ الحفظ...' : 'حفظ إعداد ' + title),
+            child: Text(_namedAiProviderSaving
+                ? 'جارٍ الحفظ...'
+                : 'حفظ إعداد ' + title),
           ),
         ],
       );
@@ -2225,15 +2239,17 @@ class _AdminHomePageState extends State<AdminHomePage>
               ? 'خدمة الذكاء الاصطناعي غير مهيأة على الخادم بعد'
               : data is Map && data['error'] == 'vision_model_license_required'
                   ? 'تعذر تفعيل نموذج الرؤية على الخادم؛ راجع إعدادات مزود الذكاء الاصطناعي'
-                  : data is Map && data['error'] == 'image_too_large'
-                  ? 'الصورة أكبر من الحد المسموح'
-                  : data is Map && data['error'] == 'invalid_image_or_prompt'
-                      ? 'صيغة الصورة غير مدعومة أو لا يطابق محتواها نوعها؛ استخدم JPEG أو PNG أو WebP'
-                      : data is Map && data['error'] == 'vision_analysis_failed'
-                          ? 'تعذر على نموذج الرؤية تحليل الصورة؛ جرّب صورة أوضح أو أعد المحاولة'
-                          : 'تعذر تحليل الصورة (' +
-                              response.statusCode.toString() +
-                              ')';
+                   : data is Map && data['error'] == 'image_too_large'
+                       ? 'الصورة أكبر من الحد المسموح'
+                       : data is Map &&
+                               data['error'] == 'invalid_image_or_prompt'
+                           ? 'صيغة الصورة غير مدعومة أو لا يطابق محتواها نوعها؛ استخدم JPEG أو PNG أو WebP'
+                           : data is Map &&
+                                   data['error'] == 'vision_analysis_failed'
+                               ? 'تعذر على نموذج الرؤية تحليل الصورة؛ جرّب صورة أوضح أو أعد المحاولة'
+                               : 'تعذر تحليل الصورة (' +
+                                   response.statusCode.toString() +
+                                   ')';
       throw Exception(message);
     }
     final answer = data is Map ? (data['answer'] ?? '').toString().trim() : '';
@@ -2698,31 +2714,41 @@ class _AdminHomePageState extends State<AdminHomePage>
                                       borderRadius: BorderRadius.circular(14),
                                     ),
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         SelectableText(item['content'] ?? ''),
                                         if (isError &&
-                                            (item['content'] ?? '').contains('ai_provider_vpn_required')) ...[
+                                            (item['content'] ?? '').contains(
+                                                'ai_provider_vpn_required')) ...[
                                           const SizedBox(height: 10),
                                           const Row(
                                             children: [
-                                              Icon(Icons.vpn_lock, color: Colors.orangeAccent, size: 18),
+                                              Icon(Icons.vpn_lock,
+                                                  color: Colors.orangeAccent,
+                                                  size: 18),
                                               SizedBox(width: 7),
                                               Expanded(
                                                 child: Text(
                                                   'اتصال خادم الإدارة بـGroq غير متاح. VPN الهاتف وحده لا يغيّر اتصال الخادم؛ يلزم مسار VPN على Railway. سيبقى Gemini وبقية التطبيق متاحين.',
-                                                  style: TextStyle(color: Colors.orangeAccent, fontSize: 12),
+                                                  style: TextStyle(
+                                                      color:
+                                                          Colors.orangeAccent,
+                                                      fontSize: 12),
                                                 ),
                                               ),
                                             ],
                                           ),
                                           const SizedBox(height: 8),
                                           OutlinedButton.icon(
-                                            onPressed: sending || lastPrompt == null
+                                            onPressed: sending ||
+                                                    lastPrompt == null
                                                 ? null
                                                 : () => sendMessage(lastPrompt),
-                                            icon: const Icon(Icons.refresh, size: 16),
-                                            label: const Text('إعادة المحاولة بعد تجهيز اتصال الخادم'),
+                                            icon: const Icon(Icons.refresh,
+                                                size: 16),
+                                            label: const Text(
+                                                'إعادة المحاولة بعد تجهيز اتصال الخادم'),
                                           ),
                                         ],
                                       ],
@@ -2767,7 +2793,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           ? null
                           : (value) {
                               if (value != null) {
-                                updateDialogState(() => selectedAiProvider = value);
+                                updateDialogState(
+                                    () => selectedAiProvider = value);
                               }
                             },
                     ),
@@ -2883,7 +2910,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           ? null
                           : (value) {
                               if (value != null) {
-                                setSheetState(() => selectedVisionProvider = value);
+                                setSheetState(
+                                    () => selectedVisionProvider = value);
                               }
                             },
                     ),
