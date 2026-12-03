@@ -73,3 +73,45 @@ test("stored provider resolves credentials server-side and never exposes them", 
   assert.equal(JSON.stringify(provider).includes("sk-test-private-key-123456"), false);
   assert.equal(calls.length, 2);
 });
+
+
+test("Gemini remains primary and a network-blocked Groq fallback requests VPN", async () => {
+  const encrypted = await encryptAdminAiProviderSecret("sk-provider-test-key-123456", ROOT_SECRET);
+  const database = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async first() {
+              if (sql.includes("SELECT id FROM admin_workspaces")) return { id: "owner:primary" };
+              if (sql.includes("admin_ai_provider_credentials")) {
+                return {
+                  ...encrypted,
+                  key_version: encrypted.keyVersion,
+                  chat_model: args[1] === "gemini" ? "gemini-test-model" : "groq-test-model",
+                  vision_model: args[1] === "gemini" ? "gemini-vision-test" : "groq-vision-test"
+                };
+              }
+              return null;
+            }
+          };
+        }
+      };
+    }
+  };
+  const { createRoutedAdminAiProvider } = await import("./ai_provider_secrets.js");
+  const routed = createRoutedAdminAiProvider({
+    ADMIN_DB: database,
+    BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
+    BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
+  }, null, async options => ({
+    async run() {
+      if (options.baseUrl.includes("googleapis")) throw new Error("ai_provider_http_429");
+      throw new TypeError("fetch failed");
+    }
+  }));
+  await assert.rejects(
+    () => routed.run("ignored-model", { messages: [{ role: "user", content: "hello" }] }),
+    /ai_provider_vpn_required/
+  );
+});
