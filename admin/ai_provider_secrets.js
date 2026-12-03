@@ -135,7 +135,12 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
         apiKey,
         baseUrl: AI_PROVIDER_ENDPOINTS[providerName],
         chatModel: record.chat_model,
-        visionModel: record.vision_model
+        visionModel: record.vision_model,
+        ...(providerName === "gemini" ? {
+          retry503Attempts: 3,
+          retry503DelayMs: 500,
+          requestTimeoutMs: 25000
+        } : {})
       });
       if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
       return provider.run(record.chat_model || model, input);
