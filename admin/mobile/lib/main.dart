@@ -2109,6 +2109,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     final messages = <Map<String, String>>[];
     final taskCards = <Map<String, dynamic>>[];
     var sending = false;
+    String? lastPrompt;
 
     if (conversationId != null && conversationId.isNotEmpty) {
       try {
@@ -2167,12 +2168,15 @@ class _AdminHomePageState extends State<AdminHomePage>
             if (dialogContext.mounted) setDialogState(update);
           }
 
-          Future<void> sendMessage() async {
-            final prompt = controller.text.trim();
+          Future<void> sendMessage([String? retryPrompt]) async {
+            final prompt = (retryPrompt ?? controller.text).trim();
             if (prompt.isEmpty || sending) return;
-            controller.clear();
+            lastPrompt = prompt;
+            if (retryPrompt == null) controller.clear();
             updateDialogState(() {
-              messages.add({'role': 'user', 'content': prompt});
+              if (retryPrompt == null) {
+                messages.add({'role': 'user', 'content': prompt});
+              }
               sending = true;
             });
             try {
@@ -2543,8 +2547,36 @@ class _AdminHomePageState extends State<AdminHomePage>
                                               : _surface,
                                       borderRadius: BorderRadius.circular(14),
                                     ),
-                                    child:
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
                                         SelectableText(item['content'] ?? ''),
+                                        if (isError &&
+                                            (item['content'] ?? '').contains('ai_provider_vpn_required')) ...[
+                                          const SizedBox(height: 10),
+                                          const Row(
+                                            children: [
+                                              Icon(Icons.vpn_lock, color: Colors.orangeAccent, size: 18),
+                                              SizedBox(width: 7),
+                                              Expanded(
+                                                child: Text(
+                                                  'تعذر الوصول إلى Groq. فعّل VPN ثم أعد المحاولة. سيبقى Gemini وبقية التطبيق متاحين.',
+                                                  style: TextStyle(color: Colors.orangeAccent, fontSize: 12),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          OutlinedButton.icon(
+                                            onPressed: sending || lastPrompt == null
+                                                ? null
+                                                : () => sendMessage(lastPrompt),
+                                            icon: const Icon(Icons.refresh, size: 16),
+                                            label: const Text('إعادة المحاولة بعد تفعيل VPN'),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
                                 );
                               },
