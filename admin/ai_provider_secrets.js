@@ -84,12 +84,11 @@ function isTransientProviderFailure(error) {
   const code = typeof error?.message === "string" ? error.message : "";
   return /^ai_provider_http_(?:429|502|503|504)$/.test(code) ||
     error?.name === "TimeoutError" || error?.name === "AbortError" ||
-    error?.name === "TypeError";
+    isProviderNetworkFailure(error);
 }
 
 function isProviderNetworkFailure(error) {
-  return error?.name === "TypeError" || error?.name === "TimeoutError" ||
-    error?.name === "AbortError" ||
+  return error?.name === "TimeoutError" || error?.name === "AbortError" ||
     /fetch failed|network|connection|dns|resolve|timeout/i.test(
       typeof error?.message === "string" ? error.message : ""
     );
