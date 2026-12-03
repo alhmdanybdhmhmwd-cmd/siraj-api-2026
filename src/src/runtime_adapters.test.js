@@ -89,3 +89,51 @@ test("object storage adapter injects S3-compatible transport and credentials", (
   });
   assert.throws(() => createObjectStorageClient({}, FakeStorageClient), /credentials/);
 });
+
+
+test("OpenAI-compatible adapter retries Gemini 503 twice then returns the response", async () => {
+  const statuses = [503, 503, 200];
+  const calls = [];
+  const provider = (await import("./runtime_adapters.js")).createOpenAiCompatibleAiProvider({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    chatModel: "test-model",
+    retry503Attempts: 3,
+    retry503DelayMs: 0,
+    requestTimeoutMs: 25000,
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      const status = statuses.shift();
+      return new Response(
+        status === 200
+          ? JSON.stringify({ choices: [{ message: { content: "جاهز" } }] })
+          : JSON.stringify({ error: "temporarily unavailable" }),
+        { status, headers: { "Content-Type": "application/json" } }
+      );
+    }
+  });
+  assert.deepEqual(await provider.run("test-model", {
+    messages: [{ role: "user", content: "test" }]
+  }), { response: "جاهز" });
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].url, "https://example.test/v1/chat/completions");
+});
+
+test("OpenAI-compatible adapter does not retry non-503 responses", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createOpenAiCompatibleAiProvider({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    retry503Attempts: 3,
+    retry503DelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: "bad request" }), { status: 400 });
+    }
+  });
+  await assert.rejects(
+    provider.run("test-model", { messages: [{ role: "user", content: "test" }] }),
+    /ai_provider_http_400/
+  );
+  assert.equal(calls, 1);
+});
