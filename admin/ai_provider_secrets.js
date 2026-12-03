@@ -74,6 +74,111 @@ export async function decryptAdminAiProviderSecret(record, rootSecret) {
   return decoder.decode(plaintext);
 }
 
+
+const AI_PROVIDER_ENDPOINTS = Object.freeze({
+  gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
+  groq: "https://api.groq.com/openai/v1"
+});
+
+function isTransientProviderFailure(error) {
+  const code = typeof error?.message === "string" ? error.message : "";
+  return /^ai_provider_http_(?:429|502|503|504)$/.test(code) ||
+    error?.name === "TimeoutError" || error?.name === "AbortError" ||
+    error?.name === "TypeError";
+}
+
+function isProviderNetworkFailure(error) {
+  return error?.name === "TypeError" || error?.name === "TimeoutError" ||
+    error?.name === "AbortError" ||
+    /fetch failed|network|connection|dns|resolve|timeout/i.test(
+      typeof error?.message === "string" ? error.message : ""
+    );
+}
+
+export function createStoredNamedAdminAiProvider(env, providerName, createProvider) {
+  if (!Object.hasOwn(AI_PROVIDER_ENDPOINTS, providerName)) {
+    throw new TypeError("unsupported_admin_ai_provider");
+  }
+  const database = env?.ADMIN_DB;
+  const rootSecret = env?.BARQ_ADMIN_JWT_SECRET;
+  const ownerSubject = env?.BARQ_ADMIN_OWNER_SUBJECT;
+  if (!database || typeof database.prepare !== "function" ||
+      typeof rootSecret !== "string" || rootSecret.length < 32 ||
+      typeof ownerSubject !== "string" || !ownerSubject) return null;
+  const factory = createProvider || (async options =>
+    createOpenAiCompatibleAiProvider(options));
+  return Object.freeze({
+    async isConfigured(workspaceId) {
+      let id = workspaceId;
+      if (!id) {
+        const workspace = await database.prepare(
+          "SELECT id FROM admin_workspaces WHERE owner_subject = ? LIMIT 1"
+        ).bind(ownerSubject).first();
+        id = workspace?.id;
+      }
+      if (!id) return false;
+      const row = await database.prepare(
+        "SELECT 1 AS configured FROM admin_ai_provider_credentials WHERE workspace_id = ? AND provider = ? AND enabled = 1 LIMIT 1"
+      ).bind(id, providerName).first();
+      return Boolean(row?.configured);
+    },
+    async run(model, input = {}) {
+      const workspace = await database.prepare(
+        "SELECT id FROM admin_workspaces WHERE owner_subject = ? LIMIT 1"
+      ).bind(ownerSubject).first();
+      if (!workspace?.id) throw new Error("admin_ai_provider_not_configured");
+      const record = await database.prepare(
+        "SELECT ciphertext, nonce, key_version, chat_model, vision_model FROM admin_ai_provider_credentials WHERE workspace_id = ? AND provider = ? AND enabled = 1 LIMIT 1"
+      ).bind(workspace.id, providerName).first();
+      if (!record) throw new Error("admin_ai_provider_not_configured");
+      const apiKey = await decryptAdminAiProviderSecret(record, rootSecret);
+      const provider = await factory({
+        apiKey,
+        baseUrl: AI_PROVIDER_ENDPOINTS[providerName],
+        chatModel: record.chat_model,
+        visionModel: record.vision_model
+      });
+      if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
+      return provider.run(record.chat_model || model, input);
+    }
+  });
+}
+
+/**
+ * Gemini is the normal route. Groq is attempted only after a transient Gemini
+ * failure; network-level Groq failures become a safe, UI-actionable VPN code.
+ */
+export function createRoutedAdminAiProvider(env, fallbackProvider = null, createProvider) {
+  const gemini = createStoredNamedAdminAiProvider(env, "gemini", createProvider);
+  const groq = createStoredNamedAdminAiProvider(env, "groq", createProvider);
+  return Object.freeze({
+    async isConfigured(workspaceId) {
+      if (await gemini?.isConfigured(workspaceId)) return true;
+      return Boolean(fallbackProvider?.isAvailable?.() || fallbackProvider?.run);
+    },
+    async run(model, input = {}) {
+      if (gemini && await gemini.isConfigured()) {
+        try {
+          return await gemini.run(model, input);
+        } catch (primaryError) {
+          if (!isTransientProviderFailure(primaryError) ||
+              !groq || !await groq.isConfigured()) throw primaryError;
+          try {
+            return await groq.run(model, input);
+          } catch (backupError) {
+            if (isProviderNetworkFailure(backupError)) {
+              throw new Error("ai_provider_vpn_required");
+            }
+            throw backupError;
+          }
+        }
+      }
+      if (fallbackProvider?.run) return fallbackProvider.run(model, input);
+      throw new Error("admin_ai_provider_not_configured");
+    }
+  });
+}
+
 /**
  * Lazy, server-only provider. It resolves the owner's encrypted credential for
  * every operation so key changes take effect without a server restart.
