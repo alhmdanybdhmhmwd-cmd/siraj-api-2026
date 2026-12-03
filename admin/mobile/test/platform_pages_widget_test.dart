@@ -267,4 +267,48 @@ void main() {
     expect(
         find.text('سجّل الدخول بحساب المالك لإعداد الجدولة'), findsOneWidget);
   });
+
+  testWidgets('switching between every Admin page keeps the widget tree stable',
+      (tester) async {
+    await tester.pumpWidget(const BarqAdminApp());
+    await tester.pumpAndSettle();
+
+    Future<void> tapBottomTab(String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    // Exercise repeated in-place changes, not a fresh app mount per page.
+    for (final label in [
+      'المهام',
+      'الموافقات',
+      'السجل',
+      'المستخدمون',
+      'المجموعات',
+      'إدارة المنصة',
+      'الرئيسية',
+      'المستخدمون',
+      'الرئيسية',
+    ]) {
+      await tapBottomTab(label);
+    }
+
+    Future<void> openGrowthPage(String label) async {
+      await tester.tap(find.byTooltip('مساحة النمو والإطلاق'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await openGrowthPage('جاهزية الإطلاق');
+    await tapBottomTab('المهام');
+    await openGrowthPage('مسودات التسويق');
+    await tapBottomTab('الرئيسية');
+    await openGrowthPage('مؤشرات النمو');
+    await tapBottomTab('إدارة المنصة');
+    await tapBottomTab('المجموعات');
+    await tapBottomTab('الرئيسية');
+
+    expect(tester.takeException(), isNull);
+  });
 }

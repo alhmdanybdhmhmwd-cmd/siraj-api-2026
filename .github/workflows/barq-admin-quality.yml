@@ -629,7 +629,21 @@ jobs:
           sdk_path="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           printf "flutter.sdk=%s\nsdk.dir=%s\n" "$FLUTTER_ROOT" "$sdk_path" > android/local.properties
           cd android
-          bash gradlew :app:processDebugManifest --no-daemon --console=plain --stacktrace
+          for attempt in 1 2 3; do
+            if bash gradlew :app:processDebugManifest --no-daemon --console=plain --stacktrace 2>&1 | tee /tmp/barq-admin-manifest-gradle.log; then
+              exit 0
+            fi
+            if ! grep -Eqi 'status code 429|HTTP 429|Too Many Requests' /tmp/barq-admin-manifest-gradle.log; then
+              echo "Android manifest validation failed for a non-rate-limit reason." >&2
+              exit 1
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Maven Central rate-limited dependency resolution; retrying (attempt $((attempt + 1))/3)."
+              sleep 30
+            fi
+          done
+          echo "Android manifest validation remained blocked by Maven Central rate limiting." >&2
+          exit 1
 
       - name: Compile Android debug Kotlin sources without packaging an APK
         working-directory: admin/mobile/android

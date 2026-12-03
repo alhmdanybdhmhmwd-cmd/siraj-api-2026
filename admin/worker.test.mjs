@@ -1,5 +1,5 @@
 import test from "node:test";
-import worker, { validateAiProviderSettingsInput } from "./worker.js";
+import worker, { validateAiProviderSettingsInput, classifyAdminAiError } from "./worker.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,6 +7,19 @@ import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validat
 
 
 
+
+test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
+  assert.equal(classifyAdminAiError(new Error("ai_provider_http_401")), "ai_provider_http_401");
+  assert.equal(classifyAdminAiError(new Error("ai_provider_http_429")), "ai_provider_http_429");
+  assert.equal(classifyAdminAiError(new Error("assistant_empty_result")), "assistant_empty_result");
+  const decryptError = new Error("OperationError");
+  decryptError.name = "OperationError";
+  assert.equal(classifyAdminAiError(decryptError), "ai_provider_secret_decryption_failed");
+  const timeoutError = new Error("TimeoutError");
+  timeoutError.name = "TimeoutError";
+  assert.equal(classifyAdminAiError(timeoutError), "ai_provider_timeout");
+  assert.equal(classifyAdminAiError(new Error("provider key: do-not-expose")), "internal_error");
+});
 
 test("master owner login fails closed when the server-side owner code is not configured", async () => {
   let databaseCalls = 0;

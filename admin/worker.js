@@ -1119,6 +1119,25 @@ async function consumeAdminAuthRateLimit(env, bucketKey, maximum) {
   return Boolean(row);
 }
 
+export function classifyAdminAiError(error) {
+  const rawCode = error && typeof error.message === "string" ? error.message : "";
+  const knownErrorCodes = new Set([
+    "admin_ai_provider_not_configured",
+    "assistant_empty_result",
+    "ai_provider_invalid_response",
+    "ai_provider_empty_response",
+    "ai_image_model_not_configured",
+    "ai_provider_empty_image"
+  ]);
+  if (knownErrorCodes.has(rawCode)) return rawCode;
+  if (/^ai_provider_http_(?:4\d\d|5\d\d)$/.test(rawCode)) return rawCode;
+  if (error?.name === "OperationError") return "ai_provider_secret_decryption_failed";
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+    return "ai_provider_timeout";
+  }
+  return "internal_error";
+}
+
 function getAdminAiProvider(env) {
   // Prefer the owner-configured encrypted provider when present; retain the
   // platform AI binding as a backwards-compatible fallback.
@@ -2997,8 +3016,19 @@ async function handle(request, env) {
         conversationId, { model, sourceCount: sourceRefs.length });
       return response({ conversationId, answer: boundedAnswer, sources: sourceRefs }, 200, allowedOrigin);
     } catch (error) {
-      console.error("BARQ Brain chat request failed:", error);
-      return response({ error: "assistant_request_failed", conversationId, userMessageId }, 502, allowedOrigin);
+      const requestId = crypto.randomUUID();
+      const errorCode = classifyAdminAiError(error);
+      console.error("BARQ Brain chat request failed", { requestId, errorCode });
+      // The existing mobile client displays the error string. Include only a
+      // strict allowlisted diagnostic code so the owner can identify the cause
+      // without exposing provider messages, credentials, or request content.
+      return response({
+        error: "assistant_request_failed · " + errorCode,
+        errorCode,
+        requestId,
+        conversationId,
+        userMessageId
+      }, 502, allowedOrigin);
     }
   }
 

@@ -2161,11 +2161,17 @@ class _AdminHomePageState extends State<AdminHomePage>
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) {
+          // Async chat requests can finish after the dialog is dismissed.
+          // Never call the StatefulBuilder setter after its route is disposed.
+          void updateDialogState(VoidCallback update) {
+            if (dialogContext.mounted) setDialogState(update);
+          }
+
           Future<void> sendMessage() async {
             final prompt = controller.text.trim();
             if (prompt.isEmpty || sending) return;
             controller.clear();
-            setDialogState(() {
+            updateDialogState(() {
               messages.add({'role': 'user', 'content': prompt});
               sending = true;
             });
@@ -2199,7 +2205,10 @@ class _AdminHomePageState extends State<AdminHomePage>
               }
               if (response.statusCode != 200) {
                 throw Exception(
-                  (data['error'] ?? 'تعذر الحصول على رد المساعد').toString(),
+                  (data['error'] ?? 'تعذر الحصول على رد المساعد').toString() +
+                      ((data['requestId'] ?? '').toString().isEmpty
+                          ? ''
+                          : ' · رقم التشخيص: ' + data['requestId'].toString()),
                 );
               }
               if (conversationId == null || conversationId!.isEmpty) {
@@ -2217,18 +2226,18 @@ class _AdminHomePageState extends State<AdminHomePage>
                 }).join('\n');
                 answer += '\n\nالمصادر التي استند إليها:\n' + references;
               }
-              setDialogState(() {
+              updateDialogState(() {
                 messages.add({'role': 'assistant', 'content': answer});
               });
             } catch (error) {
-              setDialogState(() {
+              updateDialogState(() {
                 messages.add({
                   'role': 'error',
                   'content': error.toString().replaceFirst('Exception: ', ''),
                 });
               });
             } finally {
-              setDialogState(() => sending = false);
+              updateDialogState(() => sending = false);
             }
           }
 
@@ -2236,7 +2245,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             final prompt = controller.text.trim();
             if (prompt.isEmpty || sending) return;
             controller.clear();
-            setDialogState(() => sending = true);
+            updateDialogState(() => sending = true);
             final idempotencyKey =
                 '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
             try {
@@ -2300,18 +2309,18 @@ class _AdminHomePageState extends State<AdminHomePage>
               }
               final task = data['task'];
               if (task is! Map) throw Exception('لم يُرجع الخادم بطاقة المهمة');
-              setDialogState(() {
+              updateDialogState(() {
                 taskCards.add(Map<String, dynamic>.from(task));
               });
             } catch (error) {
-              setDialogState(() {
+              updateDialogState(() {
                 messages.add({
                   'role': 'error',
                   'content': error.toString().replaceFirst('Exception: ', ''),
                 });
               });
             } finally {
-              setDialogState(() => sending = false);
+              updateDialogState(() => sending = false);
             }
           }
 
@@ -2321,7 +2330,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               final latest = await _getJson(
                 '/v1/brain/conversations/$conversationId/tasks',
               );
-              setDialogState(() {
+              updateDialogState(() {
                 taskCards
                   ..clear()
                   ..addAll(
@@ -2370,7 +2379,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                                   messages.clear();
                                   await prefs.remove(
                                       'barq_admin_brain_conversation_id');
-                                  setDialogState(() {});
+                                  updateDialogState(() {});
                                 },
                           child: const Text('محادثة جديدة'),
                         ),
