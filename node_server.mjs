@@ -72,6 +72,8 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     AI: overrides.AI || null,
     ADMIN_AI: adminAi,
     DB: database,
+    // The Admin Worker uses its own explicit alias over the same libSQL adapter.
+    ADMIN_DB: database,
     JWT_SECRET: overrides.JWT_SECRET || source.JWT_SECRET,
     FCM_PROJECT_ID: source.FCM_PROJECT_ID,
     FCM_SERVICE_ACCOUNT_JSON: source.FCM_SERVICE_ACCOUNT_JSON,
