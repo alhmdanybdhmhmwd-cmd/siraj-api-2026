@@ -1,5 +1,5 @@
 import test from "node:test";
-import worker, { validateAiProviderSettingsInput, classifyAdminAiError } from "./worker.js";
+import worker, { classifyAdminAiError } from "./worker.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
