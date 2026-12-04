@@ -2174,9 +2174,51 @@ async function handle(request, env) {
     } catch (error) {
       console.warn("BARQ Admin health database probe failed:", correlationId);
     }
+
+    const aiProvider = getAdminAiProvider(env);
+    let aiStatus = "not_configured";
+    let aiReason = null;
+    let aiDurationMs = null;
+    if (await hasConfiguredAdminAi(env, workspace)) {
+      const aiStartedAt = Date.now();
+      try {
+        const result = await aiProvider.run(env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash", {
+          messages: [{ role: "user", content: "Reply with OK only." }],
+          max_tokens: 8,
+          requestTimeoutMs: 12000,
+          provider: "gemini"
+        });
+        const answer = typeof result?.response === "string"
+          ? result.response.trim()
+          : typeof result === "string" ? result.trim() : "";
+        if (!answer) throw new Error("assistant_empty_result");
+        aiStatus = "healthy";
+      } catch (error) {
+        aiStatus = "unavailable";
+        aiReason = classifyAdminAiError(error);
+        console.warn("BARQ Brain health probe failed", {
+          correlationId,
+          errorCode: aiReason,
+          provider: "gemini",
+          upstreamStatus: Number.isInteger(error?.status) ? error.status : undefined,
+          providerReason: ["RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
+            "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"]
+            .includes(error?.providerReason) ? error.providerReason : undefined
+        });
+      } finally {
+        aiDurationMs = Date.now() - aiStartedAt;
+      }
+    }
+
     const health = {
       adminDatabase: { status: databaseStatus, checkedAt },
-      aiBinding: { status: await hasConfiguredAdminAi(env, workspace) ? "configured_unverified" : "not_configured" },
+      aiBinding: {
+        status: aiStatus,
+        provider: "gemini",
+        reason: aiReason,
+        durationMs: aiDurationMs,
+        checkedAt
+      },
       taskQueue: { status: env.ADMIN_TASK_QUEUE ? "configured_unverified" : "not_configured" },
       deployment: { status: "unknown", reason: "deployment_provider_not_connected" },
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
@@ -2184,6 +2226,7 @@ async function handle(request, env) {
     try {
       await audit(env, workspace, actor, "platform.health.checked", "platform", "health", {
         correlationId, databaseStatus, aiBindingStatus: health.aiBinding.status,
+        aiReason, aiDurationMs,
         taskQueueStatus: health.taskQueue.status, deploymentStatus: health.deployment.status
       });
     } catch {
