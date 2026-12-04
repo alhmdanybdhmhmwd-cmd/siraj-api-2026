@@ -41,7 +41,7 @@ function inspectProviderErrorPayload(payload) {
     error.message
   ].filter(value => typeof value === "string").map(value => value.slice(0, 500));
   const joined = candidates.join(" ").toUpperCase();
-  const quota = /QUOTA_EXCEEDED|QUOTA_FAILURE|RESOURCE_EXHAUSTED|CURRENT QUOTA|QUOTA LIMIT/.test(joined);
+  const quota = /QUOTA_EXCEEDED|QUOTA_FAILURE|CURRENT QUOTA|QUOTA LIMIT|EXCEEDED YOUR CURRENT QUOTA/.test(joined);
   const rateLimited = !quota && /RATE_LIMIT_EXCEEDED|USER_RATE_LIMIT_EXCEEDED|TOO MANY REQUESTS|RATE LIMIT/.test(joined);
   const reason = candidates.map(value => value.toUpperCase().match(/[A-Z][A-Z0-9_]{2,63}/g) || [])
     .flat().find(value => /^(RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|QUOTA_FAILURE|RATE_LIMIT_EXCEEDED|USER_RATE_LIMIT_EXCEEDED|TOO_MANY_REQUESTS)$/.test(value)) || null;
