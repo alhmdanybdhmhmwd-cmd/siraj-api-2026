@@ -3971,7 +3971,6 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
   const workspaces = await env.ADMIN_DB.prepare(
     "SELECT id FROM admin_workspaces LIMIT 20"
   ).all();
-  const deniedDecisions = policyDecisions.filter(decision => !decision.allowed);
   const requiredActionsAllowed = requiredActions.every(action =>
     policyDecisions.find(decision => decision.action === action)?.allowed === true
   );
