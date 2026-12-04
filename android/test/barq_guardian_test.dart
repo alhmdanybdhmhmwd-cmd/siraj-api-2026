@@ -45,7 +45,8 @@ void main() {
     expect(barqGuardianAreaForPath('/api/groups/1'), 'groups');
     expect(barqGuardianAreaForPath('/api/statuses'), 'spark');
     expect(barqGuardianAreaForPath('/api/media'), 'media');
-    expect(barqGuardianAreaForPath('/api/profile'), 'unknown');
+    expect(barqGuardianAreaForPath('/api/profile'), 'profile');
+    expect(barqGuardianAreaForPath('/api/profile/photo'), 'media');
   });
 
   test('Guardian error type contains only a bounded type name', () {
