@@ -104,6 +104,18 @@ test("Guardian retries one transient network failure and accepts recovery", asyn
   });
 });
 
+test("Guardian stops after two failed network probe attempts", async () => {
+  let calls = 0;
+  const result = await probeBarqApiHealth(
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => { calls++; throw new TypeError("network unavailable"); }
+  );
+  assert.equal(calls, 2);
+  assert.deepEqual(result, {
+    status: "down", reasonCode: "barq_api_health_unreachable", confidence: "high"
+  });
+});
+
 test("Guardian does not retry permanent client errors", async () => {
   let calls = 0;
   const result = await probeBarqApiHealth(
