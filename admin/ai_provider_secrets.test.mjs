@@ -220,7 +220,7 @@ test("Gemini provider uses a bounded request timeout and total budget", async ()
   assert.deepEqual(await provider.run("ignored-model", {
     messages: [{ role: "user", content: "hello" }]
   }), { response: "OK" });
-  assert.equal(providerOptions.requestTimeoutMs, 30000);
+  assert.equal(providerOptions.requestTimeoutMs, 70000);
   assert.equal(providerOptions.requestBudgetMs, 75000);
   assert.equal(providerOptions.retryTimeoutRetries, 0);
   assert.equal(providerOptions.retry503Attempts, 2);
