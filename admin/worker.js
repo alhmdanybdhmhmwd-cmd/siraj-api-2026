@@ -1064,6 +1064,8 @@ async function consumeAdminAuthRateLimit(env, bucketKey, maximum) {
 }
 
 export function classifyAdminAiError(error) {
+  if (error?.providerFailure === "quota_exceeded") return "ai_provider_quota_exceeded";
+  if (error?.providerFailure === "rate_limited") return "ai_provider_rate_limited";
   const rawCode = error && typeof error.message === "string" ? error.message : "";
   const knownErrorCodes = new Set([
     "admin_ai_provider_not_configured",
@@ -2938,7 +2940,20 @@ async function handle(request, env) {
     } catch (error) {
       const requestId = crypto.randomUUID();
       const errorCode = classifyAdminAiError(error);
-      console.error("BARQ Brain chat request failed", { requestId, errorCode });
+      console.error("BARQ Brain chat request failed", {
+        requestId,
+        errorCode,
+        provider: ["gemini", "groq"].includes(error?.provider) ? error.provider : "unknown",
+        model: typeof error?.model === "string" ? error.model.slice(0, 120) : undefined,
+        upstreamStatus: Number.isInteger(error?.status) ? error.status : undefined,
+        providerReason: ["RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
+          "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"]
+          .includes(error?.providerReason) ? error.providerReason : undefined,
+        retryAfterMs: Number.isInteger(error?.retryAfterMs) ? error.retryAfterMs : undefined,
+        upstreamRequestId: typeof error?.upstreamRequestId === "string" &&
+          /^[A-Za-z0-9._:-]{1,128}$/.test(error.upstreamRequestId)
+          ? error.upstreamRequestId : undefined
+      });
       // The existing mobile client displays the error string. Include only a
       // strict allowlisted diagnostic code so the owner can identify the cause
       // without exposing provider messages, credentials, or request content.
