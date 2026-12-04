@@ -67,7 +67,7 @@ test("shared BARQ Worker cron invokes Admin monitoring while preserving isolated
   assert.equal(results.length, 2);
   assert.equal(results[0].status, "fulfilled");
   assert.equal(results[1].status, "fulfilled");
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 2);
   assert.equal(writes[0].args[2], "healthy");
 });
 
@@ -175,10 +175,16 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
     }
   );
   assert.deepEqual(result, { processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 0 });
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 2);
   assert.match(writes[0].sql, /source_id, status, scope/);
   assert.equal(writes[0].args[2], "healthy");
   assert.equal(writes[0].args[4], "high");
+  assert.match(writes[1].sql, /INSERT INTO admin_audit_events/);
+  assert.equal(writes[1].args[4], "guardian.policy.evaluated");
+  const policyAudit = JSON.parse(writes[1].args[7]);
+  assert.equal(policyAudit.decisions.length, 3);
+  assert.equal(policyAudit.decisions.every(decision => decision.allowed), true);
+  assert.equal(policyAudit.decisions.some(decision => /secret|token|url/i.test(JSON.stringify(decision))), false);
 
   const ordinary = buildAssistantMessages(
     { title: "مرحبا", description: "كيف حالك؟" },
@@ -217,7 +223,7 @@ test("Guardian detects mobile app failures even when the API probe target is not
   assert.deepEqual(result, {
     processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 3
   });
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 2);
   assert.equal(writes[0].args[1], "workspace-mobile");
   assert.equal(writes[0].args[2], "degraded");
   assert.equal(writes[0].args[4], "high");
@@ -248,7 +254,7 @@ test("Guardian does not downgrade platform health for one isolated mobile error"
     async () => ({ ok: true, status: 200 })
   );
   assert.equal(result.mobileErrorCount, 1);
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 2);
   assert.equal(writes[0].args[2], "healthy");
   assert.equal(writes[0].args[5], "barq_api_health_ok");
 });
