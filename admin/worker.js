@@ -486,12 +486,12 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
   const asksBarq = asksBothProjects || barqProjectMention;
   // Product names alone are not a request for a roadmap. Avoid injecting a long
   // status report into ordinary questions about either app or BARQ Brain.
-  const asksRoadmap = /(phase|stage|roadmap|progress|status|where are we|how far|current phase|مرحلة|مراحل|تقدم|وصلنا|وين وصل|أين وصل|الخطة|خطة|خارطة|آخر تحديث)/i.test(taskText);
+  const asksRoadmap = /(phase|stage|roadmap|progress|status|where are we|how far|current phase|مرحلة|مراحل|تقدم|وصلنا|وين وصل|أين وصل|الخطة|خطة|خارطة|آخر تحديث|آخر ما اتفقنا|اتفقنا عليه|ما الذي أنجزناه|ماذا أنجزنا|ما أنجزناه|المنجز|المتبقي|الخطوة التالية)/i.test(taskText);
   const includeAdminRoadmap = asksRoadmap && (asksAdmin || (!asksBarq && selectedProject === "BARQ_ADMIN"));
   const includeBarqRoadmap = asksRoadmap && (asksBarq || (!asksAdmin && selectedProject === "BARQ"));
   const roadmapLines = [];
   if (includeAdminRoadmap) roadmapLines.push(
-    "BARQ ADMIN ROADMAP STATUS SNAPSHOT — owner project ledger reviewed 2026-12-04; last documented status, not live CI:",
+    "BARQ ADMIN ROADMAP STATUS SNAPSHOT — owner project ledger reviewed 2026-12-05; last documented status, not live CI:",
     "Stage 0 — governance, product identity and separation: foundation documented; preserve approvals and strict product separation.",
     "Stage 1 — owner identity, sessions and security: core code exists; Preview and real-device acceptance remain open.",
     "Stage 2 — project workspace, tasks and resume: implemented with tests; Preview and multi-device recovery acceptance remain open.",
