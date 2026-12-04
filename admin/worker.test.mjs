@@ -141,13 +141,14 @@ test("BARQ Brain carries concise project identity into ordinary chat without inj
 
 test("BARQ Brain uses recent user turns to resolve follow-ups and retrieve relevant knowledge", () => {
   const history = [
+    { role: "user", content: "سؤال قديم عن الطقس" },
     { role: "user", content: "أريد تحسين ذاكرة BARQ Brain ودقته" },
     { role: "assistant", content: "سأفحص الذاكرة" },
     { role: "user", content: "راجع آخر نشر PR50" },
     { role: "assistant", content: "تمت المراجعة" },
     { role: "user", content: "أريد أن يتذكر قرارات المشروع" },
     { role: "assistant", content: "حاضر" },
-    { role: "user", content: "سؤال قديم عن الطقس" }
+    { role: "user", content: "سؤال عن حالة الحساب" }
   ];
   const query = buildKnowledgeRetrievalQuery(history, "طيب واصل");
   assert.ok(query.startsWith("طيب واصل"));
