@@ -3958,7 +3958,7 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
   // A single transient client-side exception must not mark the whole platform degraded.
   // Require a small burst before escalating mobile-only signals into service health.
   const mobileErrorThreshold = 3;
-  const allowedMobileAreas = new Set(["startup", "runtime", "auth", "chat", "groups", "media", "contacts", "spark", "sync", "notifications", "ui", "unknown"]);
+  const allowedMobileAreas = new Set(["startup", "runtime", "auth", "chat", "groups", "media", "contacts", "spark", "sync", "notifications", "profile", "ui", "unknown"]);
   const mobileAreaNames = [...new Set(mobileAreas
     .filter(item => Number(item.total) > 0 && allowedMobileAreas.has(String(item.area)))
     .map(item => String(item.area)))].sort().slice(0, 4);
