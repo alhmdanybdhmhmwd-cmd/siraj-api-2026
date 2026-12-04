@@ -3955,14 +3955,25 @@ export function evaluateGuardianActionPolicy(action) {
 
 export async function runScheduledGuardianChecks(env, now = new Date(), fetchImpl = fetch) {
   const requiredActions = ["probe_barq_api_health", "collect_mobile_diagnostics", "record_health_observation"];
-  if (!requiredActions.every(action => evaluateGuardianActionPolicy(action).allowed)) {
-    return { processed: 0, skipped: "guardian_policy_denied" };
-  }
+  const policyDecisions = requiredActions.map(action => ({
+    action,
+    ...evaluateGuardianActionPolicy(action)
+  }));
   if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
-  const hasApiTarget = validateGuardianHealthUrl(env.BARQ_API_HEALTH_URL).ok;
   const workspaces = await env.ADMIN_DB.prepare(
     "SELECT id FROM admin_workspaces LIMIT 20"
   ).all();
+  const deniedDecisions = policyDecisions.filter(decision => !decision.allowed);
+  if (deniedDecisions.length) {
+    for (const workspace of workspaces.results || []) {
+      await audit(env, workspace.id,
+        { subject: "barq-brain-guardian", deviceId: "server-scheduler" },
+        "guardian.policy.evaluated", "guardian_run", now.toISOString(),
+        { decisions: policyDecisions.map(({ action, allowed, mode, reasonCode }) => ({ action, allowed, mode, reasonCode })) });
+    }
+    return { processed: 0, skipped: "guardian_policy_denied" };
+  }
+  const hasApiTarget = validateGuardianHealthUrl(env.BARQ_API_HEALTH_URL).ok;
   let mobileAreas = [];
   let mobileDiagnosticsAvailable = false;
   try {
@@ -4012,6 +4023,10 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
       ON CONFLICT(workspace_id, source_id, observed_at) DO NOTHING
     `).bind(crypto.randomUUID(), workspace.id, status, observedAt,
       confidence, reasonCode, crypto.randomUUID()).run();
+    await audit(env, workspace.id,
+      { subject: "barq-brain-guardian", deviceId: "server-scheduler" },
+      "guardian.policy.evaluated", "guardian_run", observedAt,
+      { decisions: policyDecisions.map(({ action, allowed, mode, reasonCode }) => ({ action, allowed, mode, reasonCode })) });
     processed++;
   }
   return {
