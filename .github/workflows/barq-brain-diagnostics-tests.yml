@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/gemini-429-diagnostics-retry-2026-12-04
+      - fix/gemini-request-budget-2026-12-04
     paths:
       - "admin/ai_provider_secrets.js"
       - "admin/ai_provider_secrets.test.mjs"
