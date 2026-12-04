@@ -192,15 +192,18 @@ test("mobile diagnostic records are deleted after the 30-day retention window", 
   assert.match(statement, /-30 days/);
 });
 
-test("scheduled rate-limit cleanup also removes expired transcription limiter rows", async () => {
+test("scheduled rate-limit cleanup removes expired rows from initialized tables", async () => {
   const statements = [];
   const env = {
     DB: {
       prepare(sql) {
         statements.push(sql);
         return {
-          bind(cutoff) {
-            assert.equal(cutoff, 1_700_000_000 - 86_400);
+          bind(value) {
+            if (sql.includes("sqlite_master")) {
+              return { async first() { return { present: 1 }; } };
+            }
+            assert.equal(value, 1_700_000_000 - 86_400);
             return { async run() { return { meta: { changes: 2 } }; } };
           }
         };
@@ -213,6 +216,34 @@ test("scheduled rate-limit cleanup also removes expired transcription limiter ro
     recovery_rate_limits: 2,
     transcription_rate_limits: 2
   });
-  assert.equal(statements.length, 3);
+  assert.equal(statements.filter(sql => sql.includes("sqlite_master")).length, 3);
+  assert.equal(statements.filter(sql => sql.includes("DELETE FROM")).length, 3);
   assert.ok(statements.some(sql => sql.includes("DELETE FROM transcription_rate_limits")));
+});
+
+test("scheduled rate-limit cleanup skips an uninitialized transcription table", async () => {
+  const deletes = [];
+  const env = {
+    DB: {
+      prepare(sql) {
+        return {
+          bind(value) {
+            if (sql.includes("sqlite_master")) {
+              return { async first() { return value === "transcription_rate_limits" ? null : { present: 1 }; } };
+            }
+            deletes.push(sql);
+            return { async run() { return { meta: { changes: 1 } }; } };
+          }
+        };
+      }
+    }
+  };
+  const result = await workerModule.cleanupExpiredRateLimits(env, 1_700_000_000_000);
+  assert.deepEqual(result, {
+    login_rate_limits: 1,
+    recovery_rate_limits: 1,
+    transcription_rate_limits: 0
+  });
+  assert.equal(deletes.length, 2);
+  assert.ok(!deletes.some(sql => sql.includes("transcription_rate_limits")));
 });
