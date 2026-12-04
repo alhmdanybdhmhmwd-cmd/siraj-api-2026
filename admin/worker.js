@@ -3908,30 +3908,35 @@ export async function probeBarqApiHealth(env, fetchImpl = fetch) {
   if (!configured.ok) {
     return { status: "unknown", reasonCode: configured.error, confidence: "none" };
   }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
-  try {
-    const result = await fetchImpl(configured.url, {
-      method: "GET",
-      redirect: "error",
-      headers: { accept: "application/json" },
-      signal: controller.signal
-    });
-    if (result.ok) return { status: "healthy", reasonCode: "barq_api_health_ok", confidence: "high" };
-    return {
-      status: result.status >= 500 ? "down" : "degraded",
-      reasonCode: "barq_api_http_" + String(result.status),
-      confidence: "high"
-    };
-  } catch (error) {
-    return {
-      status: "down",
-      reasonCode: error?.name === "AbortError" ? "barq_api_health_timeout" : "barq_api_health_unreachable",
-      confidence: "high"
-    };
-  } finally {
-    clearTimeout(timeout);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const result = await fetchImpl(configured.url, {
+        method: "GET",
+        redirect: "error",
+        headers: { accept: "application/json" },
+        signal: controller.signal
+      });
+      if (result.ok) return { status: "healthy", reasonCode: "barq_api_health_ok", confidence: "high" };
+      if (result.status >= 500 && attempt === 0) continue;
+      return {
+        status: result.status >= 500 ? "down" : "degraded",
+        reasonCode: "barq_api_http_" + String(result.status),
+        confidence: "high"
+      };
+    } catch (error) {
+      if (attempt === 0) continue;
+      return {
+        status: "down",
+        reasonCode: error?.name === "AbortError" ? "barq_api_health_timeout" : "barq_api_health_unreachable",
+        confidence: "high"
+      };
+    } finally {
+      clearTimeout(timeout);
+    }
   }
+  return { status: "down", reasonCode: "barq_api_health_unreachable", confidence: "high" };
 }
 
 export async function runScheduledGuardianChecks(env, now = new Date(), fetchImpl = fetch) {
