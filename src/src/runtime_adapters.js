@@ -64,7 +64,8 @@ function createProviderHttpError(response, metadata = {}) {
     let payload = null;
     try { payload = JSON.parse(text.slice(0, 16384)); } catch {}
     const inspected = inspectProviderErrorPayload(payload);
-    error.providerFailure = inspected.failure;
+    error.providerFailure = inspected.failure ||
+      (error.retryAfterMs !== null && response.status === 429 ? "rate_limited" : null);
     error.providerReason = inspected.reason;
     return error;
   });
@@ -107,8 +108,8 @@ export function createChatCompletionsTransport({
     "Content-Type": "application/json",
     "Accept": "application/json"
   };
-  const readJson = async response => {
-    if (!response.ok) throw await createProviderHttpError(response, { provider });
+  const readJson = async (response, model) => {
+    if (!response.ok) throw await createProviderHttpError(response, { provider, model });
     try { return await response.json(); }
     catch { throw new Error("ai_provider_invalid_response"); }
   };
@@ -209,7 +210,7 @@ export function createChatCompletionsTransport({
         }
         break;
       }
-      const payload = await readJson(response);
+      const payload = await readJson(response, selectedModel);
       const content = payload?.choices?.[0]?.message?.content;
       const answer = typeof content === "string"
         ? content.trim()
