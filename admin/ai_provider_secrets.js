@@ -1,4 +1,4 @@
-import { createOpenAiCompatibleAiProvider } from "../src/src/runtime_adapters.js";
+import { createChatCompletionsTransport } from "../src/src/runtime_adapters.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -105,7 +105,7 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
       typeof rootSecret !== "string" || rootSecret.length < 32 ||
       typeof ownerSubject !== "string" || !ownerSubject) return null;
   const factory = createProvider || (async options =>
-    createOpenAiCompatibleAiProvider(options));
+    createChatCompletionsTransport(options));
   return Object.freeze({
     async isConfigured(workspaceId) {
       let id = workspaceId;
