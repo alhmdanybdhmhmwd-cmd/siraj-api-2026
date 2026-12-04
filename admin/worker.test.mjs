@@ -79,7 +79,10 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /8e2c8984542cf9b490e1535d16fb16724eb9f116/);
   assert.match(system, /completed SUCCESS/);
   assert.match(system, /configured \/health\/ready check succeeded/);
-  assert.match(system, /PR50 deployment .* completed SUCCESS/);\n  assert.match(system, /BARQ API Preview is Online with one running replica/);\n  assert.match(system, /transcription_rate_limits/);\n  assert.match(system, /Media storage credentials/);
+  assert.match(system, /PR50 deployment .* completed SUCCESS/);
+  assert.match(system, /BARQ API Preview is Online with one running replica/);
+  assert.match(system, /transcription_rate_limits/);
+  assert.match(system, /Media storage credentials/);
   assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
   assert.match(system, /PR48.*not the latest deployment/);
   assert.match(system, /no actual BARQ Brain conversation test after the PR50 deployment/);
