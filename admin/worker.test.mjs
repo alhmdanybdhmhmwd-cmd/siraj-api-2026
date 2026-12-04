@@ -82,9 +82,9 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /PR50 deployment .* completed SUCCESS/);
   assert.match(system, /BARQ API Preview is Online with one running replica/);
   assert.match(system, /transcription_rate_limits/);
-  assert.match(system, /Media storage credentials/);
+  assert.match(system, /media-storage credentials/);
   assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
-  assert.match(system, /PR48.*not the latest deployment/);
+  assert.match(system, /Never present PR48 or PR49 as the latest deployment/);
   assert.match(system, /no actual BARQ Brain conversation test after the PR50 deployment/);
   assert.match(messages[1].content, /Workspace label: admin-foundation \(this is not a roadmap stage\)/);
   assert.doesNotMatch(messages[1].content, /Current phase: admin-foundation/);
@@ -144,7 +144,7 @@ test("BARQ Brain uses recent user turns to resolve follow-ups and retrieve relev
     { role: "user", content: "سؤال قديم عن الطقس" },
     { role: "user", content: "أريد تحسين ذاكرة BARQ Brain ودقته" },
     { role: "assistant", content: "سأفحص الذاكرة" },
-    { role: "user", content: "راجع آخر نشر PR50" },
+    { role: "user", content: "أين وصلنا في مراحل BARQ Admin؟" },
     { role: "assistant", content: "تمت المراجعة" },
     { role: "user", content: "أريد أن يتذكر قرارات المشروع" },
     { role: "assistant", content: "حاضر" },
@@ -153,7 +153,7 @@ test("BARQ Brain uses recent user turns to resolve follow-ups and retrieve relev
   const query = buildKnowledgeRetrievalQuery(history, "طيب واصل");
   assert.ok(query.startsWith("طيب واصل"));
   assert.match(query, /أريد أن يتذكر قرارات المشروع/);
-  assert.match(query, /راجع آخر نشر PR50/);
+  assert.match(query, /أين وصلنا في مراحل BARQ Admin/);
   assert.doesNotMatch(query, /سؤال قديم عن الطقس/);
   assert.doesNotMatch(query, /سأفحص الذاكرة|تمت المراجعة|حاضر/);
 
