@@ -1,5 +1,5 @@
 import test from "node:test";
-import worker, { validateAiProviderSettingsInput, classifyAdminAiError } from "./worker.js";
+import worker, { classifyAdminAiError } from "./worker.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -172,7 +172,7 @@ test("platform configuration inventory exposes presence flags only and is owner-
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
   assert.match(route, /adminDatabaseConfigured: Boolean\(env\.ADMIN_DB\)/);
-  assert.match(route, /aiBindingConfigured: Boolean\(env\.ADMIN_AI\)/);
+  assert.match(route, /aiBindingConfigured: await hasConfiguredAdminAi\(env, workspace\)/);
   assert.match(route, /taskQueueConfigured: Boolean\(env\.ADMIN_TASK_QUEUE\)/);
   assert.match(route, /mediaBucketVariableConfigured: Boolean\(env\.TIGRIS_BUCKET\)/);
   assert.match(route, /ownerIdentityConfigured: Boolean\(env\.BARQ_ADMIN_OWNER_EMAIL \|\| env\.BARQ_ADMIN_OWNER_SUBJECT\)/);
@@ -970,7 +970,7 @@ test("dead-letter delivery requeues an abandoned task when the server queue is a
   const sent = [];
   const env = {
     ADMIN_TASK_QUEUE: { async send(payload) { sent.push(payload); } },
-    ADMIN_AI: {},
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },},
     ADMIN_DB: {
       prepare(sql) { return { bind(...args) { return {
         async first() { calls.push({ sql, args, kind: "first" }); return { status: "running", lease_active: 0 }; },
@@ -995,7 +995,7 @@ test("dead-letter recovery retries when queue publishing fails and keeps the tas
   const calls = [];
   const env = {
     BARQ_ADMIN_TASK_QUEUE_NAME: "admin-tasks-custom",
-    ADMIN_AI: {},
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },},
     ADMIN_TASK_QUEUE: { async send(payload) { calls.push({ kind: "send", payload }); throw new Error("queue_unavailable"); } },
     ADMIN_DB: {
       prepare(sql) { return { bind(...args) { return {
@@ -1053,7 +1053,7 @@ test("duplicate task delivery waits for the active lease owner without invoking 
   const actions = [];
   let claimAttempted = false;
   const env = {
-    ADMIN_AI: { async run() { throw new Error("duplicate_worker_must_not_run_ai"); } },
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; }, async run() { throw new Error("duplicate_worker_must_not_run_ai"); } },
     ADMIN_DB: {
       prepare(sql) {
         return { bind(...args) { return {
@@ -1160,7 +1160,7 @@ test("worker crash after claiming a task is recovered after lease expiry without
   };
   const env = {
     ADMIN_DB: db,
-    ADMIN_AI: {
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },
       async run() {
         aiCalls += 1;
         return { response: "Recovered once after the expired lease." };
@@ -1279,7 +1279,7 @@ test("stale worker cannot overwrite a task after a newer lease owner completes",
   };
   const env = {
     ADMIN_DB: db,
-    ADMIN_AI: {
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },
       async run() {
         aiCalls += 1;
         if (aiCalls === 1) {
@@ -1462,31 +1462,4 @@ test("platform audit listing is searchable, bounded, paginated, and omits actor 
   assert.match(route, /target_id/);
   assert.doesNotMatch(route, /actor_subject|actor_device_id|password|token|private_messages|media/);
   assert.match(route, /invalid_audit_query/);
-});
-
-test("BARQ Brain provider settings validate keys, HTTPS endpoints, and bounded models", () => {
-  const valid = validateAiProviderSettingsInput({
-    apiKey: "sk-test-key-material-123456",
-    baseUrl: "https://api.openai.com/v1",
-    chatModel: "gpt-4o-mini",
-    visionModel: "gpt-4o-mini"
-  });
-  assert.equal(valid.ok, true);
-  assert.equal(valid.value.baseUrl, "https://api.openai.com/v1");
-  assert.equal(validateAiProviderSettingsInput({
-    apiKey: "sk-test-key-with whitespace-123",
-    baseUrl: "https://api.openai.com/v1"
-  }).error, "invalid_ai_provider_key");
-  assert.equal(validateAiProviderSettingsInput({
-    apiKey: "short",
-    baseUrl: "https://api.openai.com/v1"
-  }).ok, false);
-  assert.equal(validateAiProviderSettingsInput({
-    apiKey: "sk-test-key-material-123456",
-    baseUrl: "http://untrusted.example/v1"
-  }).error, "invalid_ai_provider_url");
-  assert.equal(validateAiProviderSettingsInput({
-    apiKey: "sk-test-key-material-123456",
-    baseUrl: "https://user:pass@api.openai.com/v1"
-  }).error, "invalid_ai_provider_url");
 });
