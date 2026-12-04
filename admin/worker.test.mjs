@@ -220,7 +220,8 @@ test("BARQ Brain uses recent user turns to resolve follow-ups and retrieve relev
     { current_project: "BARQ Admin", current_phase: "admin-foundation" },
     []
   );
-  assert.match(followUp[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
+  assert.match(followUp[0].content, /No phase report requested/);
+  assert.doesNotMatch(followUp[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
 });
 
 test("BARQ Brain uses the latest Preview deployment and keeps the two projects distinct", () => {
