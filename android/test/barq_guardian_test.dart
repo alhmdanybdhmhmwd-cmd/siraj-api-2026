@@ -12,7 +12,7 @@ void main() {
   });
 
   test('Guardian error type contains only a bounded type name', () {
-    expect(barqGuardianSafeErrorType(TimeoutException('private text')), 'TimeoutException');
+    expect(barqGuardianSafeErrorType(const TimeoutException('private text')), 'TimeoutException');
     expect(barqGuardianSafeErrorType(StateError('phone number 12345')), 'StateError');
     expect(barqGuardianSafeErrorType(null), 'UnknownError');
     expect(barqGuardianSafeErrorType(FormatException('secret')), 'FormatException');
