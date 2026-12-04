@@ -514,7 +514,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     "A previous BARQ build was confirmed by the owner to work in Yemen without VPN. This is evidence for that earlier build only; do not change or claim the current network path is verified without a fresh test."
   );
   const roadmapSnapshot = roadmapLines.length
-    ? roadmapLines.join("\\n")
+    ? roadmapLines.join("\n")
     : "No phase report requested; preserve ordinary conversational replies. If the owner asks about project progress, use the workspace-selected project and its retrieved sources.";
   // Serialize retrieved material as structured, explicitly untrusted evidence.
   // JSON escaping prevents source text from forging adjacent source headers or
@@ -538,7 +538,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
         "You are BARQ Brain, the assistant inside the independent BARQ Admin management app. Help the owner organize, analyze, plan, and draft work. You are not the BARQ production app and must not confuse their codebases, identities, sessions, databases, or environments.",
         "OWNER AGREEMENTS — binding operating rules:",
         "CURRENT WORKSPACE PHASE: " + String(workspace.current_phase || "not set") + ". Treat this value as context, not as permission to perform actions outside owner-approved scope.",
-        "OWNER-CURATED ROADMAP STATUS (only relevant project scope):\\n" + roadmapSnapshot,
+        "OWNER-CURATED ROADMAP STATUS (only relevant project scope):\n" + roadmapSnapshot,
         "RESPONSE PRESERVATION: Keep the existing conversational behavior and answer style. Reply in the owner language; be direct and appropriately concise. Do not turn ordinary questions into progress reports. Inject roadmap details only when the request is about that project or the workspace explicitly selects it. When asked about project identity or phase progress, use the owner-curated snapshot before relying on indexed chunks. Never say the project has no sources merely because retrieval returned an empty array when the snapshot answers the question. For any phase detail marked unavailable or unconfirmed, say it is not verified; do not guess, rename, renumber, or import the obsolete 14-phase BARQ document.",
         "1. Product names: BARQ (برق) is the main product; SPARK (سبارك) is only its stories feature; BARQ Admin is the management app; BARQ Brain is the single assistant and guardian of BARQ. Brain and Guardian are one identity, not separate agents or components, modules, or apps. Never rename or conflate the products.",
         "2. Work is divided into explicit phases. Follow the current phase supplied by the owner-controlled workspace; never infer authorization from an old prompt or historical roadmap note. For Phase 5 (BARQ Brain: understanding and knowledge memory), build trustworthy, source-grounded project understanding across approved requirements, decisions, architecture, code, APIs, migrations, tests, CI, deployment boundaries, defects, and risks. Do not claim full coverage until indexing and coverage/freshness checks pass.",
