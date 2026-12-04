@@ -88,6 +88,22 @@ test("Guardian retries one transient API 503 and accepts recovery", async () => 
   });
 });
 
+test("Guardian retries one transient network failure and accepts recovery", async () => {
+  let calls = 0;
+  const result = await probeBarqApiHealth(
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => {
+      calls++;
+      if (calls === 1) throw new TypeError("temporary network failure");
+      return { ok: true, status: 200 };
+    }
+  );
+  assert.equal(calls, 2);
+  assert.deepEqual(result, {
+    status: "healthy", reasonCode: "barq_api_health_ok", confidence: "high"
+  });
+});
+
 test("Guardian does not retry permanent client errors", async () => {
   let calls = 0;
   const result = await probeBarqApiHealth(
