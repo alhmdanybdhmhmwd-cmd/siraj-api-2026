@@ -29,6 +29,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:http/http.dart' as http;
 import 'package:crypto/crypto.dart' as crypto;
 import 'barq_identity.dart';
+import 'barq_guardian.dart';
 
 const Color gold = Color(0xFFD6AD55);
 // Production remains the safe default. Select isolated preview origins at build time
@@ -596,6 +597,10 @@ class BarqTranslator {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  BarqGuardian.initialize(
+    apiBaseProvider: () => apiBase,
+    tokenProvider: () => Api.token,
+  );
   await Firebase.initializeApp();
   await SirajPush.initializeLocalNotifications();
   FirebaseMessaging.onBackgroundMessage(barqFcmBackgroundHandler);
@@ -1241,6 +1246,11 @@ class Api {
           throw UnsupportedError('HTTP method is not supported: $method');
       }
     } catch (e) {
+      unawaited(BarqGuardian.record(
+        category: 'network_error',
+        area: barqGuardianAreaForPath(path),
+        error: e,
+      ));
       throw Exception('NETWORK_DIAGNOSTIC: ${e.runtimeType}: $e');
     }
 
@@ -1255,6 +1265,13 @@ class Api {
         : <String, dynamic>{};
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode >= 500) {
+        unawaited(BarqGuardian.record(
+          category: 'network_error',
+          area: barqGuardianAreaForPath(path),
+          error: StateError('HttpServer${response.statusCode}'),
+        ));
+      }
       final message = data['error'] ?? data['message'] ?? 'حدث خطأ (${response.statusCode})';
       if (response.statusCode == 404 && message.toString().toLowerCase().contains('route')) {
         throw Exception('مسار غير موجود في الخادم: $method $path');
@@ -1276,6 +1293,7 @@ class Api {
     token = data['token']?.toString();
     if (token == null || token!.isEmpty) throw Exception('لم يستلم التطبيق رمز الدخول من الخادم.');
     await storage.write(key: 'siraj_token', value: token);
+    unawaited(BarqGuardian.flush(apiBase: apiBase, token: token));
     final user = _map(data['user']);
     await _cacheUser(user);
     return user;
@@ -1303,6 +1321,7 @@ class Api {
     if (token == null || token!.isEmpty) throw Exception('لم يستلم التطبيق رمز الدخول من الخادم.');
     lastRecoveryCode = data['recoveryCode']?.toString();
     await storage.write(key: 'siraj_token', value: token);
+    unawaited(BarqGuardian.flush(apiBase: apiBase, token: token));
     final user = _map(data['user']);
     await _cacheUser(user);
     return user;
@@ -3732,6 +3751,7 @@ class _StartupPageState extends State<StartupPage> {
       Api.token = saved;
       try {
         final user = await Api.me();
+        unawaited(BarqGuardian.flush(apiBase: apiBase, token: Api.token));
         await SirajPush.loadCachedPreferences();
         await SirajPush.register();
         // اتصال REST عبر Vercel هو المسار المعتمد لتجنب workers.dev على الشبكات المقيدة.
