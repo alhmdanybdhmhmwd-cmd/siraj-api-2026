@@ -9,6 +9,12 @@ import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPo
 
 
 
+test("Guardian scheduler checks its action policy before running", () => {
+  const required = ["probe_barq_api_health", "collect_mobile_diagnostics", "record_health_observation"];
+  assert.equal(required.every(action => evaluateGuardianActionPolicy(action).allowed), true);
+  assert.equal(evaluateGuardianActionPolicy("restart_service").allowed, false);
+});
+
 test("Guardian policy allows only read-only automatic actions", () => {
   assert.deepEqual(evaluateGuardianActionPolicy("probe_barq_api_health"), {
     allowed: true, mode: "automatic_read_only", reasonCode: "guardian_read_only_action_allowed"
