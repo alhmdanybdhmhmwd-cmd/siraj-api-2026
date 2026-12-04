@@ -2937,6 +2937,8 @@ async function handle(request, env) {
       VALUES (?, ?, ?, 'user', ?)
     `).bind(userMessageId, conversationId, workspace, parsed.value.message).run();
 
+    const requestId = crypto.randomUUID();
+    const requestStartedAt = Date.now();
     try {
       const workspaceInfo = await env.ADMIN_DB.prepare(
         "SELECT current_project, current_phase FROM admin_workspaces WHERE id = ?"
@@ -2959,7 +2961,40 @@ async function handle(request, env) {
       const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
       const aiProvider = getAdminAiProvider(env);
       if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
-      const generated = await aiProvider.run(model, { messages, max_tokens: 2400, provider: parsed.value.provider });
+      const generated = await aiProvider.run(model, {
+        messages,
+        max_tokens: 2400,
+        provider: parsed.value.provider,
+        onAttempt: event => {
+          const allowedReasons = new Set([
+            "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
+            "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"
+          ]);
+          const allowedOutcomes = new Set([
+            "response_received", "http_error", "timeout", "network_error"
+          ]);
+          const allowedRetries = new Set([
+            "service_unavailable_retry", "timeout_retry", "rate_limit_retry"
+          ]);
+          console.info("BARQ Brain provider attempt", {
+            requestId,
+            provider: ["gemini", "groq"].includes(event?.provider) ? event.provider : "unknown",
+            model: typeof event?.model === "string" ? event.model.slice(0, 120) : undefined,
+            attempt: Number.isSafeInteger(event?.attempt) ? event.attempt : undefined,
+            elapsedMs: Number.isSafeInteger(event?.elapsedMs) ? event.elapsedMs : undefined,
+            status: Number.isInteger(event?.status) ? event.status : undefined,
+            outcome: allowedOutcomes.has(event?.outcome) ? event.outcome : "unknown",
+            retryReason: allowedRetries.has(event?.retryReason) ? event.retryReason : undefined,
+            providerFailure: ["quota_exceeded", "rate_limited"].includes(event?.providerFailure)
+              ? event.providerFailure : undefined,
+            providerReason: allowedReasons.has(event?.providerReason) ? event.providerReason : undefined,
+            retryAfterMs: Number.isInteger(event?.retryAfterMs) ? event.retryAfterMs : undefined,
+            upstreamRequestId: typeof event?.upstreamRequestId === "string" &&
+              /^[A-Za-z0-9._:-]{1,128}$/.test(event.upstreamRequestId)
+              ? event.upstreamRequestId : undefined
+          });
+        }
+      });
       const answer = typeof generated?.response === "string"
         ? generated.response.trim()
         : typeof generated === "string" ? generated.trim() : "";
@@ -2981,11 +3016,13 @@ async function handle(request, env) {
         conversationId, { model, sourceCount: sourceRefs.length });
       return response({ conversationId, answer: boundedAnswer, sources: sourceRefs }, 200, allowedOrigin);
     } catch (error) {
-      const requestId = crypto.randomUUID();
       const errorCode = classifyAdminAiError(error);
       console.error("BARQ Brain chat request failed", {
         requestId,
         errorCode,
+        requestElapsedMs: Math.max(0, Date.now() - requestStartedAt),
+        providerElapsedMs: Number.isSafeInteger(error?.totalElapsedMs) ? error.totalElapsedMs : undefined,
+        attemptCount: Number.isSafeInteger(error?.attemptCount) ? error.attemptCount : undefined,
         provider: ["gemini", "groq"].includes(error?.provider) ? error.provider : "unknown",
         model: typeof error?.model === "string" ? error.model.slice(0, 120) : undefined,
         upstreamStatus: Number.isInteger(error?.status) ? error.status : undefined,
