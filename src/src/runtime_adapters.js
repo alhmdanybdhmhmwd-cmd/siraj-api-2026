@@ -24,9 +24,9 @@ export function createAiProvider(binding) {
 function parseProviderRetryAfter(value, now = Date.now()) {
   if (typeof value !== "string" || !value.trim()) return null;
   const seconds = Number(value.trim());
-  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(30000, Math.round(seconds * 1000));
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(86400000, Math.round(seconds * 1000));
   const date = Date.parse(value);
-  return Number.isFinite(date) ? Math.max(0, Math.min(30000, date - now)) : null;
+  return Number.isFinite(date) ? Math.max(0, Math.min(86400000, date - now)) : null;
 }
 
 function inspectProviderErrorPayload(payload) {
@@ -196,7 +196,8 @@ export function createChatCompletionsTransport({
         }
         if (response.status === 429 && rateRetriesUsed < maxRateRetries) {
           const retryError = await createProviderHttpError(response, { provider, model: selectedModel });
-          if (retryError.providerFailure === "rate_limited" && retryError.retryAfterMs !== null) {
+          if (retryError.providerFailure === "rate_limited" && retryError.retryAfterMs !== null &&
+              retryError.retryAfterMs <= 5000) {
             rateRetriesUsed++;
             if (retryError.retryAfterMs > 0) {
               await new Promise(resolve => setTimeout(resolve, retryError.retryAfterMs));
