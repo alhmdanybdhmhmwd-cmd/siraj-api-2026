@@ -1984,3 +1984,39 @@ test("platform audit listing is searchable, bounded, paginated, and omits actor 
   assert.doesNotMatch(route, /actor_subject|actor_device_id|password|token|private_messages|media/);
   assert.match(route, /invalid_audit_query/);
 });
+
+
+test("Guardian scheduled run is limited to health reads and append-only audit observations", async () => {
+  const statements = [];
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        statements.push(String(sql).replace(/\\s+/g, " ").trim());
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-guardian-safe" }] };
+            return { results: [] };
+          },
+          bind() {
+            return {
+              async run() { return { meta: { changes: 1 } }; },
+              async first() { return null; }
+            };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env,
+    new Date("2026-12-05T12:15:00.000Z"),
+    async () => ({ ok: true, status: 200 })
+  );
+  assert.equal(result.processed, 1);
+  assert.equal(statements.some(sql => /\\b(UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE|ATTACH|DETACH)\\b/i.test(sql)), false);
+  assert.equal(statements.some(sql => /INSERT INTO admin_platform_observations/i.test(sql)), true);
+  assert.equal(statements.some(sql => /INSERT INTO admin_audit_events/i.test(sql)), true);
+  assert.equal(statements.every(sql => /^SELECT\\b/i.test(sql) ||
+    /^INSERT INTO (admin_platform_observations|admin_audit_events)\\b/i.test(sql)), true);
+});
