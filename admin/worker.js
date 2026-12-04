@@ -545,7 +545,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     ownerContextLines.push(
       "Current workspace project: BARQ Admin. Gemini is the default BARQ Brain provider; Groq is optional only when explicitly selected. Never switch providers silently, and never make VPN a requirement for Gemini or for the app.",
       "Image analysis is allowed when supported. Image generation is not an approved BARQ Admin capability and must not be offered.",
-      "The latest verified BARQ Admin Preview deployment is PR50: deployment dc64dc2d-31ac-4605-881a-37d9604f9e1d, commit 8e2c8984542cf9b490e1535d16fb16724eb9f116, status SUCCESS, service Online. This proves deployment only; it does not prove a post-deployment Brain conversation test or phone acceptance."
+      "The latest verified BARQ Admin Preview deployment is PR50 and the service is Online. This proves deployment only; it does not prove a post-deployment Brain conversation test or phone acceptance. Give exact deployment identifiers only when the owner asks for status or progress."
     );
   } else if (selectedProject === "BARQ") {
     ownerContextLines.push(
