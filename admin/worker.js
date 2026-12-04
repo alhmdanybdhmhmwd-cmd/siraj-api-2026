@@ -3955,6 +3955,11 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
     // Older databases remain compatible until the additive mobile diagnostics migration is applied.
   }
   const mobileErrorCount = mobileAreas.reduce((sum, item) => sum + Math.max(0, Number(item.total) || 0), 0);
+  const allowedMobileAreas = new Set(["startup", "runtime", "auth", "chat", "groups", "media", "contacts", "spark", "sync", "notifications", "ui", "unknown"]);
+  const mobileAreaNames = [...new Set(mobileAreas
+    .filter(item => Number(item.total) > 0 && allowedMobileAreas.has(String(item.area)))
+    .map(item => String(item.area)))].sort().slice(0, 4);
+  const mobileAreaSuffix = mobileAreaNames.length ? mobileAreaNames.join("_") : "app";
   const observedAt = now.toISOString();
   let processed = 0;
   for (const workspace of workspaces.results || []) {
@@ -3964,9 +3969,13 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
     let status = probe.status;
     let reasonCode = probe.reasonCode;
     let confidence = probe.confidence;
-    if (mobileErrorCount > 0 && status !== "down") {
-      status = "degraded";
-      reasonCode = "barq_mobile_errors_15m";
+    if (mobileErrorCount > 0) {
+      if (status === "down") {
+        reasonCode = `barq_api_down_mobile_${mobileAreaSuffix}`;
+      } else {
+        status = "degraded";
+        reasonCode = `barq_mobile_${mobileAreaSuffix}_errors_15m`;
+      }
       confidence = "high";
     }
     await env.ADMIN_DB.prepare(`
