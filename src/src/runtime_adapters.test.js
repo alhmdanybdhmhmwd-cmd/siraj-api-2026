@@ -464,7 +464,7 @@ test("Gemini transport emits bounded safe per-attempt diagnostics for repeated 5
   assert.equal(events.length, 2);
   assert.deepEqual(events.map(event => event.status), [503, 503]);
   assert.equal(events[0].retryReason, "service_unavailable_retry");
-  assert.equal(events[1].retryReason, null);
+  assert.equal(events[1].retryReason, undefined);
   assert.ok(events.every(event => Number.isInteger(event.elapsedMs) && event.elapsedMs >= 0));
   assert.ok(events.every(event => event.provider === "gemini"));
   assert.ok(events.every(event => !JSON.stringify(event).includes("private prompt")));
