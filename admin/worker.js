@@ -473,7 +473,10 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
   const workspacePhasePromptLine = workspacePhaseIsLabel
     ? "Workspace label: admin-foundation (this is not a roadmap stage)"
     : "Current phase: " + workspacePhase;
-  const taskText = [task?.title, task?.description, task?.message, task?.prompt]
+  // Intent classification must use the current request, not the retrieval query.
+  // task.message may contain prior user turns for knowledge search; letting that
+  // history trigger a roadmap would turn a short "continue" into a stale status report.
+  const taskText = [task?.title, task?.description, task?.prompt]
     .filter(Boolean).join(" ").toLowerCase();
   const adminProjectMention =
     /barq admin|barq brain|تطبيق (?:الإدارة|الادارة)|التطبيق الاداري|مراحل (?:الإدارة|الادارة)/i.test(taskText);
