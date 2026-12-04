@@ -83,7 +83,7 @@ export function createChatCompletionsTransport({
   retryTimeoutRetries = 0,
   retryTimeoutDelayMs = 500,
   retryRateLimitRetries = 1,
-  requestTimeoutMs = 90000
+  requestTimeoutMs = 60000
 } = {}) {
   const secret = typeof apiKey === "string" ? apiKey.trim() : "";
   if (!secret) return null;
@@ -157,7 +157,7 @@ export function createChatCompletionsTransport({
         : requestTimeoutMs;
       const timeoutMs = Number.isSafeInteger(requestedTimeoutMs)
         ? Math.max(1000, Math.min(requestedTimeoutMs, 90000))
-        : 90000;
+        : 60000;
       const maxTimeoutRetries = Number.isSafeInteger(retryTimeoutRetries)
         ? Math.max(0, Math.min(retryTimeoutRetries, 2))
         : 0;
