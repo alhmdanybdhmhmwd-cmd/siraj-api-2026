@@ -26,7 +26,7 @@ test("BARQ Brain keeps the owner response style and injects the correct isolated
   assert.match(adminSystem, /Stage 5 — BARQ Brain understanding and knowledge memory/);
   assert.match(adminSystem, /RESPONSE PRESERVATION/);
   assert.match(adminSystem, /Do not turn ordinary questions into progress reports/);
-  assert.doesNotMatch(adminSystem, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE/);
+  assert.match(adminSystem, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
 
   const barq = buildAssistantMessages({ title: "status", description: "progress" }, {
     current_project: "BARQ", current_phase: "9"
@@ -34,7 +34,7 @@ test("BARQ Brain keeps the owner response style and injects the correct isolated
   const barqSystem = barq[0].content;
   assert.match(barqSystem, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
   assert.match(barqSystem, /older file named docs\/BARQ_12_PHASE_MASTER_PLAN_AR\.md describes 14 phases/);
-  assert.doesNotMatch(barqSystem, /Stage 12 — release readiness/);
+  assert.match(barqSystem, /Stage 12 — release readiness: started, not accepted/);
 });
 
 test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
