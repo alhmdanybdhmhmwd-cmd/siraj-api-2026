@@ -3026,6 +3026,29 @@ async function handle(request, env) {
         provider: ["gemini", "groq"].includes(error?.provider) ? error.provider : "unknown",
         model: typeof error?.model === "string" ? error.model.slice(0, 120) : undefined,
         upstreamStatus: Number.isInteger(error?.status) ? error.status : undefined,
+        totalElapsedMs: Number.isInteger(error?.totalElapsedMs) ? error.totalElapsedMs : undefined,
+        attemptCount: Number.isInteger(error?.attemptCount) ? error.attemptCount : undefined,
+        attempts: Array.isArray(error?.attemptDiagnostics)
+          ? error.attemptDiagnostics.slice(0, 8).map(item => ({
+            attempt: Number.isInteger(item?.attempt) ? item.attempt : undefined,
+            elapsedMs: Number.isInteger(item?.elapsedMs) ? item.elapsedMs : undefined,
+            status: Number.isInteger(item?.status) ? item.status :
+              (["timeout", "network_error"].includes(item?.outcome) ? item.outcome : undefined),
+            outcome: ["response_received", "http_error", "timeout", "network_error"].includes(item?.outcome)
+              ? item.outcome : undefined,
+            retryReason: ["service_unavailable_retry", "rate_limit_retry", "timeout_retry"].includes(item?.retryReason)
+              ? item.retryReason : undefined,
+            retryAfterMs: Number.isInteger(item?.retryAfterMs) ? item.retryAfterMs : undefined,
+            providerFailure: ["quota_exceeded", "rate_limited"].includes(item?.providerFailure)
+              ? item.providerFailure : undefined,
+            providerReason: ["RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
+              "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"].includes(item?.providerReason)
+              ? item.providerReason : undefined,
+            upstreamRequestId: typeof item?.upstreamRequestId === "string" &&
+              /^[A-Za-z0-9._:-]{1,128}$/.test(item.upstreamRequestId)
+              ? item.upstreamRequestId : undefined
+          }))
+          : undefined,
         providerReason: ["RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
           "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"]
           .includes(error?.providerReason) ? error.providerReason : undefined,
