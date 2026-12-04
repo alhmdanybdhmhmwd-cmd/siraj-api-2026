@@ -149,6 +149,35 @@ test("Guardian detects mobile app failures even when the API probe target is not
   assert.equal(writes[0].args[5], "barq_mobile_chat_media_errors_15m");
 });
 
+test("Guardian does not downgrade platform health for one isolated mobile error", async () => {
+  const writes = [];
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-isolated" }] };
+            return { results: [{ area: "chat", total: 1 }] };
+          },
+          bind(...args) {
+            return { async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; } };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env,
+    new Date("2026-12-05T12:00:00.000Z"),
+    async () => ({ ok: true, status: 200 })
+  );
+  assert.equal(result.mobileErrorCount, 1);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].args[2], "healthy");
+  assert.equal(writes[0].args[5], "barq_api_health_ok");
+});
+
 test("BARQ Brain scopes roadmap context to the requested project and preserves ordinary replies", () => {
   const admin = buildAssistantMessages({ title: "status", description: "progress" }, {
     current_project: "BARQ Admin", current_phase: "12"
