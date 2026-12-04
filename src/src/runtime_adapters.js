@@ -22,14 +22,13 @@ export function createAiProvider(binding) {
 }
 
 /**
- * OpenAI-compatible chat-completions adapter for standalone Node deployments.
- * The API key is supplied only by the server environment and is never returned
- * by this provider or included in error messages.
+ * Chat-completions transport used only with explicitly configured Gemini/Groq endpoints.
+ * Credentials are supplied server-side and are never returned or included in errors.
  */
-export function createOpenAiCompatibleAiProvider({
+export function createChatCompletionsTransport({
   apiKey,
-  baseUrl = "https://api.openai.com/v1",
-  chatModel = "gpt-4o-mini",
+  baseUrl,
+  chatModel = "",
   visionModel = chatModel,
   fetchImpl = globalThis.fetch,
   retry503Attempts = 1,
