@@ -91,6 +91,8 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_OWNER_SUBJECT: source.BARQ_ADMIN_OWNER_SUBJECT,
     BARQ_ADMIN_JWT_SECRET: source.BARQ_ADMIN_JWT_SECRET,
     BARQ_ADMIN_ALLOWED_ORIGIN: source.BARQ_ADMIN_ALLOWED_ORIGIN,
+    // Preview-only model override for controlled latency testing; unset by default.
+    BARQ_ADMIN_GEMINI_CHAT_MODEL: source.BARQ_ADMIN_GEMINI_CHAT_MODEL || "",
     BARQ_ADMIN_AI_MODEL: "gemini-3.8-flash",
     BARQ_ADMIN_TASK_QUEUE_NAME: source.BARQ_ADMIN_TASK_QUEUE_NAME,
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
