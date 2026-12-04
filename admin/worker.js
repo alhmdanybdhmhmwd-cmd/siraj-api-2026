@@ -2969,7 +2969,8 @@ async function handle(request, env) {
         onAttempt: event => {
           const allowedReasons = new Set([
             "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
-            "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"
+            "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS",
+            "HTTP_429_UNCLASSIFIED"
           ]);
           const allowedOutcomes = new Set([
             "response_received", "http_error", "timeout", "network_error"
