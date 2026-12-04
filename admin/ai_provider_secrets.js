@@ -158,6 +158,7 @@ export function createRoutedAdminAiProvider(env, createProvider) {
   const gemini = createStoredNamedAdminAiProvider(env, "gemini", createProvider);
   const groq = createStoredNamedAdminAiProvider(env, "groq", createProvider);
   return Object.freeze({
+    isBarqAdminRoutedProvider: true,
     async isConfigured(workspaceId) {
       return Boolean(await gemini?.isConfigured(workspaceId));
     },
