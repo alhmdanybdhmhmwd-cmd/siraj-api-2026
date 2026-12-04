@@ -139,6 +139,31 @@ test("chat-completions transport does not retry non-503 responses", async () => 
 });
 
 
+test("chat-completions transport defaults to a 60-second request timeout", async () => {
+  const originalTimeout = AbortSignal.timeout;
+  let observedTimeout = null;
+  AbortSignal.timeout = milliseconds => {
+    observedTimeout = milliseconds;
+    return new AbortController().signal;
+  };
+  try {
+    const transport = createChatCompletionsTransport({
+      apiKey: "test-secret-key",
+      baseUrl: "https://example.test/v1",
+      chatModel: "test-model",
+      fetchImpl: async () => new Response(JSON.stringify({
+        choices: [{ message: { content: "OK" } }]
+      }), { status: 200 })
+    });
+    await transport.run("test-model", {
+      messages: [{ role: "user", content: "Hello" }]
+    });
+    assert.equal(observedTimeout, 60000);
+  } finally {
+    AbortSignal.timeout = originalTimeout;
+  }
+});
+
 test("chat-completions transport retries one request timeout then returns the response", async () => {
   let calls = 0;
   const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
