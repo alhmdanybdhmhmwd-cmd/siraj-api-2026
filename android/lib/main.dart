@@ -1218,8 +1218,13 @@ class Api {
     try {
       switch (method.toUpperCase()) {
         case 'GET':
-          response = await _client.get(uri, headers: headers)
-              .timeout(const Duration(seconds: 25));
+          response = await barqGuardianRetryRead<http.Response>(
+            action: () => _client.get(uri, headers: headers)
+                .timeout(const Duration(seconds: 25)),
+            isTransientResponse: (value) => const {502, 503, 504}.contains(value.statusCode),
+            isTransientError: (error) => error is SocketException ||
+                error is TimeoutException || error is http.ClientException,
+          );
           break;
         case 'DELETE':
           response = await _client.delete(
