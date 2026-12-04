@@ -35,9 +35,9 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
     ADMIN_DB: {
       prepare(sql) {
         return {
+          async all() { return { results: [{ id: "workspace-guardian" }] }; },
           bind(...args) {
             return {
-              async all() { return { results: [{ id: "workspace-guardian" }] }; },
               async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; }
             };
           }
