@@ -469,10 +469,10 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     .filter(Boolean).join(" ").toLowerCase();
   const asksBothProjects =
     /\b(both|all|each)\b/.test(taskText) ||
-    (/(barq admin|برق الاداري|تطبيق (?:ال)?إ?دارة)/i.test(taskText) &&
+    (/(barq admin|برق الاداري|تطبيق (?:الإدارة|الادارة))/i.test(taskText) &&
      /(\bbarq\b|تطبيق برق|تطبيق المستخدمين)/i.test(taskText));
   const asksAdmin = asksBothProjects ||
-    /(barq admin|barq brain|تطبيق (?:ال)?إ?دارة|التطبيق الاداري|مراحل الادارة)/i.test(taskText);
+    /(barq admin|barq brain|تطبيق (?:الإدارة|الادارة)|التطبيق الاداري|مراحل (?:الإدارة|الادارة))/i.test(taskText);
   const asksBarq = asksBothProjects ||
     /(^|[^a-z])barq([^a-z]|$)|تطبيق برق|تطبيق المستخدمين|سبارك|spark/i.test(taskText);
   const asksRoadmap = /(phase|stage|roadmap|progress|status|مرحلة|مراحل|تقدم|وصلنا|خطة|خارطة|مشروع|تطبيق)/i.test(taskText);
