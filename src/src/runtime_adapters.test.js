@@ -119,6 +119,51 @@ test("chat-completions transport retries Gemini 503 twice then returns the respo
   assert.equal(calls[0].url, "https://example.test/v1/chat/completions");
 });
 
+test("chat-completions transport emits safe per-attempt telemetry with retry metadata", async () => {
+  const events = [];
+  let calls = 0;
+  const provider = createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    chatModel: "gemini-test",
+    retry503Attempts: 2,
+    retry503DelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) {
+        return new Response(JSON.stringify({ error: "temporarily unavailable" }), {
+          status: 503,
+          headers: { "x-goog-request-id": "google-request-123" }
+        });
+      }
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "OK" } }]
+      }), { status: 200 });
+    }
+  });
+  const result = await provider.run("gemini-test", {
+    messages: [{ role: "user", content: "private prompt" }],
+    onAttempt: event => events.push(event)
+  });
+  assert.deepEqual(result, { response: "OK" });
+  assert.equal(events.length, 2);
+  assert.deepEqual(
+    events.map(({ attempt, status, outcome, retryReason }) =>
+      ({ attempt, status, outcome, retryReason })),
+    [
+      { attempt: 1, status: 503, outcome: "http_error", retryReason: "service_unavailable_retry" },
+      { attempt: 2, status: 200, outcome: "response_received", retryReason: undefined }
+    ]
+  );
+  assert.equal(events[0].provider, "gemini");
+  assert.equal(events[0].model, "gemini-test");
+  assert.equal(events[0].upstreamRequestId, "google-request-123");
+  const telemetry = JSON.stringify(events);
+  assert.equal(telemetry.includes("private prompt"), false);
+  assert.equal(telemetry.includes("test-secret-key"), false);
+});
+
 test("chat-completions transport does not retry non-503 responses", async () => {
   let calls = 0;
   const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
