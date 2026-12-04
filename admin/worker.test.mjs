@@ -970,7 +970,7 @@ test("dead-letter delivery requeues an abandoned task when the server queue is a
   const sent = [];
   const env = {
     ADMIN_TASK_QUEUE: { async send(payload) { sent.push(payload); } },
-    ADMIN_AI: {},
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },},
     ADMIN_DB: {
       prepare(sql) { return { bind(...args) { return {
         async first() { calls.push({ sql, args, kind: "first" }); return { status: "running", lease_active: 0 }; },
@@ -995,7 +995,7 @@ test("dead-letter recovery retries when queue publishing fails and keeps the tas
   const calls = [];
   const env = {
     BARQ_ADMIN_TASK_QUEUE_NAME: "admin-tasks-custom",
-    ADMIN_AI: {},
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },},
     ADMIN_TASK_QUEUE: { async send(payload) { calls.push({ kind: "send", payload }); throw new Error("queue_unavailable"); } },
     ADMIN_DB: {
       prepare(sql) { return { bind(...args) { return {
@@ -1053,7 +1053,7 @@ test("duplicate task delivery waits for the active lease owner without invoking 
   const actions = [];
   let claimAttempted = false;
   const env = {
-    ADMIN_AI: { async run() { throw new Error("duplicate_worker_must_not_run_ai"); } },
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; }, async run() { throw new Error("duplicate_worker_must_not_run_ai"); } },
     ADMIN_DB: {
       prepare(sql) {
         return { bind(...args) { return {
@@ -1160,7 +1160,7 @@ test("worker crash after claiming a task is recovered after lease expiry without
   };
   const env = {
     ADMIN_DB: db,
-    ADMIN_AI: {
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },
       async run() {
         aiCalls += 1;
         return { response: "Recovered once after the expired lease." };
@@ -1279,7 +1279,7 @@ test("stale worker cannot overwrite a task after a newer lease owner completes",
   };
   const env = {
     ADMIN_DB: db,
-    ADMIN_AI: {
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },
       async run() {
         aiCalls += 1;
         if (aiCalls === 1) {
