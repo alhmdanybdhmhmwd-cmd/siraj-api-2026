@@ -2185,7 +2185,7 @@ async function handle(request, env) {
         const result = await aiProvider.run(env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash", {
           messages: [{ role: "user", content: "Reply with OK only." }],
           max_tokens: 8,
-          requestTimeoutMs: 12000,
+          requestTimeoutMs: 20000,
           provider: "gemini"
         });
         const answer = typeof result?.response === "string"
