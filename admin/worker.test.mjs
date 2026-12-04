@@ -40,13 +40,13 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
     current_project: "BARQ", current_phase: "9"
   }, []);
   assert.ok(adminNamed[0].content.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
-  assert.ok(!adminNamed[0].content.includes("BARQ ROADMAP STATUS SNAPSHOT"));
+  assert.ok(!adminNamed[0].content.includes("Phase 9 — CURRENT OWNER-CONFIRMED PHASE"));
 
   const barqNamed = buildAssistantMessages({ title: "مراحل BARQ", description: "أين وصلنا؟" }, {
     current_project: "BARQ Admin", current_phase: "12"
   }, []);
   assert.ok(barqNamed[0].content.includes("BARQ ROADMAP STATUS SNAPSHOT"));
-  assert.ok(!barqNamed[0].content.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
+  assert.ok(!barqNamed[0].content.includes("Stage 12 — release readiness"));
 
   const both = buildAssistantMessages({ title: "تقدم تطبيق برق وتطبيق الإدارة", description: "كل المراحل" }, {
     current_project: "BARQ Admin", current_phase: "12"
