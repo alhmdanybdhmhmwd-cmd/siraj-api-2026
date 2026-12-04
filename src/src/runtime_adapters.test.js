@@ -572,3 +572,45 @@ test("Gemini timeout is not retried and retains provider identity", async () => 
   });
   assert.equal(calls, 1);
 });
+
+
+test("Gemini stops retrying when the shared request budget is exhausted", async () => {
+  const originalNow = Date.now;
+  const originalTimeout = AbortSignal.timeout;
+  let fakeNow = 1000;
+  let calls = 0;
+  Date.now = () => fakeNow;
+  AbortSignal.timeout = () => new AbortController().signal;
+  try {
+    const provider = createChatCompletionsTransport({
+      apiKey: "test-secret-key",
+      baseUrl: "https://example.test/v1",
+      provider: "gemini",
+      retry503Attempts: 2,
+      retry503DelayMs: 0,
+      retryTimeoutRetries: 0,
+      retryRateLimitRetries: 0,
+      requestTimeoutMs: 30000,
+      requestBudgetMs: 75000,
+      fetchImpl: async () => {
+        calls++;
+        fakeNow += 75000;
+        return new Response("temporarily unavailable", { status: 503 });
+      }
+    });
+    await assert.rejects(provider.run("gemini-test-model", {
+      messages: [{ role: "user", content: "private prompt" }]
+    }), error => {
+      assert.equal(error.name, "TimeoutError");
+      assert.equal(error.provider, "gemini");
+      assert.equal(error.model, "gemini-test-model");
+      assert.equal(error.attemptCount, 1);
+      assert.equal(error.totalElapsedMs, 75000);
+      return true;
+    });
+    assert.equal(calls, 1);
+  } finally {
+    Date.now = originalNow;
+    AbortSignal.timeout = originalTimeout;
+  }
+});
