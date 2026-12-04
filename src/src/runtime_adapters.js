@@ -83,7 +83,8 @@ export function createChatCompletionsTransport({
   retryTimeoutRetries = 0,
   retryTimeoutDelayMs = 500,
   retryRateLimitRetries = 1,
-  requestTimeoutMs = 60000
+  requestTimeoutMs = 60000,
+  requestBudgetMs = 75000
 } = {}) {
   const secret = typeof apiKey === "string" ? apiKey.trim() : "";
   if (!secret) return null;
@@ -181,14 +182,26 @@ export function createChatCompletionsTransport({
           }
         } catch {}
       };
+      const requestedBudgetMs = Number.isSafeInteger(requestBudgetMs)
+        ? Math.max(1000, Math.min(requestBudgetMs, 80000))
+        : 75000;
       const attachTiming = error => {
         if (error && typeof error === "object") {
           error.totalElapsedMs = Math.max(0, Date.now() - requestStartedAt);
           error.attemptCount = attemptsMade;
+          if (!error.provider) error.provider = provider;
+          if (!error.model) error.model = selectedModel;
         }
         return error;
       };
       for (let attempt = 1; attempt <= maxTotalAttempts; attempt++) {
+        const elapsedBeforeAttempt = Math.max(0, Date.now() - requestStartedAt);
+        const remainingBudgetMs = requestedBudgetMs - elapsedBeforeAttempt;
+        if (remainingBudgetMs <= 0) {
+          const budgetError = new Error("ai_provider_request_budget_exceeded");
+          throw attachTiming(budgetError);
+        }
+        const attemptTimeoutMs = Math.max(1, Math.min(timeoutMs, remainingBudgetMs));
         attemptsMade = attempt;
         const attemptStartedAt = Date.now();
         try {
@@ -196,7 +209,7 @@ export function createChatCompletionsTransport({
             method: "POST",
             headers,
             body: requestBody,
-            signal: AbortSignal.timeout(timeoutMs)
+            signal: AbortSignal.timeout(attemptTimeoutMs)
           });
         } catch (error) {
           const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
