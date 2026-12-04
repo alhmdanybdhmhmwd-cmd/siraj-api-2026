@@ -3936,27 +3936,55 @@ export async function probeBarqApiHealth(env, fetchImpl = fetch) {
 
 export async function runScheduledGuardianChecks(env, now = new Date(), fetchImpl = fetch) {
   if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
-  if (!validateGuardianHealthUrl(env.BARQ_API_HEALTH_URL).ok) {
-    return { processed: 0, skipped: "barq_api_health_url_not_configured" };
-  }
+  const hasApiTarget = validateGuardianHealthUrl(env.BARQ_API_HEALTH_URL).ok;
   const workspaces = await env.ADMIN_DB.prepare(
     "SELECT id FROM admin_workspaces LIMIT 20"
   ).all();
+  let mobileAreas = [];
+  let mobileDiagnosticsAvailable = false;
+  try {
+    const mobile = await env.ADMIN_DB.prepare(`
+      SELECT area, COUNT(*) AS total
+      FROM barq_mobile_diagnostics
+      WHERE received_at >= datetime('now', '-15 minutes')
+      GROUP BY area
+    `).all();
+    mobileAreas = mobile.results || [];
+    mobileDiagnosticsAvailable = true;
+  } catch (_) {
+    // Older databases remain compatible until the additive mobile diagnostics migration is applied.
+  }
+  const mobileErrorCount = mobileAreas.reduce((sum, item) => sum + Math.max(0, Number(item.total) || 0), 0);
   const observedAt = now.toISOString();
   let processed = 0;
   for (const workspace of workspaces.results || []) {
-    const probe = await probeBarqApiHealth(env, fetchImpl);
+    const probe = hasApiTarget
+      ? await probeBarqApiHealth(env, fetchImpl)
+      : { status: "unknown", reasonCode: "barq_api_health_url_not_configured", confidence: "none" };
+    let status = probe.status;
+    let reasonCode = probe.reasonCode;
+    let confidence = probe.confidence;
+    if (mobileErrorCount > 0 && status !== "down") {
+      status = "degraded";
+      reasonCode = "barq_mobile_errors_15m";
+      confidence = "high";
+    }
     await env.ADMIN_DB.prepare(`
       INSERT INTO admin_platform_observations
         (id, workspace_id, source_id, status, scope, observed_at, freshness_seconds,
          confidence, reason_code, correlation_id, created_by)
       VALUES (?, ?, 'barq_api', ?, 'service', ?, 900, ?, ?, ?, 'barq-brain-guardian')
       ON CONFLICT(workspace_id, source_id, observed_at) DO NOTHING
-    `).bind(crypto.randomUUID(), workspace.id, probe.status, observedAt,
-      probe.confidence, probe.reasonCode, crypto.randomUUID()).run();
+    `).bind(crypto.randomUUID(), workspace.id, status, observedAt,
+      confidence, reasonCode, crypto.randomUUID()).run();
     processed++;
   }
-  return { processed, considered: (workspaces.results || []).length };
+  return {
+    processed,
+    considered: (workspaces.results || []).length,
+    mobileDiagnosticsAvailable,
+    mobileErrorCount
+  };
 }
 
 export async function runScheduledPlatformChecks(env, now = new Date()) {
