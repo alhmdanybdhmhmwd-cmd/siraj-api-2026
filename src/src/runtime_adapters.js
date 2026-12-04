@@ -199,6 +199,7 @@ export function createChatCompletionsTransport({
         const remainingBudgetMs = requestedBudgetMs - elapsedBeforeAttempt;
         if (remainingBudgetMs <= 0) {
           const budgetError = new Error("ai_provider_request_budget_exceeded");
+          budgetError.name = "TimeoutError";
           throw attachTiming(budgetError);
         }
         const attemptTimeoutMs = Math.max(1, Math.min(timeoutMs, remainingBudgetMs));
