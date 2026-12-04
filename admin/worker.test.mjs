@@ -115,7 +115,7 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
   assert.doesNotMatch(ordinary[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
 });
 
-test("Guardian records an unavailable BARQ API as down and skips unconfigured targets", async () => {
+test("Guardian detects mobile app failures even when the API probe target is not configured", async () => {
   const down = await probeBarqApiHealth(
     { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
     async () => { throw new Error("network unavailable"); }
@@ -123,10 +123,30 @@ test("Guardian records an unavailable BARQ API as down and skips unconfigured ta
   assert.deepEqual(down, {
     status: "down", reasonCode: "barq_api_health_unreachable", confidence: "high"
   });
-  const skipped = await runScheduledGuardianChecks({
-    ADMIN_DB: { prepare() { throw new Error("must not query without configured target"); } }
+  const writes = [];
+  const result = await runScheduledGuardianChecks({
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-mobile" }] };
+            return { results: [{ area: "chat", total: 2 }, { area: "media", total: 1 }] };
+          },
+          bind(...args) {
+            return { async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; } };
+          }
+        };
+      }
+    }
   });
-  assert.deepEqual(skipped, { processed: 0, skipped: "barq_api_health_url_not_configured" });
+  assert.deepEqual(result, {
+    processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 3
+  });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].args[1], "workspace-mobile");
+  assert.equal(writes[0].args[2], "degraded");
+  assert.equal(writes[0].args[4], "high");
+  assert.equal(writes[0].args[5], "barq_mobile_errors_15m");
 });
 
 test("BARQ Brain scopes roadmap context to the requested project and preserves ordinary replies", () => {
