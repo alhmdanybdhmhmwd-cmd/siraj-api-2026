@@ -21,10 +21,6 @@ export function createAiProvider(binding) {
   });
 }
 
-/**
- * Chat-completions transport used only with explicitly configured Gemini/Groq endpoints.
- * Credentials are supplied server-side and are never returned or included in errors.
- */
 function parseProviderRetryAfter(value, now = Date.now()) {
   if (typeof value !== "string" || !value.trim()) return null;
   const seconds = Number(value.trim());
@@ -192,6 +188,7 @@ export function createChatCompletionsTransport({
         }
         if (response.status === 503 && serviceRetriesUsed + 1 < maxAttempts) {
           serviceRetriesUsed++;
+          try { await response.body?.cancel(); } catch {}
           const baseDelay = Math.max(0, Math.min(retry503DelayMs, 5000)) * serviceRetriesUsed;
           const jitteredDelay = Math.round(baseDelay * (0.8 + Math.random() * 0.4));
           if (jitteredDelay > 0) await new Promise(resolve => setTimeout(resolve, jitteredDelay));
