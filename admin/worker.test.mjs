@@ -24,7 +24,12 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
   const adminSystem = admin[0].content;
   assert.match(adminSystem, /Stage 12 — release readiness: started, not accepted/);
   assert.match(adminSystem, /Stage 5 — BARQ Brain understanding and knowledge memory/);
-  assert.match(adminSystem, /RESPONSE PRESERVATION/);
+  assert.match(adminSystem, /RESPONSE PRESERVATION AND NATURAL FRIENDLY VOICE/);
+  assert.match(adminSystem, /trusted, respectful companion/);
+  assert.match(adminSystem, /Use natural everyday Arabic/);
+  assert.match(adminSystem, /never pretend to be human/);
+  assert.match(adminSystem, /summarize Stage 0 through Stage 12/);
+  assert.match(adminSystem, /admin-foundation is the current workspace label/);
   assert.match(adminSystem, /Do not turn ordinary questions into progress reports/);
   assert.doesNotMatch(adminSystem, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE/);
 
