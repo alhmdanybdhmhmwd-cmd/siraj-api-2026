@@ -1,5 +1,6 @@
 import test from "node:test";
 import worker, { classifyAdminAiError } from "./worker.js";
+import { runSharedAdminScheduled } from "./shared_runtime.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,6 +16,50 @@ test("Brain chat provider defaults to Gemini and accepts only explicit Groq sele
   });
   assert.equal(validateBrainChatInput({ message: "hello", provider: "groq" }).value.provider, "groq");
   assert.equal(validateBrainChatInput({ message: "hello", provider: "unknown" }).ok, false);
+});
+
+test("shared BARQ Worker cron invokes Admin monitoring while preserving isolated job failures", async () => {
+  const writes = [];
+  const env = {
+    DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-shared" }] };
+            return { results: [] };
+          },
+          bind(...args) {
+            return {
+              async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; },
+              async first() { return null; }
+            };
+          }
+        };
+      }
+    },
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready"
+  };
+  const results = await runSharedAdminScheduled(
+    { scheduledTime: Date.parse("2026-12-05T12:15:00.000Z") },
+    env,
+    async () => ({ ok: true, status: 200 })
+  );
+  assert.equal(results.length, 2);
+  assert.equal(results[0].status, "fulfilled");
+  assert.equal(results[1].status, "fulfilled");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].args[2], "healthy");
+});
+
+test("the deployed BARQ Worker cron delegates background checks to BARQ Admin without changing request routes", () => {
+  const source = readFileSync(new URL("../src/src/index.js", import.meta.url), "utf8");
+  const start = source.indexOf("async scheduled(controller, env)");
+  const end = source.indexOf("async queue(batch, env)", start);
+  assert.ok(start >= 0 && end > start);
+  const scheduled = source.slice(start, end);
+  assert.match(scheduled, /BARQ Admin background monitoring/);
+  assert.match(scheduled, /runSharedAdminScheduled\(controller, env\)/);
+  assert.match(source, /if \(requestPath === "\/admin" \|\| requestPath\.startsWith\("\/admin\/"\)\)/);
 });
 
 test("Guardian accepts only an HTTPS readiness endpoint without credentials or query strings", () => {
