@@ -182,8 +182,10 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
   assert.match(writes[1].sql, /INSERT INTO admin_audit_events/);
   assert.equal(writes[1].args[4], "guardian.policy.evaluated");
   const policyAudit = JSON.parse(writes[1].args[7]);
-  assert.equal(policyAudit.decisions.length, 3);
-  assert.equal(policyAudit.decisions.every(decision => decision.allowed), true);
+  assert.equal(policyAudit.decisions.length, 8);
+  assert.equal(policyAudit.decisions.filter(decision => decision.allowed).length, 3);
+  assert.equal(policyAudit.decisions.filter(decision => !decision.allowed).length, 5);
+  assert.equal(policyAudit.decisions.every(decision => decision.reasonCode), true);
   assert.equal(policyAudit.decisions.some(decision => /secret|token|url/i.test(JSON.stringify(decision))), false);
 
   const ordinary = buildAssistantMessages(
