@@ -545,7 +545,9 @@ jobs:
           assert "setInterval(() =>" in worker_source
           assert "clearInterval(heartbeatTimer)" in worker_source
           assert "lease_expires_at > CURRENT_TIMESTAMP" in worker_source
-          assert config["ai"]["binding"] == "ADMIN_AI"
+          assert "ai" not in config, "BARQ Brain must not use a Cloudflare AI binding as fallback"
+assert "env.ADMIN_AI.run" not in worker_source
+assert "createRoutedAdminAiProvider(env)" in worker_source
           assert config["observability"]["enabled"] is True
           assert "REPLACE_WITH" in config["vars"]["BARQ_ADMIN_ALLOWED_ORIGIN"]
           assert "REPLACE_WITH" in config["vars"]["BARQ_GOOGLE_OIDC_CLIENT_ID"]
