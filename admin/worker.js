@@ -497,7 +497,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     "Stage 2 — project workspace, tasks and resume: implemented with tests; Preview and multi-device recovery acceptance remain open.",
     "Stage 3 — Android and multi-device support: UI and architecture exist; Galaxy S7 / Android 8 acceptance remains open.",
     "Stage 4 — persistent execution engine: code and CI were recorded complete; live Preview, crash recovery and phone acceptance remain open.",
-    "Stage 5 — BARQ Brain understanding and knowledge memory: core chat/indexing/retrieval exists, but project-source coverage and reliable retrieval are not proven complete. The owner's recent test response exposed missing/empty indexed-source context; do not claim complete project memory.",
+    "Stage 5 — BARQ Brain understanding and knowledge memory: core chat and contextual retrieval exist, but project-source coverage and reliable memory accuracy are not proven complete. The post-PR51 owner conversation test exposed stale deployment facts and inaccurate cleanup claims; do not claim behavioral acceptance or complete project memory.",
     "Stage 6 — development and operations tools: in progress; build-log diagnosis, isolated Preview and end-to-end repair evidence remain.",
     "Stage 7 — BARQ platform management: partially implemented; operational acceptance, isolated resources and approval/rollback evidence remain.",
     "Stage 8 — launch, marketing and growth: items 8.1–8.5 implemented in source and 8.6 CI recorded successful on a documented commit; isolated Preview and real-device acceptance remain.",
