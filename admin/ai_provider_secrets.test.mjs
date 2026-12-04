@@ -183,3 +183,45 @@ test("Gemini provider retains safe per-attempt diagnostics when the request fail
     }
   );
 });
+
+
+test("Gemini provider uses a bounded request timeout and total budget", async () => {
+  const encrypted = await encryptAdminAiProviderSecret("sk-gemini-budget-test-key-123", ROOT_SECRET);
+  const database = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async first() {
+              if (sql.includes("SELECT id FROM admin_workspaces")) return { id: "owner:primary" };
+              if (sql.includes("SELECT ciphertext")) return {
+                ...encrypted,
+                key_version: encrypted.keyVersion,
+                chat_model: "gemini-test-model",
+                vision_model: "gemini-vision-test"
+              };
+              return null;
+            }
+          };
+        }
+      };
+    }
+  };
+  const { createStoredNamedAdminAiProvider } = await import("./ai_provider_secrets.js");
+  let providerOptions;
+  const provider = createStoredNamedAdminAiProvider({
+    ADMIN_DB: database,
+    BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
+    BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
+  }, "gemini", async options => {
+    providerOptions = options;
+    return { async run() { return { response: "OK" }; } };
+  });
+  assert.deepEqual(await provider.run("ignored-model", {
+    messages: [{ role: "user", content: "hello" }]
+  }), { response: "OK" });
+  assert.equal(providerOptions.requestTimeoutMs, 30000);
+  assert.equal(providerOptions.requestBudgetMs, 75000);
+  assert.equal(providerOptions.retryTimeoutRetries, 0);
+  assert.equal(providerOptions.retry503Attempts, 2);
+});
