@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAiProvider, createDatabaseProvider, createObjectStorageClient } from "./runtime_adapters.js";
+import { createAiProvider, createChatCompletionsTransport, createDatabaseProvider, createObjectStorageClient } from "./runtime_adapters.js";
 
 test("AI adapter reports unavailable when no provider is configured", async () => {
   const provider = createAiProvider(null);
@@ -119,6 +119,90 @@ test("chat-completions transport retries Gemini 503 twice then returns the respo
   assert.equal(calls[0].url, "https://example.test/v1/chat/completions");
 });
 
+test("chat-completions transport emits safe per-attempt telemetry with retry metadata", async () => {
+  const events = [];
+  let calls = 0;
+  const provider = createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    chatModel: "gemini-test",
+    retry503Attempts: 2,
+    retry503DelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) {
+        return new Response(JSON.stringify({ error: "temporarily unavailable" }), {
+          status: 503,
+          headers: { "x-goog-request-id": "google-request-123" }
+        });
+      }
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "OK" } }]
+      }), { status: 200 });
+    }
+  });
+  const result = await provider.run("gemini-test", {
+    messages: [{ role: "user", content: "private prompt" }],
+    onAttempt: event => events.push(event)
+  });
+  assert.deepEqual(result, { response: "OK" });
+  assert.equal(events.length, 2);
+  assert.deepEqual(
+    events.map(({ attempt, status, outcome, retryReason }) =>
+      ({ attempt, status, outcome, retryReason })),
+    [
+      { attempt: 1, status: 503, outcome: "http_error", retryReason: "service_unavailable_retry" },
+      { attempt: 2, status: 200, outcome: "response_received", retryReason: undefined }
+    ]
+  );
+  assert.equal(events[0].provider, "gemini");
+  assert.equal(events[0].model, "gemini-test");
+  assert.equal(events[0].upstreamRequestId, "google-request-123");
+  const telemetry = JSON.stringify(events);
+  assert.equal(telemetry.includes("private prompt"), false);
+  assert.equal(telemetry.includes("test-secret-key"), false);
+});
+
+test("final Gemini 503 includes attempt count and elapsed diagnostics", async () => {
+  const events = [];
+  let calls = 0;
+  const provider = createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retry503Attempts: 2,
+    retry503DelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: "temporarily unavailable" }), {
+        status: 503,
+        headers: { "x-goog-request-id": "google-final-503" }
+      });
+    }
+  });
+  await assert.rejects(
+    provider.run("gemini-test", {
+      messages: [{ role: "user", content: "private prompt" }],
+      onAttempt: event => events.push(event)
+    }),
+    error => {
+      assert.equal(error.message, "ai_provider_http_503");
+      assert.equal(error.provider, "gemini");
+      assert.equal(error.status, 503);
+      assert.equal(error.attemptCount, 2);
+      assert.ok(Number.isSafeInteger(error.totalElapsedMs));
+      assert.equal(error.upstreamRequestId, "google-final-503");
+      return true;
+    }
+  );
+  assert.equal(calls, 2);
+  assert.equal(events.length, 2);
+  assert.equal(events[0].retryReason, "service_unavailable_retry");
+  assert.equal(events[1].status, 503);
+  assert.equal(events[1].retryReason, undefined);
+});
+
 test("chat-completions transport does not retry non-503 responses", async () => {
   let calls = 0;
   const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
@@ -138,6 +222,31 @@ test("chat-completions transport does not retry non-503 responses", async () => 
   assert.equal(calls, 1);
 });
 
+
+test("chat-completions transport defaults to a 60-second request timeout", async () => {
+  const originalTimeout = AbortSignal.timeout;
+  let observedTimeout = null;
+  AbortSignal.timeout = milliseconds => {
+    observedTimeout = milliseconds;
+    return new AbortController().signal;
+  };
+  try {
+    const transport = createChatCompletionsTransport({
+      apiKey: "test-secret-key",
+      baseUrl: "https://example.test/v1",
+      chatModel: "test-model",
+      fetchImpl: async () => new Response(JSON.stringify({
+        choices: [{ message: { content: "OK" } }]
+      }), { status: 200 })
+    });
+    await transport.run("test-model", {
+      messages: [{ role: "user", content: "Hello" }]
+    });
+    assert.equal(observedTimeout, 60000);
+  } finally {
+    AbortSignal.timeout = originalTimeout;
+  }
+});
 
 test("chat-completions transport retries one request timeout then returns the response", async () => {
   let calls = 0;
@@ -188,4 +297,204 @@ test("chat-completions transport stops after its single configured timeout retry
     error => error?.name === "TimeoutError"
   );
   assert.equal(calls, 2);
+});
+
+
+test("Gemini quota exhaustion is surfaced safely and is never retried", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retry503Attempts: 2,
+    retryRateLimitRetries: 1,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({
+        error: {
+          code: 429,
+          status: "RESOURCE_EXHAUSTED",
+          message: "You exceeded your current quota. Sensitive provider details."
+        }
+      }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "0" }
+      });
+    }
+  });
+  await assert.rejects(
+    provider.run("gemini-3.8-flash", { messages: [{ role: "user", content: "private prompt" }] }),
+    error => {
+      assert.equal(error.message, "ai_provider_http_429");
+      assert.equal(error.provider, "gemini");
+      assert.equal(error.model, "gemini-3.8-flash");
+      assert.equal(error.status, 429);
+      assert.equal(error.providerFailure, "quota_exceeded");
+      assert.equal(error.providerReason, "RESOURCE_EXHAUSTED");
+      assert.equal(error.message.includes("Sensitive"), false);
+      assert.equal(error.message.includes("private prompt"), false);
+      assert.equal(error.message.includes("test-secret-key"), false);
+      return true;
+    }
+  );
+  assert.equal(calls, 1);
+});
+
+test("Gemini transient 429 honors Retry-After and retries only once", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retryRateLimitRetries: 1,
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) {
+        return new Response(JSON.stringify({
+          error: { status: "RATE_LIMIT_EXCEEDED", message: "Rate limit exceeded" }
+        }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": "0" }
+        });
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "تم الرد" } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+  });
+  assert.deepEqual(await provider.run("gemini-3.8-flash", {
+    messages: [{ role: "user", content: "hello" }]
+  }), { response: "تم الرد" });
+  assert.equal(calls, 2);
+});
+
+test("Gemini 429 without a transient reason or Retry-After is not retried", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retryRateLimitRetries: 1,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { code: 429, message: "Request rejected" } }), {
+        status: 429,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+  });
+  await assert.rejects(provider.run("gemini-3.8-flash", {
+    messages: [{ role: "user", content: "hello" }]
+  }), error => error.message === "ai_provider_http_429" && error.providerFailure === null);
+  assert.equal(calls, 1);
+});
+
+
+test("Generic RESOURCE_EXHAUSTED stays ambiguous unless quota details are explicit", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retryRateLimitRetries: 1,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({
+        error: { status: "RESOURCE_EXHAUSTED", message: "Resource exhausted" }
+      }), { status: 429, headers: { "Content-Type": "application/json" } });
+    }
+  });
+  await assert.rejects(provider.run("gemini-3.8-flash", {
+    messages: [{ role: "user", content: "hello" }]
+  }), error => error.message === "ai_provider_http_429" &&
+    error.providerFailure === null && error.providerReason === "RESOURCE_EXHAUSTED");
+  assert.equal(calls, 1);
+});
+
+
+test("Gemini rate limit with a long Retry-After is surfaced without retrying early", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retryRateLimitRetries: 1,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({
+        error: { status: "RATE_LIMIT_EXCEEDED", message: "Rate limit exceeded" }
+      }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "60" }
+      });
+    }
+  });
+  await assert.rejects(provider.run("gemini-3.8-flash", {
+    messages: [{ role: "user", content: "hello" }]
+  }), error => error.providerFailure === "rate_limited" &&
+    error.retryAfterMs === 60000);
+  assert.equal(calls, 1);
+});
+
+
+test("Gemini transport emits bounded safe per-attempt diagnostics for repeated 503", async () => {
+  const events = [];
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retry503Attempts: 2,
+    retry503DelayMs: 0,
+    retryTimeoutRetries: 0,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { message: "upstream unavailable" } }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", "x-goog-request-id": "google-test-id" }
+      });
+    }
+  });
+  await assert.rejects(provider.run("gemini-test-model", {
+    messages: [{ role: "user", content: "private prompt" }],
+    onAttempt: event => events.push(event)
+  }), error => error.message === "ai_provider_http_503");
+  assert.equal(calls, 2);
+  assert.equal(events.length, 2);
+  assert.deepEqual(events.map(event => event.status), [503, 503]);
+  assert.equal(events[0].retryReason, "service_unavailable_retry");
+  assert.equal(events[1].retryReason, undefined);
+  assert.ok(events.every(event => Number.isInteger(event.elapsedMs) && event.elapsedMs >= 0));
+  assert.ok(events.every(event => event.provider === "gemini"));
+  assert.ok(events.every(event => !JSON.stringify(event).includes("private prompt")));
+  assert.ok(events.every(event => !JSON.stringify(event).includes("test-secret-key")));
+});
+
+test("Gemini timeout emits diagnostic event and retries only once", async () => {
+  const events = [];
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retry503Attempts: 2,
+    retryTimeoutRetries: 1,
+    retryTimeoutDelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      const error = new Error("request timed out");
+      error.name = "TimeoutError";
+      throw error;
+    }
+  });
+  await assert.rejects(provider.run("gemini-test-model", {
+    messages: [{ role: "user", content: "private prompt" }],
+    onAttempt: event => events.push(event)
+  }), error => error.name === "TimeoutError");
+  assert.equal(calls, 2);
+  assert.equal(events.length, 2);
+  assert.deepEqual(events.map(event => event.outcome), ["timeout", "timeout"]);
+  assert.equal(events[0].retryReason, "timeout_retry");
+  assert.equal(events[1].retryReason, null);
 });

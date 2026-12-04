@@ -21,6 +21,52 @@ export function createAiProvider(binding) {
   });
 }
 
+function parseProviderRetryAfter(value, now = Date.now()) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const seconds = Number(value.trim());
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(86400000, Math.round(seconds * 1000));
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, Math.min(86400000, date - now)) : null;
+}
+
+function inspectProviderErrorPayload(payload) {
+  const error = payload && typeof payload === "object" && payload.error &&
+    typeof payload.error === "object" ? payload.error : {};
+  const details = Array.isArray(error.details) ? error.details : [];
+  const candidates = [
+    error.status, error.type, error.code,
+    ...details.flatMap(item => item && typeof item === "object"
+      ? [item.reason, item.metadata?.reason, item["@type"]]
+      : []),
+    error.message
+  ].filter(value => typeof value === "string").map(value => value.slice(0, 500));
+  const joined = candidates.join(" ").toUpperCase();
+  const quota = /QUOTA_EXCEEDED|QUOTA_FAILURE|CURRENT QUOTA|QUOTA LIMIT|EXCEEDED YOUR CURRENT QUOTA/.test(joined);
+  const rateLimited = !quota && /RATE_LIMIT_EXCEEDED|USER_RATE_LIMIT_EXCEEDED|TOO MANY REQUESTS|RATE LIMIT/.test(joined);
+  const reason = candidates.map(value => value.toUpperCase().match(/[A-Z][A-Z0-9_]{2,63}/g) || [])
+    .flat().find(value => /^(RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|QUOTA_FAILURE|RATE_LIMIT_EXCEEDED|USER_RATE_LIMIT_EXCEEDED|TOO_MANY_REQUESTS)$/.test(value)) || null;
+  return { failure: quota ? "quota_exceeded" : rateLimited ? "rate_limited" : null, reason };
+}
+
+function createProviderHttpError(response, metadata = {}) {
+  const error = new Error("ai_provider_http_" + response.status);
+  error.status = response.status;
+  error.provider = metadata.provider || "unknown";
+  error.model = typeof metadata.model === "string" ? metadata.model.slice(0, 120) : "";
+  error.retryAfterMs = parseProviderRetryAfter(response.headers?.get?.("Retry-After"));
+  error.upstreamRequestId = response.headers?.get?.("x-goog-request-id") ||
+    response.headers?.get?.("x-request-id") || response.headers?.get?.("request-id") || null;
+  return response.text().then(text => {
+    let payload = null;
+    try { payload = JSON.parse(text.slice(0, 16384)); } catch {}
+    const inspected = inspectProviderErrorPayload(payload);
+    error.providerFailure = inspected.failure ||
+      (error.retryAfterMs !== null && response.status === 429 ? "rate_limited" : null);
+    error.providerReason = inspected.reason;
+    return error;
+  });
+}
+
 /**
  * Chat-completions transport used only with explicitly configured Gemini/Groq endpoints.
  * Credentials are supplied server-side and are never returned or included in errors.
@@ -30,12 +76,14 @@ export function createChatCompletionsTransport({
   baseUrl,
   chatModel = "",
   visionModel = chatModel,
+  provider = "unknown",
   fetchImpl = globalThis.fetch,
   retry503Attempts = 1,
   retry503DelayMs = 500,
   retryTimeoutRetries = 0,
   retryTimeoutDelayMs = 500,
-  requestTimeoutMs = 90000
+  retryRateLimitRetries = 1,
+  requestTimeoutMs = 60000
 } = {}) {
   const secret = typeof apiKey === "string" ? apiKey.trim() : "";
   if (!secret) return null;
@@ -56,8 +104,8 @@ export function createChatCompletionsTransport({
     "Content-Type": "application/json",
     "Accept": "application/json"
   };
-  const readJson = async response => {
-    if (!response.ok) throw new Error("ai_provider_http_" + response.status);
+  const readJson = async (response, model) => {
+    if (!response.ok) throw await createProviderHttpError(response, { provider, model });
     try { return await response.json(); }
     catch { throw new Error("ai_provider_invalid_response"); }
   };
@@ -104,19 +152,45 @@ export function createChatCompletionsTransport({
       const maxAttempts = Number.isSafeInteger(retry503Attempts)
         ? Math.max(1, Math.min(retry503Attempts, 3))
         : 1;
-      const timeoutMs = Number.isSafeInteger(requestTimeoutMs)
-        ? Math.max(1000, Math.min(requestTimeoutMs, 90000))
-        : 90000;
+      const requestedTimeoutMs = Number.isSafeInteger(input.requestTimeoutMs)
+        ? input.requestTimeoutMs
+        : requestTimeoutMs;
+      const timeoutMs = Number.isSafeInteger(requestedTimeoutMs)
+        ? Math.max(1000, Math.min(requestedTimeoutMs, 90000))
+        : 60000;
       const maxTimeoutRetries = Number.isSafeInteger(retryTimeoutRetries)
         ? Math.max(0, Math.min(retryTimeoutRetries, 2))
         : 0;
       const timeoutDelayMs = Number.isSafeInteger(retryTimeoutDelayMs)
         ? Math.max(0, Math.min(retryTimeoutDelayMs, 5000))
         : 500;
-      const totalAttempts = Math.max(maxAttempts, maxTimeoutRetries + 1);
+      const maxRateRetries = Number.isSafeInteger(retryRateLimitRetries)
+        ? Math.max(0, Math.min(retryRateLimitRetries, 1))
+        : 1;
+      const maxTotalAttempts = maxAttempts + maxTimeoutRetries + maxRateRetries;
       let timeoutRetriesUsed = 0;
+      let rateRetriesUsed = 0;
+      let serviceRetriesUsed = 0;
       let response;
-      for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+      const requestStartedAt = Date.now();
+      let attemptsMade = 0;
+      const reportAttempt = details => {
+        try {
+          if (typeof input.onAttempt === "function") {
+            input.onAttempt({ provider, model: selectedModel, ...details });
+          }
+        } catch {}
+      };
+      const attachTiming = error => {
+        if (error && typeof error === "object") {
+          error.totalElapsedMs = Math.max(0, Date.now() - requestStartedAt);
+          error.attemptCount = attemptsMade;
+        }
+        return error;
+      };
+      for (let attempt = 1; attempt <= maxTotalAttempts; attempt++) {
+        attemptsMade = attempt;
+        const attemptStartedAt = Date.now();
         try {
           response = await fetchImpl(chatUrl, {
             method: "POST",
@@ -126,18 +200,75 @@ export function createChatCompletionsTransport({
           });
         } catch (error) {
           const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
-          if (!timedOut || timeoutRetriesUsed >= maxTimeoutRetries || attempt === totalAttempts) {
-            throw error;
-          }
+          const willRetry = timedOut && timeoutRetriesUsed < maxTimeoutRetries && attempt < maxTotalAttempts;
+          reportAttempt({
+            attempt,
+            elapsedMs: Math.max(0, Date.now() - attemptStartedAt),
+            status: null,
+            outcome: timedOut ? "timeout" : "network_error",
+            retryReason: willRetry ? "timeout_retry" : null,
+            errorName: timedOut ? "TimeoutError" : "NetworkError"
+          });
+          if (!willRetry) throw attachTiming(error);
           timeoutRetriesUsed++;
           if (timeoutDelayMs > 0) await new Promise(resolve => setTimeout(resolve, timeoutDelayMs));
           continue;
         }
-        if (response.status !== 503 || attempt >= maxAttempts) break;
-        const delayMs = Math.max(0, Math.min(retry503DelayMs, 5000)) * attempt;
-        if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
+        if (response.status === 503 && serviceRetriesUsed + 1 < maxAttempts) {
+          serviceRetriesUsed++;
+          reportAttempt({
+            attempt,
+            elapsedMs: Math.max(0, Date.now() - attemptStartedAt),
+            status: 503,
+            outcome: "http_error",
+            retryReason: "service_unavailable_retry",
+            upstreamRequestId: response.headers?.get?.("x-goog-request-id") ||
+              response.headers?.get?.("x-request-id") || response.headers?.get?.("request-id") || null,
+            retryAfterMs: parseProviderRetryAfter(response.headers?.get?.("Retry-After"))
+          });
+          try { await response.body?.cancel(); } catch {}
+          const baseDelay = Math.max(0, Math.min(retry503DelayMs, 5000)) * serviceRetriesUsed;
+          const jitteredDelay = Math.round(baseDelay * (0.8 + Math.random() * 0.4));
+          if (jitteredDelay > 0) await new Promise(resolve => setTimeout(resolve, jitteredDelay));
+          continue;
+        }
+        if (response.status === 429 && rateRetriesUsed < maxRateRetries) {
+          const retryError = await createProviderHttpError(response, { provider, model: selectedModel });
+          const willRetry = retryError.providerFailure === "rate_limited" &&
+            retryError.retryAfterMs !== null && retryError.retryAfterMs <= 5000;
+          reportAttempt({
+            attempt,
+            elapsedMs: Math.max(0, Date.now() - attemptStartedAt),
+            status: 429,
+            outcome: "http_error",
+            retryReason: willRetry ? "rate_limit_retry" : null,
+            providerFailure: retryError.providerFailure,
+            providerReason: retryError.providerReason,
+            retryAfterMs: retryError.retryAfterMs,
+            upstreamRequestId: retryError.upstreamRequestId
+          });
+          if (willRetry) {
+            rateRetriesUsed++;
+            if (retryError.retryAfterMs > 0) {
+              await new Promise(resolve => setTimeout(resolve, retryError.retryAfterMs));
+            }
+            continue;
+          }
+          throw attachTiming(retryError);
+        }
+        reportAttempt({
+          attempt,
+          elapsedMs: Math.max(0, Date.now() - attemptStartedAt),
+          status: response.status,
+          outcome: response.ok ? "response_received" : "http_error",
+          upstreamRequestId: response.headers?.get?.("x-goog-request-id") ||
+            response.headers?.get?.("x-request-id") || response.headers?.get?.("request-id") || null
+        });
+        break;
       }
-      const payload = await readJson(response);
+      let payload;
+      try { payload = await readJson(response, selectedModel); }
+      catch (error) { throw attachTiming(error); }
       const content = payload?.choices?.[0]?.message?.content;
       const answer = typeof content === "string"
         ? content.trim()

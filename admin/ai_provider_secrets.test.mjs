@@ -136,3 +136,50 @@ test("Gemini handles requests directly without attempting the Groq fallback", as
     "https://generativelanguage.googleapis.com/v1beta/openai"
   ]);
 });
+
+
+test("Gemini provider retains safe per-attempt diagnostics when the request fails", async () => {
+  const encrypted = await encryptAdminAiProviderSecret("sk-gemini-test-key-123456", ROOT_SECRET);
+  const database = {
+    prepare(sql) {
+      return { bind(...args) { return { async first() {
+        if (sql.includes("SELECT id FROM admin_workspaces")) return { id: "owner:primary" };
+        if (sql.includes("SELECT ciphertext")) return {
+          ...encrypted, key_version: encrypted.keyVersion,
+          chat_model: "gemini-3.8-flash", vision_model: "gemini-3.8-flash"
+        };
+        return null;
+      } }; } };
+    }
+  };
+  const { createStoredNamedAdminAiProvider } = await import("./ai_provider_secrets.js");
+  const provider = createStoredNamedAdminAiProvider({
+    ADMIN_DB: database,
+    BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
+    BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
+  }, "gemini", async options => ({
+    async run(_model, input) {
+      input.onAttempt({
+        attempt: 1, elapsedMs: 1234, status: 503, outcome: "http_error",
+        retryReason: "service_unavailable_retry", upstreamRequestId: "google-request-1"
+      });
+      const error = new Error("ai_provider_http_503");
+      error.status = 503;
+      throw error;
+    }
+  }));
+  await assert.rejects(
+    provider.run("gemini-3.8-flash", { messages: [{ role: "user", content: "do not log this" }] }),
+    error => {
+      assert.deepEqual(error.attemptDiagnostics, [{
+        attempt: 1, elapsedMs: 1234, status: 503, outcome: "http_error",
+        retryReason: "service_unavailable_retry", providerFailure: undefined,
+        providerReason: undefined, retryAfterMs: undefined,
+        upstreamRequestId: "google-request-1"
+      }]);
+      assert.equal(JSON.stringify(error.attemptDiagnostics).includes("do not log"), false);
+      assert.equal(JSON.stringify(error.attemptDiagnostics).includes("sk-gemini"), false);
+      return true;
+    }
+  );
+});

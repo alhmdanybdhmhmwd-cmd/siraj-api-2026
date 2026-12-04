@@ -82,7 +82,7 @@ const AI_PROVIDER_ENDPOINTS = Object.freeze({
 
 function isTransientProviderFailure(error) {
   const code = typeof error?.message === "string" ? error.message : "";
-  return /^ai_provider_http_(?:429|502|503|504)$/.test(code) ||
+  return /^ai_provider_http_(?:502|503|504)$/.test(code) ||
     error?.name === "TimeoutError" || error?.name === "AbortError" ||
     isProviderNetworkFailure(error);
 }
@@ -131,21 +131,50 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
       ).bind(workspace.id, providerName).first();
       if (!record) throw new Error("admin_ai_provider_not_configured");
       const apiKey = await decryptAdminAiProviderSecret(record, rootSecret);
+      const attemptDiagnostics = [];
       const provider = await factory({
         apiKey,
+        provider: providerName,
         baseUrl: AI_PROVIDER_ENDPOINTS[providerName],
         chatModel: record.chat_model,
         visionModel: record.vision_model,
         ...(providerName === "gemini" ? {
           retry503Attempts: 2,
           retry503DelayMs: 500,
+          retryRateLimitRetries: 1,
           retryTimeoutRetries: 1,
           retryTimeoutDelayMs: 500,
-          requestTimeoutMs: 30000
+          requestTimeoutMs: 60000
         } : {})
       });
       if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
-      return provider.run(record.chat_model || model, input);
+      const onAttempt = providerName === "gemini" ? details => {
+        if (attemptDiagnostics.length >= 8) return;
+        attemptDiagnostics.push({
+          attempt: details?.attempt,
+          elapsedMs: details?.elapsedMs,
+          status: details?.status,
+          outcome: details?.outcome,
+          retryReason: details?.retryReason,
+          providerFailure: details?.providerFailure,
+          providerReason: details?.providerReason,
+          retryAfterMs: details?.retryAfterMs,
+          upstreamRequestId: typeof details?.upstreamRequestId === "string" &&
+            /^[A-Za-z0-9._:-]{1,128}$/.test(details.upstreamRequestId)
+            ? details.upstreamRequestId : undefined
+        });
+      } : undefined;
+      try {
+        return await provider.run(record.chat_model || model, {
+          ...input,
+          ...(onAttempt ? { onAttempt } : {})
+        });
+      } catch (error) {
+        if (providerName === "gemini" && error && typeof error === "object") {
+          error.attemptDiagnostics = attemptDiagnostics.slice(0, 8);
+        }
+        throw error;
+      }
     }
   });
 }

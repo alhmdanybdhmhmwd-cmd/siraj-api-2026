@@ -20,6 +20,12 @@ test("Brain chat provider defaults to Gemini and accepts only explicit Groq sele
 test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_401")), "ai_provider_http_401");
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_429")), "ai_provider_http_429");
+  assert.equal(classifyAdminAiError(Object.assign(new Error("ai_provider_http_429"), {
+    providerFailure: "quota_exceeded", providerReason: "RESOURCE_EXHAUSTED"
+  })), "ai_provider_quota_exceeded");
+  assert.equal(classifyAdminAiError(Object.assign(new Error("ai_provider_http_429"), {
+    providerFailure: "rate_limited", providerReason: "RATE_LIMIT_EXCEEDED"
+  })), "ai_provider_rate_limited");
   assert.equal(classifyAdminAiError(new Error("ai_provider_vpn_required")), "ai_provider_vpn_required");
   assert.equal(classifyAdminAiError(new Error("assistant_empty_result")), "assistant_empty_result");
   const decryptError = new Error("OperationError");
@@ -29,6 +35,23 @@ test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
   timeoutError.name = "TimeoutError";
   assert.equal(classifyAdminAiError(timeoutError), "ai_provider_timeout");
   assert.equal(classifyAdminAiError(new Error("provider key: do-not-expose")), "internal_error");
+});
+
+test("BARQ Brain chat correlates safe provider-attempt telemetry with the client diagnostic ID", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "POST" && url.pathname === "/v1/brain/chat")');
+  const end = source.indexOf("const brainTasksMatch =", start);
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /const requestId = crypto\.randomUUID\(\)/);
+  assert.match(route, /onAttempt: event =>/);
+  assert.match(route, /console\.info\("BARQ Brain provider attempt"/);
+  assert.match(route, /requestId,/);
+  assert.match(route, /requestElapsedMs:/);
+  assert.match(route, /providerElapsedMs:/);
+  assert.match(route, /attemptCount:/);
+  assert.match(route, /return response\(\{[\s\S]*requestId,[\s\S]*\}, 502/);
+  assert.doesNotMatch(route, /console\.(?:info|warn|error)\([^;]*apiKey|console\.(?:info|warn|error)\([^;]*messages/);
 });
 
 test("master owner login fails closed when the server-side owner code is not configured", async () => {
@@ -191,6 +214,12 @@ test("platform health diagnostics report evidence levels, audit reads, and never
   assert.match(route, /SELECT 1 AS ok/);
   assert.match(route, /databaseStatus = probe\?\.ok === 1 \? "healthy" : "unknown"/);
   assert.match(route, /"configured_unverified"/);
+  assert.match(route, /await aiProvider\.run\(/);
+  assert.match(route, /requestTimeoutMs: 20000/);
+  assert.match(route, /aiStatus = "healthy"/);
+  assert.match(route, /aiStatus = "unavailable"/);
+  assert.match(route, /aiReason = classifyAdminAiError\(error\)/);
+  assert.match(route, /provider: "gemini"/);
   assert.match(route, /deployment_provider_not_connected/);
   assert.match(route, /platform\.health\.checked/);
   assert.match(route, /platform_health_audit_unavailable/);

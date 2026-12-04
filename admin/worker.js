@@ -1064,6 +1064,8 @@ async function consumeAdminAuthRateLimit(env, bucketKey, maximum) {
 }
 
 export function classifyAdminAiError(error) {
+  if (error?.providerFailure === "quota_exceeded") return "ai_provider_quota_exceeded";
+  if (error?.providerFailure === "rate_limited") return "ai_provider_rate_limited";
   const rawCode = error && typeof error.message === "string" ? error.message : "";
   const knownErrorCodes = new Set([
     "admin_ai_provider_not_configured",
@@ -2172,9 +2174,51 @@ async function handle(request, env) {
     } catch (error) {
       console.warn("BARQ Admin health database probe failed:", correlationId);
     }
+
+    const aiProvider = getAdminAiProvider(env);
+    let aiStatus = "not_configured";
+    let aiReason = null;
+    let aiDurationMs = null;
+    if (await hasConfiguredAdminAi(env, workspace)) {
+      const aiStartedAt = Date.now();
+      try {
+        const result = await aiProvider.run(env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash", {
+          messages: [{ role: "user", content: "Reply with OK only." }],
+          max_tokens: 8,
+          requestTimeoutMs: 20000,
+          provider: "gemini"
+        });
+        const answer = typeof result?.response === "string"
+          ? result.response.trim()
+          : typeof result === "string" ? result.trim() : "";
+        if (!answer) throw new Error("assistant_empty_result");
+        aiStatus = "healthy";
+      } catch (error) {
+        aiStatus = "unavailable";
+        aiReason = classifyAdminAiError(error);
+        console.warn("BARQ Brain health probe failed", {
+          correlationId,
+          errorCode: aiReason,
+          provider: "gemini",
+          upstreamStatus: Number.isInteger(error?.status) ? error.status : undefined,
+          providerReason: ["RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
+            "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"]
+            .includes(error?.providerReason) ? error.providerReason : undefined
+        });
+      } finally {
+        aiDurationMs = Date.now() - aiStartedAt;
+      }
+    }
+
     const health = {
       adminDatabase: { status: databaseStatus, checkedAt },
-      aiBinding: { status: await hasConfiguredAdminAi(env, workspace) ? "configured_unverified" : "not_configured" },
+      aiBinding: {
+        status: aiStatus,
+        provider: "gemini",
+        reason: aiReason,
+        durationMs: aiDurationMs,
+        checkedAt
+      },
       taskQueue: { status: env.ADMIN_TASK_QUEUE ? "configured_unverified" : "not_configured" },
       deployment: { status: "unknown", reason: "deployment_provider_not_connected" },
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
@@ -2182,6 +2226,7 @@ async function handle(request, env) {
     try {
       await audit(env, workspace, actor, "platform.health.checked", "platform", "health", {
         correlationId, databaseStatus, aiBindingStatus: health.aiBinding.status,
+        aiReason, aiDurationMs,
         taskQueueStatus: health.taskQueue.status, deploymentStatus: health.deployment.status
       });
     } catch {
@@ -2892,6 +2937,8 @@ async function handle(request, env) {
       VALUES (?, ?, ?, 'user', ?)
     `).bind(userMessageId, conversationId, workspace, parsed.value.message).run();
 
+    const requestId = crypto.randomUUID();
+    const requestStartedAt = Date.now();
     try {
       const workspaceInfo = await env.ADMIN_DB.prepare(
         "SELECT current_project, current_phase FROM admin_workspaces WHERE id = ?"
@@ -2914,7 +2961,40 @@ async function handle(request, env) {
       const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
       const aiProvider = getAdminAiProvider(env);
       if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
-      const generated = await aiProvider.run(model, { messages, max_tokens: 2400, provider: parsed.value.provider });
+      const generated = await aiProvider.run(model, {
+        messages,
+        max_tokens: 2400,
+        provider: parsed.value.provider,
+        onAttempt: event => {
+          const allowedReasons = new Set([
+            "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
+            "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"
+          ]);
+          const allowedOutcomes = new Set([
+            "response_received", "http_error", "timeout", "network_error"
+          ]);
+          const allowedRetries = new Set([
+            "service_unavailable_retry", "timeout_retry", "rate_limit_retry"
+          ]);
+          console.info("BARQ Brain provider attempt", {
+            requestId,
+            provider: ["gemini", "groq"].includes(event?.provider) ? event.provider : "unknown",
+            model: typeof event?.model === "string" ? event.model.slice(0, 120) : undefined,
+            attempt: Number.isSafeInteger(event?.attempt) ? event.attempt : undefined,
+            elapsedMs: Number.isSafeInteger(event?.elapsedMs) ? event.elapsedMs : undefined,
+            status: Number.isInteger(event?.status) ? event.status : undefined,
+            outcome: allowedOutcomes.has(event?.outcome) ? event.outcome : "unknown",
+            retryReason: allowedRetries.has(event?.retryReason) ? event.retryReason : undefined,
+            providerFailure: ["quota_exceeded", "rate_limited"].includes(event?.providerFailure)
+              ? event.providerFailure : undefined,
+            providerReason: allowedReasons.has(event?.providerReason) ? event.providerReason : undefined,
+            retryAfterMs: Number.isInteger(event?.retryAfterMs) ? event.retryAfterMs : undefined,
+            upstreamRequestId: typeof event?.upstreamRequestId === "string" &&
+              /^[A-Za-z0-9._:-]{1,128}$/.test(event.upstreamRequestId)
+              ? event.upstreamRequestId : undefined
+          });
+        }
+      });
       const answer = typeof generated?.response === "string"
         ? generated.response.trim()
         : typeof generated === "string" ? generated.trim() : "";
@@ -2936,9 +3016,45 @@ async function handle(request, env) {
         conversationId, { model, sourceCount: sourceRefs.length });
       return response({ conversationId, answer: boundedAnswer, sources: sourceRefs }, 200, allowedOrigin);
     } catch (error) {
-      const requestId = crypto.randomUUID();
       const errorCode = classifyAdminAiError(error);
-      console.error("BARQ Brain chat request failed", { requestId, errorCode });
+      console.error("BARQ Brain chat request failed", {
+        requestId,
+        errorCode,
+        requestElapsedMs: Math.max(0, Date.now() - requestStartedAt),
+        providerElapsedMs: Number.isSafeInteger(error?.totalElapsedMs) ? error.totalElapsedMs : undefined,
+        attemptCount: Number.isSafeInteger(error?.attemptCount) ? error.attemptCount : undefined,
+        provider: ["gemini", "groq"].includes(error?.provider) ? error.provider : "unknown",
+        model: typeof error?.model === "string" ? error.model.slice(0, 120) : undefined,
+        upstreamStatus: Number.isInteger(error?.status) ? error.status : undefined,
+        attempts: Array.isArray(error?.attemptDiagnostics)
+          ? error.attemptDiagnostics.slice(0, 8).map(item => ({
+            attempt: Number.isInteger(item?.attempt) ? item.attempt : undefined,
+            elapsedMs: Number.isInteger(item?.elapsedMs) ? item.elapsedMs : undefined,
+            status: Number.isInteger(item?.status) ? item.status :
+              (["timeout", "network_error"].includes(item?.outcome) ? item.outcome : undefined),
+            outcome: ["response_received", "http_error", "timeout", "network_error"].includes(item?.outcome)
+              ? item.outcome : undefined,
+            retryReason: ["service_unavailable_retry", "rate_limit_retry", "timeout_retry"].includes(item?.retryReason)
+              ? item.retryReason : undefined,
+            retryAfterMs: Number.isInteger(item?.retryAfterMs) ? item.retryAfterMs : undefined,
+            providerFailure: ["quota_exceeded", "rate_limited"].includes(item?.providerFailure)
+              ? item.providerFailure : undefined,
+            providerReason: ["RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
+              "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"].includes(item?.providerReason)
+              ? item.providerReason : undefined,
+            upstreamRequestId: typeof item?.upstreamRequestId === "string" &&
+              /^[A-Za-z0-9._:-]{1,128}$/.test(item.upstreamRequestId)
+              ? item.upstreamRequestId : undefined
+          }))
+          : undefined,
+        providerReason: ["RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
+          "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"]
+          .includes(error?.providerReason) ? error.providerReason : undefined,
+        retryAfterMs: Number.isInteger(error?.retryAfterMs) ? error.retryAfterMs : undefined,
+        upstreamRequestId: typeof error?.upstreamRequestId === "string" &&
+          /^[A-Za-z0-9._:-]{1,128}$/.test(error.upstreamRequestId)
+          ? error.upstreamRequestId : undefined
+      });
       // The existing mobile client displays the error string. Include only a
       // strict allowlisted diagnostic code so the owner can identify the cause
       // without exposing provider messages, credentials, or request content.
