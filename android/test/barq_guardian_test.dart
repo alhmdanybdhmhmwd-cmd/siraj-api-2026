@@ -65,4 +65,34 @@ void main() {
       {'eventId': '22'}, {'eventId': '23'}, {'eventId': '24'}
     ]);
   });
+
+  test('Guardian retries one transient exception once, then surfaces the second failure', () async {
+    var attempts = 0;
+    await expectLater(
+      barqGuardianRetryRead<int>(
+        action: () async {
+          attempts++;
+          throw TimeoutException('temporary network timeout');
+        },
+        isTransientResponse: (_) => false,
+        isTransientError: (error) => error is TimeoutException,
+        wait: (_) async {},
+      ),
+      throwsA(isA<TimeoutException>()),
+    );
+    expect(attempts, 2);
+  });
+
+  test('Guardian retries a transient response only once even if the retry is transient', () async {
+    var attempts = 0;
+    final result = await barqGuardianRetryRead<int>(
+      action: () async => ++attempts == 1 ? 503 : 504,
+      isTransientResponse: (status) => status >= 500,
+      isTransientError: (_) => false,
+      wait: (_) async {},
+    );
+    expect(result, 504);
+    expect(attempts, 2);
+  });
+
 }
