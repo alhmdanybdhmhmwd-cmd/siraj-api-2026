@@ -36,6 +36,18 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
   assert.ok(barqSystem.includes("older file named docs/BARQ_12_PHASE_MASTER_PLAN_AR.md describes 14 phases"));
   assert.ok(!barqSystem.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
 
+  const adminNamed = buildAssistantMessages({ title: "مراحل BARQ Admin", description: "أين وصلنا؟" }, {
+    current_project: "BARQ", current_phase: "9"
+  }, []);
+  assert.ok(adminNamed[0].content.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
+  assert.ok(!adminNamed[0].content.includes("BARQ ROADMAP STATUS SNAPSHOT"));
+
+  const barqNamed = buildAssistantMessages({ title: "مراحل BARQ", description: "أين وصلنا؟" }, {
+    current_project: "BARQ Admin", current_phase: "12"
+  }, []);
+  assert.ok(barqNamed[0].content.includes("BARQ ROADMAP STATUS SNAPSHOT"));
+  assert.ok(!barqNamed[0].content.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
+
   const both = buildAssistantMessages({ title: "تقدم تطبيق برق وتطبيق الإدارة", description: "كل المراحل" }, {
     current_project: "BARQ Admin", current_phase: "12"
   }, []);
