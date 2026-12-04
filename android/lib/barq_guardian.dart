@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -8,6 +9,23 @@ import 'package:http/http.dart' as http;
 
 const int barqGuardianQueueLimit = 20;
 const String barqGuardianAppVersion = '1.3.7+22';
+
+Future<T> barqGuardianRetryRead<T>({
+  required Future<T> Function() action,
+  required bool Function(T response) isTransientResponse,
+  required bool Function(Object error) isTransientError,
+  Future<void> Function(Duration duration)? wait,
+  Duration backoff = const Duration(milliseconds: 300),
+}) async {
+  try {
+    final first = await action();
+    if (!isTransientResponse(first)) return first;
+  } catch (error) {
+    if (!isTransientError(error)) rethrow;
+  }
+  await (wait ?? (duration) => Future<void>.delayed(duration))(backoff);
+  return action();
+}
 
 String barqGuardianAreaForPath(String path) {
   if (path.startsWith('/api/login') || path.startsWith('/api/register') ||
