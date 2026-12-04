@@ -6,6 +6,7 @@ on:
       - fix/gemini-429-diagnostics-retry-2026-12-04
     paths:
       - "admin/ai_provider_secrets.js"
+      - "admin/ai_provider_secrets.test.mjs"
       - "admin/worker.js"
       - "admin/worker.test.mjs"
       - "src/src/runtime_adapters.js"
