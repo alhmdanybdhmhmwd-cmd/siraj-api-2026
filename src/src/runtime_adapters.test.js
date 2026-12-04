@@ -386,7 +386,9 @@ test("Gemini 429 without a transient reason or Retry-After is not retried", asyn
   });
   await assert.rejects(provider.run("gemini-3.8-flash", {
     messages: [{ role: "user", content: "hello" }]
-  }), error => error.message === "ai_provider_http_429" && error.providerFailure === null);
+  }), error => error.message === "ai_provider_http_429" &&
+    error.providerFailure === "rate_limited_unknown" &&
+    error.providerReason === "HTTP_429_UNCLASSIFIED");
   assert.equal(calls, 1);
 });
 
