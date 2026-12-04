@@ -172,7 +172,25 @@ export function createChatCompletionsTransport({
       let rateRetriesUsed = 0;
       let serviceRetriesUsed = 0;
       let response;
+      const requestStartedAt = Date.now();
+      let attemptsMade = 0;
+      const reportAttempt = details => {
+        try {
+          if (typeof input.onAttempt === "function") {
+            input.onAttempt({ provider, model: selectedModel, ...details });
+          }
+        } catch {}
+      };
+      const attachTiming = error => {
+        if (error && typeof error === "object") {
+          error.totalElapsedMs = Math.max(0, Date.now() - requestStartedAt);
+          error.attemptCount = attemptsMade;
+        }
+        return error;
+      };
       for (let attempt = 1; attempt <= maxTotalAttempts; attempt++) {
+        attemptsMade = attempt;
+        const attemptStartedAt = Date.now();
         try {
           response = await fetchImpl(chatUrl, {
             method: "POST",
@@ -182,15 +200,32 @@ export function createChatCompletionsTransport({
           });
         } catch (error) {
           const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
-          if (!timedOut || timeoutRetriesUsed >= maxTimeoutRetries || attempt === maxTotalAttempts) {
-            throw error;
-          }
+          const willRetry = timedOut && timeoutRetriesUsed < maxTimeoutRetries && attempt < maxTotalAttempts;
+          reportAttempt({
+            attempt,
+            elapsedMs: Math.max(0, Date.now() - attemptStartedAt),
+            status: null,
+            outcome: timedOut ? "timeout" : "network_error",
+            retryReason: willRetry ? "timeout_retry" : null,
+            errorName: timedOut ? "TimeoutError" : "NetworkError"
+          });
+          if (!willRetry) throw attachTiming(error);
           timeoutRetriesUsed++;
           if (timeoutDelayMs > 0) await new Promise(resolve => setTimeout(resolve, timeoutDelayMs));
           continue;
         }
         if (response.status === 503 && serviceRetriesUsed + 1 < maxAttempts) {
           serviceRetriesUsed++;
+          reportAttempt({
+            attempt,
+            elapsedMs: Math.max(0, Date.now() - attemptStartedAt),
+            status: 503,
+            outcome: "http_error",
+            retryReason: "service_unavailable_retry",
+            upstreamRequestId: response.headers?.get?.("x-goog-request-id") ||
+              response.headers?.get?.("x-request-id") || response.headers?.get?.("request-id") || null,
+            retryAfterMs: parseProviderRetryAfter(response.headers?.get?.("Retry-After"))
+          });
           try { await response.body?.cancel(); } catch {}
           const baseDelay = Math.max(0, Math.min(retry503DelayMs, 5000)) * serviceRetriesUsed;
           const jitteredDelay = Math.round(baseDelay * (0.8 + Math.random() * 0.4));
@@ -199,19 +234,41 @@ export function createChatCompletionsTransport({
         }
         if (response.status === 429 && rateRetriesUsed < maxRateRetries) {
           const retryError = await createProviderHttpError(response, { provider, model: selectedModel });
-          if (retryError.providerFailure === "rate_limited" && retryError.retryAfterMs !== null &&
-              retryError.retryAfterMs <= 5000) {
+          const willRetry = retryError.providerFailure === "rate_limited" &&
+            retryError.retryAfterMs !== null && retryError.retryAfterMs <= 5000;
+          reportAttempt({
+            attempt,
+            elapsedMs: Math.max(0, Date.now() - attemptStartedAt),
+            status: 429,
+            outcome: "http_error",
+            retryReason: willRetry ? "rate_limit_retry" : null,
+            providerFailure: retryError.providerFailure,
+            providerReason: retryError.providerReason,
+            retryAfterMs: retryError.retryAfterMs,
+            upstreamRequestId: retryError.upstreamRequestId
+          });
+          if (willRetry) {
             rateRetriesUsed++;
             if (retryError.retryAfterMs > 0) {
               await new Promise(resolve => setTimeout(resolve, retryError.retryAfterMs));
             }
             continue;
           }
-          throw retryError;
+          throw attachTiming(retryError);
         }
+        reportAttempt({
+          attempt,
+          elapsedMs: Math.max(0, Date.now() - attemptStartedAt),
+          status: response.status,
+          outcome: response.ok ? "response_received" : "http_error",
+          upstreamRequestId: response.headers?.get?.("x-goog-request-id") ||
+            response.headers?.get?.("x-request-id") || response.headers?.get?.("request-id") || null
+        });
         break;
       }
-      const payload = await readJson(response, selectedModel);
+      let payload;
+      try { payload = await readJson(response, selectedModel); }
+      catch (error) { throw attachTiming(error); }
       const content = payload?.choices?.[0]?.message?.content;
       const answer = typeof content === "string"
         ? content.trim()
