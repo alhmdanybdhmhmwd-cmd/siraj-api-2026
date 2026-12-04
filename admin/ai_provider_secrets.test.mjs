@@ -158,8 +158,8 @@ test("Gemini provider retains safe per-attempt diagnostics when the request fail
     BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
     BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
   }, "gemini", async options => ({
-    async run() {
-      options.onAttempt({
+    async run(_model, input) {
+      input.onAttempt({
         attempt: 1, elapsedMs: 1234, status: 503, outcome: "http_error",
         retryReason: "service_unavailable_retry", upstreamRequestId: "google-request-1"
       });
