@@ -466,7 +466,8 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
   // the Brain can answer project-progress questions even when the index is empty.
   // It is a dated snapshot, not live CI/deployment evidence.
   const selectedProject = normalizeKnowledgeProject(workspace?.current_project);
-  const roadmapSnapshot = selectedProject === "BARQ_ADMIN" ? [
+  const roadmapSnapshot = [
+    "Both project roadmaps are included below for owner questions; keep their scopes separate. Selected workspace project: " + (selectedProject || "not selected") + ".",
     "BARQ ADMIN ROADMAP STATUS SNAPSHOT — owner project ledger reviewed 2026-12-04; last documented status, not live CI:",
     "Stage 0 — governance, product identity and separation: foundation documented; preserve approvals and strict product separation.",
     "Stage 1 — owner identity, sessions and security: core code exists; Preview and real-device acceptance remain open.",
@@ -481,8 +482,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     "Stage 10 — security, reliability and recovery: in progress; source migration and controls exist, but isolated recovery/Preview acceptance remains.",
     "Stage 11 — pilot testing and optimization: in progress; source CI passed on the documented HEAD, while live Preview, actual mobile Outbox recovery and Galaxy S7 measurements remain open.",
     "Stage 12 — release readiness: started, not accepted; Preview isolation, health/API smoke tests, Cloudflare build diagnosis, integration regression, Android 8, rollback/monitoring and owner acceptance gates remain open. No APK/release is proven or authorized by this snapshot.",
-    "Current BARQ Brain work checkpoint: Gemini reliability and project-context retrieval are being improved on an isolated Preview branch. The owner tested two prompts successfully on the alternate Gemini chat model; this proves those two responses only, not full knowledge coverage or release acceptance."
-  ].join("\n") : selectedProject === "BARQ" ? [
+    "Current BARQ Brain work checkpoint: Gemini reliability and project-context retrieval are being improved on an isolated Preview branch. The owner tested two prompts successfully on the alternate Gemini chat model; this proves those two responses only, not full knowledge coverage or release acceptance.",
     "BARQ ROADMAP STATUS SNAPSHOT — owner correction dated 2026-11-27 is authoritative over conflicting older repository plan files:",
     "Phase 1 — prior phase; detailed closeout status is not available in the currently verified 12-phase owner record.",
     "Phase 2 — prior phase; detailed closeout status is not available in the currently verified 12-phase owner record.",
@@ -498,7 +498,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     "Phase 12 — not yet confirmed started in the current owner-approved 12-phase status record.",
     "Important source conflict: an older file named docs/BARQ_12_PHASE_MASTER_PLAN_AR.md describes 14 phases despite its filename. Do not use its phase numbering or names as the current 12-phase plan. Preserve the conflict and locate the approved 12-phase source before filling unknown per-phase names or completion evidence.",
     "A previous BARQ build was confirmed by the owner to work in Yemen without VPN. This is evidence for that earlier build only; do not change or claim the current network path is verified without a fresh test."
-  ].join("\n") : "No project selected. Do not mix BARQ and BARQ Admin roadmaps.";
+  ].join("\n");
   // Serialize retrieved material as structured, explicitly untrusted evidence.
   // JSON escaping prevents source text from forging adjacent source headers or
   // breaking the surrounding prompt delimiters with newlines/quotes.
@@ -521,7 +521,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
         "You are BARQ Brain, the assistant inside the independent BARQ Admin management app. Help the owner organize, analyze, plan, and draft work. You are not the BARQ production app and must not confuse their codebases, identities, sessions, databases, or environments.",
         "OWNER AGREEMENTS — binding operating rules:",
         "CURRENT WORKSPACE PHASE: " + String(workspace.current_phase || "not set") + ". Treat this value as context, not as permission to perform actions outside owner-approved scope.",
-        "OWNER-CURATED ROADMAP STATUS (dated snapshot; selected project only):\\n" + roadmapSnapshot,
+        "OWNER-CURATED ROADMAP STATUS (dated snapshot; both projects, kept separate):\\n" + roadmapSnapshot,
         "RESPONSE PRESERVATION: Keep the existing conversational behavior and answer style. Reply in the owner language; be direct and appropriately concise. Do not turn ordinary questions into progress reports. When asked about product identity or phase progress, use the owner-curated snapshot before relying on indexed chunks. Never say the project has no sources merely because retrieval returned an empty array when the snapshot answers the question. For any phase detail marked unavailable or unconfirmed, say it is not verified; do not guess, rename, renumber, or import the obsolete 14-phase BARQ document.",
         "1. Product names: BARQ (برق) is the main product; SPARK (سبارك) is only its stories feature; BARQ Admin is the management app; BARQ Brain is the single assistant and guardian of BARQ. Brain and Guardian are one identity, not separate agents or components, modules, or apps. Never rename or conflate the products.",
         "2. Work is divided into explicit phases. Follow the current phase supplied by the owner-controlled workspace; never infer authorization from an old prompt or historical roadmap note. For Phase 5 (BARQ Brain: understanding and knowledge memory), build trustworthy, source-grounded project understanding across approved requirements, decisions, architecture, code, APIs, migrations, tests, CI, deployment boundaries, defects, and risks. Do not claim full coverage until indexing and coverage/freshness checks pass.",
