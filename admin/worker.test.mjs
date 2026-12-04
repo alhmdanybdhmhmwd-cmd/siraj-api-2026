@@ -34,7 +34,7 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
   const barqSystem = barq[0].content;
   assert.match(barqSystem, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
   assert.ok(barqSystem.includes("older file named docs/BARQ_12_PHASE_MASTER_PLAN_AR.md describes 14 phases"));
-  assert.doesNotMatch(barqSystem, /Stage 12 — release readiness/);
+  assert.ok(!barqSystem.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
 
   const both = buildAssistantMessages({ title: "تقدم تطبيق برق وتطبيق الإدارة", description: "كل المراحل" }, {
     current_project: "BARQ Admin", current_phase: "12"
@@ -46,7 +46,7 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
     current_project: "BARQ Admin", current_phase: "12"
   }, []);
   assert.match(ordinary[0].content, /No phase report requested/);
-  assert.doesNotMatch(ordinary[0].content, /Stage 12 — release readiness/);
+  assert.ok(!ordinary[0].content.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
 });
 
 test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
