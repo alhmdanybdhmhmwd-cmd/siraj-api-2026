@@ -189,3 +189,94 @@ test("chat-completions transport stops after its single configured timeout retry
   );
   assert.equal(calls, 2);
 });
+
+
+test("Gemini quota exhaustion is surfaced safely and is never retried", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retry503Attempts: 2,
+    retryRateLimitRetries: 1,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({
+        error: {
+          code: 429,
+          status: "RESOURCE_EXHAUSTED",
+          message: "You exceeded your current quota. Sensitive provider details."
+        }
+      }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "0" }
+      });
+    }
+  });
+  await assert.rejects(
+    provider.run("gemini-3.8-flash", { messages: [{ role: "user", content: "private prompt" }] }),
+    error => {
+      assert.equal(error.message, "ai_provider_http_429");
+      assert.equal(error.provider, "gemini");
+      assert.equal(error.model, "gemini-3.8-flash");
+      assert.equal(error.status, 429);
+      assert.equal(error.providerFailure, "quota_exceeded");
+      assert.equal(error.providerReason, "RESOURCE_EXHAUSTED");
+      assert.equal(error.message.includes("Sensitive"), false);
+      assert.equal(error.message.includes("private prompt"), false);
+      assert.equal(error.message.includes("test-secret-key"), false);
+      return true;
+    }
+  );
+  assert.equal(calls, 1);
+});
+
+test("Gemini transient 429 honors Retry-After and retries only once", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retryRateLimitRetries: 1,
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) {
+        return new Response(JSON.stringify({
+          error: { status: "RATE_LIMIT_EXCEEDED", message: "Rate limit exceeded" }
+        }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": "0" }
+        });
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "تم الرد" } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+  });
+  assert.deepEqual(await provider.run("gemini-3.8-flash", {
+    messages: [{ role: "user", content: "hello" }]
+  }), { response: "تم الرد" });
+  assert.equal(calls, 2);
+});
+
+test("Gemini 429 without a transient reason or Retry-After is not retried", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retryRateLimitRetries: 1,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { code: 429, message: "Request rejected" } }), {
+        status: 429,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+  });
+  await assert.rejects(provider.run("gemini-3.8-flash", {
+    messages: [{ role: "user", content: "hello" }]
+  }), error => error.message === "ai_provider_http_429" && error.providerFailure === null);
+  assert.equal(calls, 1);
+});
