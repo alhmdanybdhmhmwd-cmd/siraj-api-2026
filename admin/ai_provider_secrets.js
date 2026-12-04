@@ -143,7 +143,7 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
           retryRateLimitRetries: 1,
           retryTimeoutRetries: 1,
           retryTimeoutDelayMs: 500,
-          requestTimeoutMs: 30000
+          requestTimeoutMs: 60000
         } : {})
       });
       if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
