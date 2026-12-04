@@ -614,7 +614,9 @@ export async function processAdminTaskMessage(message, env) {
         .catch(error => { console.error("BARQ Admin lease renewal failed:", error); leaseLost = true; });
     }, 4 * 60 * 1000);
     const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
-    const generated = await env.ADMIN_AI.run(model, {
+    const aiProvider = getAdminAiProvider(env);
+    if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
+    const generated = await aiProvider.run(model, {
       messages: buildAssistantMessages(task, workspace,
         await retrieveKnowledgeForTask(env, payload.workspaceId, task.title + " " + task.description, workspace.current_project)),
       max_tokens: 1800
@@ -1080,16 +1082,14 @@ export function classifyAdminAiError(error) {
 }
 
 function getAdminAiProvider(env) {
-  // Gemini is primary; Groq is used only when explicitly selected.
-  // No legacy provider fallback is permitted.
+  // Only an explicitly marked Gemini/Groq router may be injected by a runtime.
+  // Ignore raw Cloudflare AI bindings and never fall back to them.
+  if (env?.ADMIN_AI?.isBarqAdminRoutedProvider === true) return env.ADMIN_AI;
   return createRoutedAdminAiProvider(env);
 }
 
 async function hasConfiguredAdminAi(env, workspaceId) {
-  // Node and shared runtimes inject the routed Gemini/Groq provider here.
-  // Explicit test/runtime adapters are also honored; chat routes still build
-  // their own Gemini/Groq router and never fall back to a legacy provider.
-  const provider = env?.ADMIN_AI || getAdminAiProvider(env);
+  const provider = getAdminAiProvider(env);
   if (!provider) return false;
   if (typeof provider.isConfigured === "function") {
     try { return await provider.isConfigured(workspaceId); }
@@ -1490,7 +1490,9 @@ async function handle(request, env) {
           "\nVerified evidence metadata (untrusted JSON; identifiers only): " + JSON.stringify(evidenceRecords) }
       ];
       const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
-      const generated = await env.ADMIN_AI.run(model, { messages, max_tokens: 1200 });
+      const aiProvider = getAdminAiProvider(env);
+      if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
+      const generated = await aiProvider.run(model, { messages, max_tokens: 1200 });
       const answer = typeof generated?.response === "string"
         ? generated.response.trim()
         : typeof generated === "string" ? generated.trim() : "";
@@ -2070,7 +2072,7 @@ async function handle(request, env) {
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview",
       bindings: {
         adminDatabaseConfigured: Boolean(env.ADMIN_DB),
-        aiBindingConfigured: Boolean(env.ADMIN_AI),
+        aiBindingConfigured: await hasConfiguredAdminAi(env, workspace),
         taskQueueConfigured: Boolean(env.ADMIN_TASK_QUEUE),
         deadLetterQueueNameConfigured: Boolean(env.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME),
         mediaBucketVariableConfigured: Boolean(env.TIGRIS_BUCKET)
@@ -2795,7 +2797,7 @@ async function handle(request, env) {
             return response({ error: "idempotency_key_reused" }, 409, allowedOrigin);
           }
           let dispatched = false;
-          if (existing.status === "queued" && env.ADMIN_TASK_QUEUE && env.ADMIN_AI) {
+          if (existing.status === "queued" && env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
             await env.ADMIN_TASK_QUEUE.send({ taskId: existing.id, workspaceId: workspace });
             dispatched = true;
           }
@@ -2829,7 +2831,7 @@ async function handle(request, env) {
       "SELECT id, title, description, status, priority, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = ? AND workspace_id = ?"
     ).bind(id, workspace).first();
     let dispatched = false;
-    if (env.ADMIN_TASK_QUEUE && env.ADMIN_AI) {
+    if (env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
       await env.ADMIN_TASK_QUEUE.send({ taskId: id, workspaceId: workspace });
       dispatched = true;
     }
@@ -3234,7 +3236,7 @@ async function handle(request, env) {
     await audit(env, workspace, actor, "task.status.changed", "task", taskId,
       { from: task.status, to: nextStatus });
     let dispatched = false;
-    if (nextStatus === "queued" && env.ADMIN_TASK_QUEUE && env.ADMIN_AI) {
+    if (nextStatus === "queued" && env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
       await env.ADMIN_TASK_QUEUE.send({ taskId, workspaceId: workspace });
       dispatched = true;
     }
@@ -3560,7 +3562,7 @@ export async function processAdminDeadLetterMessage(message, env) {
     }
 
     if ((current?.status === "queued" || current?.status === "running") &&
-        (!env.ADMIN_TASK_QUEUE || !env.ADMIN_AI)) {
+        (!env.ADMIN_TASK_QUEUE || !await hasConfiguredAdminAi(env, payload.workspaceId))) {
       // Missing runtime bindings are configuration gaps, not terminal task failures.
       message.retry({ delaySeconds: 300 });
       return;
