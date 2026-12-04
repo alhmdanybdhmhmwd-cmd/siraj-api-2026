@@ -26,6 +26,9 @@ test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
   assert.equal(classifyAdminAiError(Object.assign(new Error("ai_provider_http_429"), {
     providerFailure: "rate_limited", providerReason: "RATE_LIMIT_EXCEEDED"
   })), "ai_provider_rate_limited");
+  assert.equal(classifyAdminAiError(Object.assign(new Error("ai_provider_http_429"), {
+    providerFailure: "rate_limited_unknown", providerReason: "HTTP_429_UNCLASSIFIED"
+  })), "ai_provider_rate_limited_unknown");
   assert.equal(classifyAdminAiError(new Error("ai_provider_vpn_required")), "ai_provider_vpn_required");
   assert.equal(classifyAdminAiError(new Error("assistant_empty_result")), "assistant_empty_result");
   const decryptError = new Error("OperationError");
@@ -51,6 +54,10 @@ test("BARQ Brain chat correlates safe provider-attempt telemetry with the client
   assert.match(route, /providerElapsedMs:/);
   assert.match(route, /attemptCount:/);
   assert.match(route, /return response\(\{[\s\S]*requestId,[\s\S]*\}, 502/);
+  assert.match(route, /diagnosticMessage/);
+  assert.match(route, /diagnosticFacts/);
+  assert.match(route, /error: ["']assistant_request_failed/);
+  assert.match(route, /HTTP_429_UNCLASSIFIED/);
   assert.doesNotMatch(route, /console\.(?:info|warn|error)\([^;]*apiKey|console\.(?:info|warn|error)\([^;]*messages/);
 });
 

@@ -4,6 +4,7 @@ import {
   encryptAdminAiProviderSecret,
   decryptAdminAiProviderSecret,
 } from "./ai_provider_secrets.js";
+import { createChatCompletionsTransport } from "../src/src/runtime_adapters.js";
 
 const ROOT_SECRET = "barq-admin-test-root-secret-32-bytes-minimum";
 
@@ -224,4 +225,43 @@ test("Gemini provider uses a bounded request timeout and total budget", async ()
   assert.equal(providerOptions.requestBudgetMs, 75000);
   assert.equal(providerOptions.retryTimeoutRetries, 0);
   assert.equal(providerOptions.retry503Attempts, 2);
+});
+
+
+test("Preview Gemini chat-model override changes text model but preserves image-analysis model", async () => {
+  const encrypted = await encryptAdminAiProviderSecret("sk-gemini-preview-test-key-123", ROOT_SECRET);
+  const database = {
+    prepare(sql) {
+      return { bind(...args) { return { async first() {
+        if (sql.includes("SELECT id FROM admin_workspaces")) return { id: "owner:primary" };
+        if (sql.includes("SELECT ciphertext")) return {
+          ...encrypted, key_version: encrypted.keyVersion,
+          chat_model: "gemini-3.8-flash", vision_model: "gemini-3.8-flash-vision"
+        };
+        return null;
+      } }; } };
+    }
+  };
+  const { createStoredNamedAdminAiProvider } = await import("./ai_provider_secrets.js");
+  const requestedModels = [];
+  const provider = createStoredNamedAdminAiProvider({
+    ADMIN_DB: database,
+    BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
+    BARQ_ADMIN_OWNER_SUBJECT: "owner-subject",
+    BARQ_ADMIN_GEMINI_CHAT_MODEL: "gemini-3.5-flash-lite"
+  }, "gemini", async options => createChatCompletionsTransport({
+    ...options,
+    fetchImpl: async (_url, init) => {
+      requestedModels.push(JSON.parse(init.body).model);
+      return new Response(JSON.stringify({ choices: [{ message: { content: "OK" } }] }), {
+        status: 200, headers: { "Content-Type": "application/json" }
+      });
+    }
+  }));
+  await provider.run("unused-default", { messages: [{ role: "user", content: "hello" }] });
+  await provider.run("unused-default", {
+    image: "data:image/png;base64,AA==",
+    messages: [{ role: "user", content: "describe" }]
+  });
+  assert.deepEqual(requestedModels, ["gemini-3.5-flash-lite", "gemini-3.8-flash-vision"]);
 });

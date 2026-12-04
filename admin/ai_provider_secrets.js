@@ -132,11 +132,16 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
       if (!record) throw new Error("admin_ai_provider_not_configured");
       const apiKey = await decryptAdminAiProviderSecret(record, rootSecret);
       const attemptDiagnostics = [];
+      const configuredChatModel = providerName === "gemini" &&
+        typeof env.BARQ_ADMIN_GEMINI_CHAT_MODEL === "string" &&
+        /^[A-Za-z0-9._:-]{1,120}$/.test(env.BARQ_ADMIN_GEMINI_CHAT_MODEL.trim())
+        ? env.BARQ_ADMIN_GEMINI_CHAT_MODEL.trim()
+        : record.chat_model;
       const provider = await factory({
         apiKey,
         provider: providerName,
         baseUrl: AI_PROVIDER_ENDPOINTS[providerName],
-        chatModel: record.chat_model,
+        chatModel: configuredChatModel,
         visionModel: record.vision_model,
         ...(providerName === "gemini" ? {
           retry503Attempts: 2,
@@ -166,7 +171,7 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
         });
       } : undefined;
       try {
-        return await provider.run(record.chat_model || model, {
+        return await provider.run(configuredChatModel || model, {
           ...input,
           ...(onAttempt ? { onAttempt } : {})
         });

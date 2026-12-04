@@ -1066,6 +1066,7 @@ async function consumeAdminAuthRateLimit(env, bucketKey, maximum) {
 export function classifyAdminAiError(error) {
   if (error?.providerFailure === "quota_exceeded") return "ai_provider_quota_exceeded";
   if (error?.providerFailure === "rate_limited") return "ai_provider_rate_limited";
+  if (error?.providerFailure === "rate_limited_unknown") return "ai_provider_rate_limited_unknown";
   const rawCode = error && typeof error.message === "string" ? error.message : "";
   const knownErrorCodes = new Set([
     "admin_ai_provider_not_configured",
@@ -2968,7 +2969,8 @@ async function handle(request, env) {
         onAttempt: event => {
           const allowedReasons = new Set([
             "RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
-            "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"
+            "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS",
+            "HTTP_429_UNCLASSIFIED"
           ]);
           const allowedOutcomes = new Set([
             "response_received", "http_error", "timeout", "network_error"
@@ -2985,9 +2987,10 @@ async function handle(request, env) {
             status: Number.isInteger(event?.status) ? event.status : undefined,
             outcome: allowedOutcomes.has(event?.outcome) ? event.outcome : "unknown",
             retryReason: allowedRetries.has(event?.retryReason) ? event.retryReason : undefined,
-            providerFailure: ["quota_exceeded", "rate_limited"].includes(event?.providerFailure)
+            providerFailure: ["quota_exceeded", "rate_limited", "rate_limited_unknown"].includes(event?.providerFailure)
               ? event.providerFailure : undefined,
-            providerReason: allowedReasons.has(event?.providerReason) ? event.providerReason : undefined,
+            providerReason: allowedReasons.has(event?.providerReason) ||
+              event?.providerReason === "HTTP_429_UNCLASSIFIED" ? event.providerReason : undefined,
             retryAfterMs: Number.isInteger(event?.retryAfterMs) ? event.retryAfterMs : undefined,
             upstreamRequestId: typeof event?.upstreamRequestId === "string" &&
               /^[A-Za-z0-9._:-]{1,128}$/.test(event.upstreamRequestId)
@@ -3037,10 +3040,11 @@ async function handle(request, env) {
             retryReason: ["service_unavailable_retry", "rate_limit_retry", "timeout_retry"].includes(item?.retryReason)
               ? item.retryReason : undefined,
             retryAfterMs: Number.isInteger(item?.retryAfterMs) ? item.retryAfterMs : undefined,
-            providerFailure: ["quota_exceeded", "rate_limited"].includes(item?.providerFailure)
+            providerFailure: ["quota_exceeded", "rate_limited", "rate_limited_unknown"].includes(item?.providerFailure)
               ? item.providerFailure : undefined,
             providerReason: ["RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
-              "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"].includes(item?.providerReason)
+              "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS",
+              "HTTP_429_UNCLASSIFIED"].includes(item?.providerReason)
               ? item.providerReason : undefined,
             upstreamRequestId: typeof item?.upstreamRequestId === "string" &&
               /^[A-Za-z0-9._:-]{1,128}$/.test(item.upstreamRequestId)
@@ -3048,19 +3052,52 @@ async function handle(request, env) {
           }))
           : undefined,
         providerReason: ["RESOURCE_EXHAUSTED", "QUOTA_EXCEEDED", "QUOTA_FAILURE",
-          "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS"]
-          .includes(error?.providerReason) ? error.providerReason : undefined,
+          "RATE_LIMIT_EXCEEDED", "USER_RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS",
+          "HTTP_429_UNCLASSIFIED"].includes(error?.providerReason) ? error.providerReason : undefined,
         retryAfterMs: Number.isInteger(error?.retryAfterMs) ? error.retryAfterMs : undefined,
         upstreamRequestId: typeof error?.upstreamRequestId === "string" &&
           /^[A-Za-z0-9._:-]{1,128}$/.test(error.upstreamRequestId)
           ? error.upstreamRequestId : undefined
       });
-      // The existing mobile client displays the error string. Include only a
-      // strict allowlisted diagnostic code so the owner can identify the cause
-      // without exposing provider messages, credentials, or request content.
+      // The mobile client displays the error string. Give the owner a useful,
+      // deterministic Arabic explanation while keeping raw upstream bodies and
+      // credentials private. Never claim quota exhaustion unless Google says so.
+      const diagnosticMessage = errorCode === "ai_provider_quota_exceeded"
+        ? "رفض Gemini الطلب بسبب استنفاد الحصة المتاحة (Quota)."
+        : errorCode === "ai_provider_rate_limited"
+          ? "Gemini فرض حدًا مؤقتًا على معدل الطلبات (Rate limit)."
+          : errorCode === "ai_provider_rate_limited_unknown"
+            ? "أعاد Gemini HTTP 429؛ هذا يعني رفض الطلب بسبب حدّ استخدام أو حصة، لكن Google لم يرسل سببًا فرعيًا واضحًا. لم يصل ترويسة Retry-After."
+            : errorCode === "ai_provider_timeout"
+              ? "انتهت مهلة انتظار رد Gemini قبل اكتمال الطلب."
+              : errorCode === "ai_provider_vpn_required"
+                ? "تعذر الاتصال بمزود Groq المختار؛ قد يتطلب الاتصال VPN. Gemini لم يتم اختياره تلقائيًا."
+                : errorCode === "ai_provider_http_401" || errorCode === "ai_provider_http_403"
+                  ? "رفض مزود الذكاء الاصطناعي بيانات الاعتماد أو صلاحية الوصول."
+                  : errorCode === "ai_provider_http_404"
+                    ? "نقطة نهاية المزود أو النموذج المطلوب غير موجود."
+                    : /^ai_provider_http_5/.test(errorCode)
+                      ? "واجه مزود الذكاء الاصطناعي خطأ خادم مؤقتًا."
+                      : errorCode === "ai_provider_invalid_response"
+                        ? "وصل رد من المزود لكن تعذر قراءته بصيغة صحيحة."
+                        : errorCode === "ai_provider_empty_response" || errorCode === "assistant_empty_result"
+                          ? "اكتمل الطلب دون أن يعيد المزود نصًا صالحًا."
+                          : "تعذر إكمال الطلب؛ راجع رمز التشخيص لتحديد نوع العطل.";
+      const diagnosticFacts = [
+        "المزود: " + (["gemini", "groq"].includes(error?.provider) ? error.provider : "غير محدد"),
+        Number.isInteger(error?.status) ? "HTTP: " + error.status : null,
+        Number.isInteger(error?.retryAfterMs) ? "Retry-After: " + error.retryAfterMs + "ms" : null,
+        typeof error?.providerReason === "string" &&
+          /^[A-Z][A-Z0-9_]{2,63}$/.test(error.providerReason) ? "سبب المزود: " + error.providerReason : null,
+        typeof error?.model === "string" && /^[A-Za-z0-9._:-]{1,120}$/.test(error.model)
+          ? "النموذج: " + error.model : null
+      ].filter(Boolean).join(" · ");
       return response({
-        error: "assistant_request_failed · " + errorCode,
+        error: "assistant_request_failed · " + errorCode + " · " + diagnosticMessage +
+          (diagnosticFacts ? " · " + diagnosticFacts : ""),
         errorCode,
+        diagnosticMessage,
+        diagnosticFacts,
         requestId,
         conversationId,
         userMessageId
