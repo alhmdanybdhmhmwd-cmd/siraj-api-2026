@@ -39,7 +39,7 @@ test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
 
 test("BARQ Brain chat correlates safe provider-attempt telemetry with the client diagnostic ID", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
-  const start = source.indexOf("const brainChatMatch =");
+  const start = source.indexOf('if (request.method === "POST" && url.pathname === "/v1/brain/chat")');
   const end = source.indexOf("const brainTasksMatch =", start);
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
