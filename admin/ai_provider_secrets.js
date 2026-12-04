@@ -131,6 +131,7 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
       ).bind(workspace.id, providerName).first();
       if (!record) throw new Error("admin_ai_provider_not_configured");
       const apiKey = await decryptAdminAiProviderSecret(record, rootSecret);
+      const attemptDiagnostics = [];
       const provider = await factory({
         apiKey,
         provider: providerName,
@@ -138,6 +139,22 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
         chatModel: record.chat_model,
         visionModel: record.vision_model,
         ...(providerName === "gemini" ? {
+          onAttempt: details => {
+            if (attemptDiagnostics.length >= 8) return;
+            attemptDiagnostics.push({
+              attempt: details?.attempt,
+              elapsedMs: details?.elapsedMs,
+              status: details?.status,
+              outcome: details?.outcome,
+              retryReason: details?.retryReason,
+              providerFailure: details?.providerFailure,
+              providerReason: details?.providerReason,
+              retryAfterMs: details?.retryAfterMs,
+              upstreamRequestId: typeof details?.upstreamRequestId === "string" &&
+                /^[A-Za-z0-9._:-]{1,128}$/.test(details.upstreamRequestId)
+                ? details.upstreamRequestId : undefined
+            });
+          },
           retry503Attempts: 2,
           retry503DelayMs: 500,
           retryRateLimitRetries: 1,
@@ -147,7 +164,14 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
         } : {})
       });
       if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
-      return provider.run(record.chat_model || model, input);
+      try {
+        return await provider.run(record.chat_model || model, input);
+      } catch (error) {
+        if (providerName === "gemini" && error && typeof error === "object") {
+          error.attemptDiagnostics = attemptDiagnostics.slice(0, 8);
+        }
+        throw error;
+      }
     }
   });
 }
