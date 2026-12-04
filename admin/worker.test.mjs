@@ -17,6 +17,55 @@ test("Brain chat provider defaults to Gemini and accepts only explicit Groq sele
   assert.equal(validateBrainChatInput({ message: "hello", provider: "unknown" }).ok, false);
 });
 
+test("BARQ Brain scopes roadmap context to the requested project and preserves ordinary replies", () => {
+  const admin = buildAssistantMessages({ title: "status", description: "progress" }, {
+    current_project: "BARQ Admin", current_phase: "12"
+  }, []);
+  const adminSystem = admin[0].content;
+  assert.match(adminSystem, /Stage 12 — release readiness: started, not accepted/);
+  assert.match(adminSystem, /Stage 5 — BARQ Brain understanding and knowledge memory/);
+  assert.match(adminSystem, /RESPONSE PRESERVATION AND NATURAL FRIENDLY VOICE/);
+  assert.match(adminSystem, /trusted, respectful companion/);
+  assert.match(adminSystem, /Use natural everyday Arabic/);
+  assert.match(adminSystem, /never pretend to be human/);
+  assert.match(adminSystem, /summarize Stage 0 through Stage 12/);
+  assert.match(adminSystem, /admin-foundation is the current workspace label/);
+  assert.match(adminSystem, /Do not turn ordinary questions into progress reports/);
+  assert.doesNotMatch(adminSystem, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE/);
+
+  const barq = buildAssistantMessages({ title: "status", description: "progress" }, {
+    current_project: "BARQ", current_phase: "9"
+  }, []);
+  const barqSystem = barq[0].content;
+  assert.match(barqSystem, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
+  assert.ok(barqSystem.includes("older file named docs/BARQ_12_PHASE_MASTER_PLAN_AR.md describes 14 phases"));
+  assert.ok(!barqSystem.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
+
+  const adminNamed = buildAssistantMessages({ title: "مراحل BARQ Admin", description: "أين وصلنا؟" }, {
+    current_project: "BARQ", current_phase: "9"
+  }, []);
+  assert.ok(adminNamed[0].content.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
+  assert.ok(!adminNamed[0].content.includes("Phase 9 — CURRENT OWNER-CONFIRMED PHASE"));
+
+  const barqNamed = buildAssistantMessages({ title: "مراحل BARQ", description: "أين وصلنا؟" }, {
+    current_project: "BARQ Admin", current_phase: "12"
+  }, []);
+  assert.ok(barqNamed[0].content.includes("BARQ ROADMAP STATUS SNAPSHOT"));
+  assert.ok(!barqNamed[0].content.includes("Stage 12 — release readiness"));
+
+  const both = buildAssistantMessages({ title: "تقدم تطبيق برق وتطبيق الإدارة", description: "كل المراحل" }, {
+    current_project: "BARQ Admin", current_phase: "12"
+  }, []);
+  assert.match(both[0].content, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE/);
+  assert.match(both[0].content, /Stage 12 — release readiness/);
+
+  const ordinary = buildAssistantMessages({ title: "مرحبا", description: "كيف حالك؟" }, {
+    current_project: "BARQ Admin", current_phase: "12"
+  }, []);
+  assert.match(ordinary[0].content, /No phase report requested/);
+  assert.ok(!ordinary[0].content.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
+});
+
 test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_401")), "ai_provider_http_401");
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_429")), "ai_provider_http_429");
