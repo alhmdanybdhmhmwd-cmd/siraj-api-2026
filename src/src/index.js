@@ -733,12 +733,19 @@ async function cleanupExpiredRateLimits(env, now = Date.now()) {
   const results = {};
   for (const table of ["login_rate_limits", "recovery_rate_limits", "transcription_rate_limits"]) {
     try {
+      const exists = await env.DB.prepare(
+        "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1"
+      ).bind(table).first();
+      if (!exists) {
+        results[table] = 0;
+        continue;
+      }
       const result = await env.DB.prepare(
         `DELETE FROM ${table} WHERE window_started < ?`
       ).bind(cutoff).run();
       results[table] = Number(result?.meta?.changes || 0);
     } catch (error) {
-      // Recovery limits may not exist until the additive recovery migration is applied.
+      // Optional rate-limit tables may not exist until their feature is first used or migrated.
       console.error("Rate limit cleanup failed for " + table + ":", error);
       results[table] = null;
     }
