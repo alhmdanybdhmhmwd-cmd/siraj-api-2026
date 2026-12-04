@@ -3955,7 +3955,15 @@ export function evaluateGuardianActionPolicy(action) {
 
 export async function runScheduledGuardianChecks(env, now = new Date(), fetchImpl = fetch) {
   const requiredActions = ["probe_barq_api_health", "collect_mobile_diagnostics", "record_health_observation"];
-  const policyDecisions = requiredActions.map(action => ({
+  const policyActions = [
+    ...requiredActions,
+    "restart_service",
+    "delete_data",
+    "update_credentials",
+    "apply_schema_migration",
+    "deploy_production"
+  ];
+  const policyDecisions = policyActions.map(action => ({
     action,
     ...evaluateGuardianActionPolicy(action)
   }));
@@ -3964,7 +3972,10 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
     "SELECT id FROM admin_workspaces LIMIT 20"
   ).all();
   const deniedDecisions = policyDecisions.filter(decision => !decision.allowed);
-  if (deniedDecisions.length) {
+  const requiredActionsAllowed = requiredActions.every(action =>
+    policyDecisions.find(decision => decision.action === action)?.allowed === true
+  );
+  if (!requiredActionsAllowed) {
     for (const workspace of workspaces.results || []) {
       await audit(env, workspace.id,
         { subject: "barq-brain-guardian", deviceId: "server-scheduler" },
