@@ -468,17 +468,16 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
   const taskText = [task?.title, task?.description, task?.message, task?.prompt]
     .filter(Boolean).join(" ").toLowerCase();
   const asksBothProjects =
-    /\\b(both|all|each)\\b/.test(taskText) ||
+    /\b(both|all|each)\b/.test(taskText) ||
     (/(barq admin|برق الاداري|تطبيق الادارة)/i.test(taskText) &&
-     /(\\bbarq\\b|تطبيق برق|تطبيق المستخدمين)/i.test(taskText));
+     /(\bbarq\b|تطبيق برق|تطبيق المستخدمين)/i.test(taskText));
   const asksAdmin = asksBothProjects ||
-    /(barq admin|barq brain|تطبيق الادارة|التطبيق الاداري|مراحل الادارة)/i.test(taskText) ||
-    (!/(\\bbarq\\b|تطبيق برق)/i.test(taskText) && selectedProject === "BARQ_ADMIN");
+    /(barq admin|barq brain|تطبيق الادارة|التطبيق الاداري|مراحل الادارة)/i.test(taskText);
   const asksBarq = asksBothProjects ||
-    /(^|[^a-z])barq([^a-z]|$)|تطبيق برق|تطبيق المستخدمين|سبارك|spark/i.test(taskText) ||
-    (!asksAdmin && selectedProject === "BARQ");
-  const includeAdminRoadmap = asksAdmin || (!asksBarq && selectedProject === "BARQ_ADMIN");
-  const includeBarqRoadmap = asksBarq || (!asksAdmin && selectedProject === "BARQ");
+    /(^|[^a-z])barq([^a-z]|$)|تطبيق برق|تطبيق المستخدمين|سبارك|spark/i.test(taskText);
+  const asksRoadmap = /(phase|stage|roadmap|progress|status|مرحلة|مراحل|تقدم|وصلنا|خطة|خارطة|مشروع|تطبيق)/i.test(taskText);
+  const includeAdminRoadmap = asksAdmin || (!asksBarq && asksRoadmap && selectedProject === "BARQ_ADMIN");
+  const includeBarqRoadmap = asksBarq || (!asksAdmin && asksRoadmap && selectedProject === "BARQ");
   const roadmapLines = [];
   if (includeAdminRoadmap) roadmapLines.push(
     "BARQ ADMIN ROADMAP STATUS SNAPSHOT — owner project ledger reviewed 2026-12-04; last documented status, not live CI:",
