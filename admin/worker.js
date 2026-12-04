@@ -3944,7 +3944,8 @@ export async function probeBarqApiHealth(env, fetchImpl = fetch) {
 export function evaluateGuardianActionPolicy(action) {
   const readOnlyActions = new Set([
     "probe_barq_api_health",
-    "collect_mobile_diagnostics"
+    "collect_mobile_diagnostics",
+    "record_health_observation"
   ]);
   if (readOnlyActions.has(String(action || ""))) {
     return { allowed: true, mode: "automatic_read_only", reasonCode: "guardian_read_only_action_allowed" };
@@ -3953,6 +3954,10 @@ export function evaluateGuardianActionPolicy(action) {
 }
 
 export async function runScheduledGuardianChecks(env, now = new Date(), fetchImpl = fetch) {
+  const requiredActions = ["probe_barq_api_health", "collect_mobile_diagnostics", "record_health_observation"];
+  if (!requiredActions.every(action => evaluateGuardianActionPolicy(action).allowed)) {
+    return { processed: 0, skipped: "guardian_policy_denied" };
+  }
   if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
   const hasApiTarget = validateGuardianHealthUrl(env.BARQ_API_HEALTH_URL).ok;
   const workspaces = await env.ADMIN_DB.prepare(
