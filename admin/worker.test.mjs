@@ -198,7 +198,7 @@ test("platform health diagnostics report evidence levels, audit reads, and never
   assert.match(route, /databaseStatus = probe\?\.ok === 1 \? "healthy" : "unknown"/);
   assert.match(route, /"configured_unverified"/);
   assert.match(route, /await aiProvider\.run\(/);
-  assert.match(route, /requestTimeoutMs: 12000/);
+  assert.match(route, /requestTimeoutMs: 20000/);
   assert.match(route, /aiStatus = "healthy"/);
   assert.match(route, /aiStatus = "unavailable"/);
   assert.match(route, /aiReason = classifyAdminAiError\(error\)/);
