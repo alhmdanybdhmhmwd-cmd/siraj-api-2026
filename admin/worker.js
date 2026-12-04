@@ -3939,6 +3939,19 @@ export async function probeBarqApiHealth(env, fetchImpl = fetch) {
   return { status: "down", reasonCode: "barq_api_health_unreachable", confidence: "high" };
 }
 
+// Guardian's first remediation gate is intentionally read-only. Any action that
+// mutates services, data, credentials, schemas, or deployments requires human approval.
+export function evaluateGuardianActionPolicy(action) {
+  const readOnlyActions = new Set([
+    "probe_barq_api_health",
+    "collect_mobile_diagnostics"
+  ]);
+  if (readOnlyActions.has(String(action || ""))) {
+    return { allowed: true, mode: "automatic_read_only", reasonCode: "guardian_read_only_action_allowed" };
+  }
+  return { allowed: false, mode: "manual_approval_required", reasonCode: "guardian_mutation_requires_approval" };
+}
+
 export async function runScheduledGuardianChecks(env, now = new Date(), fetchImpl = fetch) {
   if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
   const hasApiTarget = validateGuardianHealthUrl(env.BARQ_API_HEALTH_URL).ok;
