@@ -91,7 +91,7 @@ test("object storage adapter injects S3-compatible transport and credentials", (
 });
 
 
-test("OpenAI-compatible adapter retries Gemini 503 twice then returns the response", async () => {
+test("chat-completions transport retries Gemini 503 twice then returns the response", async () => {
   const statuses = [503, 503, 200];
   const calls = [];
   const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
@@ -119,7 +119,7 @@ test("OpenAI-compatible adapter retries Gemini 503 twice then returns the respon
   assert.equal(calls[0].url, "https://example.test/v1/chat/completions");
 });
 
-test("OpenAI-compatible adapter does not retry non-503 responses", async () => {
+test("chat-completions transport does not retry non-503 responses", async () => {
   let calls = 0;
   const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
     apiKey: "test-secret-key",
@@ -139,7 +139,7 @@ test("OpenAI-compatible adapter does not retry non-503 responses", async () => {
 });
 
 
-test("OpenAI-compatible adapter retries one request timeout then returns the response", async () => {
+test("chat-completions transport retries one request timeout then returns the response", async () => {
   let calls = 0;
   const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
     apiKey: "test-secret-key",
@@ -168,7 +168,7 @@ test("OpenAI-compatible adapter retries one request timeout then returns the res
   assert.equal(calls, 2);
 });
 
-test("OpenAI-compatible adapter stops after its single configured timeout retry", async () => {
+test("chat-completions transport stops after its single configured timeout retry", async () => {
   let calls = 0;
   const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
     apiKey: "test-secret-key",
