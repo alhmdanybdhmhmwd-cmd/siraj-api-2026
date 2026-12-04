@@ -3026,8 +3026,6 @@ async function handle(request, env) {
         provider: ["gemini", "groq"].includes(error?.provider) ? error.provider : "unknown",
         model: typeof error?.model === "string" ? error.model.slice(0, 120) : undefined,
         upstreamStatus: Number.isInteger(error?.status) ? error.status : undefined,
-        totalElapsedMs: Number.isInteger(error?.totalElapsedMs) ? error.totalElapsedMs : undefined,
-        attemptCount: Number.isInteger(error?.attemptCount) ? error.attemptCount : undefined,
         attempts: Array.isArray(error?.attemptDiagnostics)
           ? error.attemptDiagnostics.slice(0, 8).map(item => ({
             attempt: Number.isInteger(item?.attempt) ? item.attempt : undefined,
