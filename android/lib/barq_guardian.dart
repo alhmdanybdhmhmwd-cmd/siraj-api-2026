@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -11,7 +11,9 @@ const String barqGuardianAppVersion = '1.3.7+22';
 
 String barqGuardianAreaForPath(String path) {
   if (path.startsWith('/api/login') || path.startsWith('/api/register') ||
-      path.startsWith('/api/password') || path.startsWith('/api/recovery')) return 'auth';
+      path.startsWith('/api/password') || path.startsWith('/api/recovery')) {
+    return 'auth';
+  }
   if (path.startsWith('/api/groups')) return 'groups';
   if (path.startsWith('/api/statuses')) return 'spark';
   if (path.startsWith('/api/media') || path.startsWith('/api/profile/photo')) return 'media';
