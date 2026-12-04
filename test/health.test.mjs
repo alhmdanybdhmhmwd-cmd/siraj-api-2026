@@ -58,6 +58,73 @@ test("mobile diagnostics accept only bounded privacy-safe metadata", () => {
   ]) assert.equal(workerModule.validateMobileDiagnosticBatch({ events }, now).ok, false);
 });
 
+test("mobile diagnostics endpoint requires an authenticated session and stores only allowlisted fields", async () => {
+  const secret = "mobile-diagnostics-test-secret";
+  const token = await workerModule.signToken({ id: "diagnostic-user", username: "diagnostic_user" }, secret, 0, null);
+  const writes = [];
+  const statements = [];
+  const env = {
+    JWT_SECRET: secret,
+    DB: {
+      prepare(sql) {
+        statements.push(sql);
+        return {
+          bind(...args) {
+            return {
+              async first() {
+                if (sql.includes("SELECT session_version")) return { session_version: 0 };
+                if (sql.includes("SELECT 1 FROM revoked_sessions")) return null;
+                if (sql.includes("SELECT COUNT(*) AS total FROM barq_mobile_diagnostics")) return { total: 0 };
+                return null;
+              },
+              async run() {
+                writes.push({ sql, args });
+                return { meta: { changes: 1 } };
+              }
+            };
+          }
+        };
+      }
+    }
+  };
+  const event = {
+    eventId: "1733400000000000_ab12cd",
+    category: "flutter_error",
+    area: "chat",
+    errorType: "StateError",
+    appVersion: "1.3.7+22",
+    occurredAt: new Date().toISOString(),
+    message: "must not be stored",
+    stack: "must not be stored"
+  };
+  const unauthorized = await fetchWorker(new Request("https://barq.test/api/diagnostics/mobile", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ events: [event] })
+  }), env);
+  assert.equal(unauthorized.status, 401);
+  assert.equal(writes.length, 0);
+
+  const response = await fetchWorker(new Request("https://barq.test/api/diagnostics/mobile", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + token
+    },
+    body: JSON.stringify({ events: [event] })
+  }), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { accepted: 1 });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].args.length, 7);
+  assert.equal(writes[0].args[0], "diagnostic-user");
+  assert.equal(writes[0].args[2], "flutter_error");
+  assert.equal(writes[0].args[3], "chat");
+  assert.equal(writes[0].args[4], "StateError");
+  assert.ok(statements.some(sql => sql.includes("barq_mobile_diagnostics")));
+  assert.ok(statements.every(sql => !sql.includes("stack") && !sql.includes("message")));
+});
+
 test("GET /health/live succeeds without database or secrets", async () => {
   const response = await fetchWorker(request("/health/live"), {});
   assert.equal(response.status, 200);
