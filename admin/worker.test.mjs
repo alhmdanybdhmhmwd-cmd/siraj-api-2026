@@ -66,6 +66,31 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
   assert.ok(!ordinary[0].content.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
 });
 
+test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deployed Preview evidence", () => {
+  const messages = buildAssistantMessages(
+    { title: "مراحل BARQ Admin", description: "أين وصلنا؟" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  const system = messages[0].content;
+  assert.match(system, /admin-foundation \(workspace label only; not a numbered roadmap stage\)/);
+  assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
+  assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
+  assert.match(system, /completed SUCCESS/);
+  assert.match(system, /This proves deployment and health-check success only/);
+  assert.match(system, /no actual BARQ Brain conversation test after that PR48 deployment was confirmed/);
+  assert.match(messages[1].content, /Workspace label: admin-foundation \(this is not a roadmap stage\)/);
+  assert.doesNotMatch(messages[1].content, /Current phase: admin-foundation/);
+
+  const ordinary = buildAssistantMessages(
+    { title: "مرحبا", description: "كيف حالك؟" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  assert.doesNotMatch(ordinary[0].content, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
+  assert.match(ordinary[0].content, /No phase report requested/);
+});
+
 test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_401")), "ai_provider_http_401");
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_429")), "ai_provider_http_429");
@@ -649,6 +674,18 @@ test("vision assistant preserves owner phase and approval agreements", () => {
   assert.match(messages[0].content, /SPARK/);
   assert.match(messages[0].content, /single assistant and guardian of BARQ/);
   assert.match(messages[0].content, /one identity, not separate agents or components/);
+});
+
+test("BARQ Brain preserves the owner's image-analysis-only decision", () => {
+  const messages = buildAssistantMessages(
+    { title: "Can you generate an image?", description: "Image request" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  assert.match(messages[0].content, /may analyze owner-provided images/);
+  assert.match(messages[0].content, /Image generation is currently not an approved BARQ Admin capability/);
+  assert.match(messages[0].content, /Do not restore or recommend image generation unless the owner explicitly changes this decision/);
+  assert.doesNotMatch(messages[0].content, /create new images through the dedicated image-generation action/);
 });
 
 test("task knowledge retrieval receives the active workspace project", () => {
