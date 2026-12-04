@@ -86,7 +86,7 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /media-storage credentials/i);
   assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
   assert.match(system, /Never present PR50, PR49, or PR48 as the latest deployment/);
-  assert.match(system, /one actual post-PR51 owner conversation/i);
+  assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /exposed factual-accuracy defects/);
   assert.match(system, /did not pass accuracy acceptance/);
   assert.match(system, /cleanup issues remain diagnosed but unresolved/);
@@ -111,7 +111,7 @@ test("BARQ Brain records PR51 as latest and treats the owner conversation as an 
   const system = messages[0].content;
   assert.match(system, /PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5/);
   assert.match(system, /commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434/);
-  assert.match(system, /one actual post-PR51 owner conversation/i);
+  assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /stale PR50 deployment details/);
   assert.match(system, /did not pass accuracy acceptance/);
   assert.match(system, /transcription-table and media-storage cleanup issues remain diagnosed but unresolved/);
@@ -212,7 +212,7 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
   assert.match(system, /deployment dc64dc2d-31ac-4605-881a-37d9604f9e1d/);
   assert.match(system, /commit 8e2c8984542cf9b490e1535d16fb16724eb9f116/);
-  assert.match(system, /one actual post-PR51 owner conversation/i);
+  assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /exposed factual-accuracy defects/);
   assert.match(system, /did not pass accuracy acceptance/);
   assert.match(system, /cleanup issues remain diagnosed but unresolved/);
