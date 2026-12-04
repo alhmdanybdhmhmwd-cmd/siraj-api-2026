@@ -78,7 +78,7 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /dc64dc2d-31ac-4605-881a-37d9604f9e1d/);
   assert.match(system, /8e2c8984542cf9b490e1535d16fb16724eb9f116/);
   assert.match(system, /completed SUCCESS/);
-  assert.match(system, /configured \/health\/ready check succeeded/);
+  assert.doesNotMatch(system, /configured \/health\/ready check succeeded/);
   assert.match(system, /PR50 deployment .* completed SUCCESS/);
   assert.match(system, /BARQ API Preview is Online with one running replica/);
   assert.match(system, /transcription_rate_limits/);
