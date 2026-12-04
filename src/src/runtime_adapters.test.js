@@ -436,3 +436,65 @@ test("Gemini rate limit with a long Retry-After is surfaced without retrying ear
     error.retryAfterMs === 60000);
   assert.equal(calls, 1);
 });
+
+
+test("Gemini transport emits bounded safe per-attempt diagnostics for repeated 503", async () => {
+  const events = [];
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retry503Attempts: 2,
+    retry503DelayMs: 0,
+    retryTimeoutRetries: 0,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { message: "upstream unavailable" } }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", "x-goog-request-id": "google-test-id" }
+      });
+    }
+  });
+  await assert.rejects(provider.run("gemini-test-model", {
+    messages: [{ role: "user", content: "private prompt" }],
+    onAttempt: event => events.push(event)
+  }), error => error.message === "ai_provider_http_503");
+  assert.equal(calls, 2);
+  assert.equal(events.length, 2);
+  assert.deepEqual(events.map(event => event.status), [503, 503]);
+  assert.equal(events[0].retryReason, "service_unavailable_retry");
+  assert.equal(events[1].retryReason, null);
+  assert.ok(events.every(event => Number.isInteger(event.elapsedMs) && event.elapsedMs >= 0));
+  assert.ok(events.every(event => event.provider === "gemini"));
+  assert.ok(events.every(event => !JSON.stringify(event).includes("private prompt")));
+  assert.ok(events.every(event => !JSON.stringify(event).includes("test-secret-key")));
+});
+
+test("Gemini timeout emits diagnostic event and retries only once", async () => {
+  const events = [];
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retry503Attempts: 2,
+    retryTimeoutRetries: 1,
+    retryTimeoutDelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      const error = new Error("request timed out");
+      error.name = "TimeoutError";
+      throw error;
+    }
+  });
+  await assert.rejects(provider.run("gemini-test-model", {
+    messages: [{ role: "user", content: "private prompt" }],
+    onAttempt: event => events.push(event)
+  }), error => error.name === "TimeoutError");
+  assert.equal(calls, 2);
+  assert.equal(events.length, 2);
+  assert.deepEqual(events.map(event => event.outcome), ["timeout", "timeout"]);
+  assert.equal(events[0].retryReason, "timeout_retry");
+  assert.equal(events[1].retryReason, null);
+});
