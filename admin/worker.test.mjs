@@ -112,7 +112,7 @@ test("BARQ Brain records PR51 as latest and treats the owner conversation as an 
   assert.match(system, /PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5/);
   assert.match(system, /commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434/);
   assert.match(system, /one actual post-PR51 owner conversation/);
-  assert.match(system, /stale PR50 deployment context/);
+  assert.match(system, /stale PR50 deployment details/);
   assert.match(system, /did not pass accuracy acceptance/);
   assert.match(system, /transcription-table and media-storage cleanup issues remain diagnosed but unresolved/);
   assert.match(system, /Never present PR50, PR49, or PR48 as the latest deployment/);
