@@ -60,9 +60,15 @@ function createProviderHttpError(response, metadata = {}) {
     let payload = null;
     try { payload = JSON.parse(text.slice(0, 16384)); } catch {}
     const inspected = inspectProviderErrorPayload(payload);
+    // HTTP 429 is definitive rate limiting, but Google may omit a machine-readable
+    // quota/rate reason in some OpenAI-compatible error envelopes. Preserve that
+    // uncertainty explicitly; callers must not retry an unclassified 429.
     error.providerFailure = inspected.failure ||
-      (error.retryAfterMs !== null && response.status === 429 ? "rate_limited" : null);
-    error.providerReason = inspected.reason;
+      (response.status === 429
+        ? (error.retryAfterMs !== null ? "rate_limited" : "rate_limited_unknown")
+        : null);
+    error.providerReason = inspected.reason ||
+      (response.status === 429 ? "HTTP_429_UNCLASSIFIED" : null);
     return error;
   });
 }
