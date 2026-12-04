@@ -54,6 +54,10 @@ test("BARQ Brain chat correlates safe provider-attempt telemetry with the client
   assert.match(route, /providerElapsedMs:/);
   assert.match(route, /attemptCount:/);
   assert.match(route, /return response\(\{[\s\S]*requestId,[\s\S]*\}, 502/);
+  assert.match(route, /diagnosticMessage/);
+  assert.match(route, /diagnosticFacts/);
+  assert.match(route, /error: ["']assistant_request_failed/);
+  assert.match(route, /HTTP_429_UNCLASSIFIED/);
   assert.doesNotMatch(route, /console\.(?:info|warn|error)\([^;]*apiKey|console\.(?:info|warn|error)\([^;]*messages/);
 });
 
