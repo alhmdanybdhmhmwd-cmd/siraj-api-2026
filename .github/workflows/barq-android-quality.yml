@@ -9,13 +9,13 @@ on:
         default: false
         type: boolean
   push:
-    branches: ["barq/**"]
+    branches: ["barq/**", "feat/barq-brain-guardian-autonomy-2026-12-05"]
     paths:
       - "android/**"
       - "BARQ_PHASE_2_ANDROID_GITHUB_READY.zip"
       - ".github/workflows/barq-android-quality.yml"
   pull_request:
-    branches: ["main"]
+    branches: ["main", "fix/barq-brain-contextual-memory-2026-12-05"]
     paths:
       - "android/**"
       - "BARQ_PHASE_2_ANDROID_GITHUB_READY.zip"
