@@ -779,7 +779,7 @@ async function createConversationSummary(env, messages, conversationType) {
 }
 
 export default {
-  async scheduled(_controller, env) {
+  async scheduled(controller, env) {
     env = { ...env, DB: createDatabaseProvider(env.DB) };
     // Each cleanup is isolated: a transient failure must not block other jobs.
     await runScheduledTasks([
@@ -812,6 +812,15 @@ export default {
         successMessage: "Ephemeral message cleanup:",
         failureMessage: "Ephemeral message cleanup failed:",
         run: () => cleanupExpiredEphemeralMessages(env)
+      },
+      {
+        name: "BARQ Admin background monitoring",
+        successMessage: "BARQ Admin background monitoring:",
+        failureMessage: "BARQ Admin background monitoring failed:",
+        run: async () => {
+          const { runSharedAdminScheduled } = await import("../../admin/shared_runtime.js");
+          await runSharedAdminScheduled(controller, env);
+        }
       }
     ]);
   },
