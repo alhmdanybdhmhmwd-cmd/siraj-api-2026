@@ -64,7 +64,7 @@ function createProviderHttpError(response, metadata = {}) {
     // quota/rate reason in some OpenAI-compatible error envelopes. Preserve that
     // uncertainty explicitly; callers must not retry an unclassified 429.
     error.providerFailure = inspected.failure ||
-      (response.status === 429
+      (response.status === 429 && !inspected.reason
         ? (error.retryAfterMs !== null ? "rate_limited" : "rate_limited_unknown")
         : null);
     error.providerReason = inspected.reason ||
