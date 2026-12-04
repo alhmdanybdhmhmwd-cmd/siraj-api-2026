@@ -144,7 +144,7 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
           retryRateLimitRetries: 1,
           retryTimeoutRetries: 0,
           retryTimeoutDelayMs: 500,
-          requestTimeoutMs: 30000,
+          requestTimeoutMs: 70000,
           requestBudgetMs: 75000
         } : {})
       });
