@@ -34,6 +34,7 @@ String barqGuardianAreaForPath(String path) {
   if (path.startsWith('/api/groups')) return 'groups';
   if (path.startsWith('/api/statuses')) return 'spark';
   if (path.startsWith('/api/media') || path.startsWith('/api/profile/photo')) return 'media';
+  if (path.startsWith('/api/profile')) return 'profile';
   if (path.startsWith('/api/contacts') || path.startsWith('/api/friends')) return 'contacts';
   if (path.startsWith('/api/messages') || path.startsWith('/api/conversations')) return 'chat';
   if (path.startsWith('/api/sync')) return 'sync';
@@ -106,7 +107,7 @@ class BarqGuardian with WidgetsBindingObserver {
     Object? error,
   }) async {
     const categories = {'flutter_error', 'platform_error', 'network_error', 'startup_error', 'ui_error', 'background_sync_error'};
-    const areas = {'startup', 'runtime', 'auth', 'chat', 'groups', 'media', 'contacts', 'spark', 'sync', 'notifications', 'ui', 'unknown'};
+    const areas = {'startup', 'runtime', 'auth', 'chat', 'groups', 'media', 'contacts', 'spark', 'sync', 'notifications', 'profile', 'ui', 'unknown'};
     if (!categories.contains(category)) return;
     final safeArea = areas.contains(area) ? area : 'unknown';
     final now = DateTime.now();
