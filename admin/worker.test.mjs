@@ -163,7 +163,11 @@ test("BARQ Brain treats owner recap and next-step wording as explicit progress i
   assert.match(recap[0].content, /did not pass accuracy acceptance/);
 
   const continueWork = buildAssistantMessages(
-    { title: "تحسين BARQ Brain", description: "طيب واصل التحسين" },
+    {
+      title: "تحسين BARQ Brain",
+      description: "طيب واصل التحسين",
+      message: "سياق البحث السابق: آخر تحديث PR51 ومراحل BARQ Admin وما الذي أنجزناه"
+    },
     { current_project: "BARQ Admin", current_phase: "admin-foundation" },
     []
   );
