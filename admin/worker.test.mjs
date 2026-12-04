@@ -66,6 +66,31 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
   assert.ok(!ordinary[0].content.includes("BARQ ADMIN ROADMAP STATUS SNAPSHOT"));
 });
 
+test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deployed Preview evidence", () => {
+  const messages = buildAssistantMessages(
+    { title: "مراحل BARQ Admin", description: "أين وصلنا؟" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  const system = messages[0].content;
+  assert.match(system, /admin-foundation is the current workspace label, not a numbered roadmap stage/);
+  assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
+  assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
+  assert.match(system, /completed SUCCESS/);
+  assert.match(system, /This proves deployment and health-check success only/);
+  assert.match(system, /no actual BARQ Brain conversation test after that PR48 deployment was confirmed/);
+  assert.match(messages[1].content, /Workspace label: admin-foundation \(this is not a roadmap stage\)/);
+  assert.doesNotMatch(messages[1].content, /Current phase: admin-foundation/);
+
+  const ordinary = buildAssistantMessages(
+    { title: "مرحبا", description: "كيف حالك؟" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  assert.doesNotMatch(ordinary[0].content, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
+  assert.match(ordinary[0].content, /No phase report requested/);
+});
+
 test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_401")), "ai_provider_http_401");
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_429")), "ai_provider_http_429");
