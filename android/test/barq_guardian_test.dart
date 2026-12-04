@@ -3,6 +3,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:barq/barq_guardian.dart';
 
 void main() {
+  test('Guardian retries one transient read failure and never loops indefinitely', () async {
+    var attempts = 0;
+    final result = await barqGuardianRetryRead<int>(
+      action: () async => ++attempts == 1 ? 503 : 200,
+      isTransientResponse: (status) => status == 502 || status == 503 || status == 504,
+      isTransientError: (_) => false,
+      wait: (_) async {},
+    );
+    expect(result, 200);
+    expect(attempts, 2);
+
+    attempts = 0;
+    final permanent = await barqGuardianRetryRead<int>(
+      action: () async { attempts++; return 404; },
+      isTransientResponse: (status) => status >= 500,
+      isTransientError: (_) => false,
+      wait: (_) async {},
+    );
+    expect(permanent, 404);
+    expect(attempts, 1);
+  });
+
+  test('Guardian does not retry non-transient read exceptions', () async {
+    var attempts = 0;
+    await expectLater(
+      barqGuardianRetryRead<int>(
+        action: () async { attempts++; throw const FormatException('bad response'); },
+        isTransientResponse: (_) => false,
+        isTransientError: (error) => error is TimeoutException || error is SocketException,
+        wait: (_) async {},
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(attempts, 1);
+  });
+
   test('Guardian maps only known BARQ feature areas', () {
     expect(barqGuardianAreaForPath('/api/messages'), 'chat');
     expect(barqGuardianAreaForPath('/api/groups/1'), 'groups');
