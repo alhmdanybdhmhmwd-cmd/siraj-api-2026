@@ -676,6 +676,18 @@ test("vision assistant preserves owner phase and approval agreements", () => {
   assert.match(messages[0].content, /one identity, not separate agents or components/);
 });
 
+test("BARQ Brain preserves the owner's image-analysis-only decision", () => {
+  const messages = buildAssistantMessages(
+    { title: "Can you generate an image?", description: "Image request" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  assert.match(messages[0].content, /may analyze owner-provided images/);
+  assert.match(messages[0].content, /Image generation is currently not an approved BARQ Admin capability/);
+  assert.match(messages[0].content, /Do not restore or recommend image generation unless the owner explicitly changes this decision/);
+  assert.doesNotMatch(messages[0].content, /create new images through the dedicated image-generation action/);
+});
+
 test("task knowledge retrieval receives the active workspace project", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   assert.match(source,
