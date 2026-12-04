@@ -280,3 +280,25 @@ test("Gemini 429 without a transient reason or Retry-After is not retried", asyn
   }), error => error.message === "ai_provider_http_429" && error.providerFailure === null);
   assert.equal(calls, 1);
 });
+
+
+test("Generic RESOURCE_EXHAUSTED stays ambiguous unless quota details are explicit", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retryRateLimitRetries: 1,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({
+        error: { status: "RESOURCE_EXHAUSTED", message: "Resource exhausted" }
+      }), { status: 429, headers: { "Content-Type": "application/json" } });
+    }
+  });
+  await assert.rejects(provider.run("gemini-3.8-flash", {
+    messages: [{ role: "user", content: "hello" }]
+  }), error => error.message === "ai_provider_http_429" &&
+    error.providerFailure === null && error.providerReason === "RESOURCE_EXHAUSTED");
+  assert.equal(calls, 1);
+});
