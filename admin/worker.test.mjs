@@ -73,6 +73,33 @@ test("Guardian accepts only an HTTPS readiness endpoint without credentials or q
   ]) assert.equal(validateGuardianHealthUrl(value).ok, false, value);
 });
 
+test("Guardian retries one transient API 503 and accepts recovery", async () => {
+  let calls = 0;
+  const result = await probeBarqApiHealth(
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => {
+      calls++;
+      return calls === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
+    }
+  );
+  assert.equal(calls, 2);
+  assert.deepEqual(result, {
+    status: "healthy", reasonCode: "barq_api_health_ok", confidence: "high"
+  });
+});
+
+test("Guardian does not retry permanent client errors", async () => {
+  let calls = 0;
+  const result = await probeBarqApiHealth(
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => { calls++; return { ok: false, status: 404 }; }
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(result, {
+    status: "degraded", reasonCode: "barq_api_http_404", confidence: "high"
+  });
+});
+
 test("Guardian records a successful BARQ API readiness probe without affecting chat prompts", async () => {
   const writes = [];
   const env = {
