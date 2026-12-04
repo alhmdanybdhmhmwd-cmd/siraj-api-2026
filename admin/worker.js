@@ -470,7 +470,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
   const adminProjectMention =
     /barq admin|barq brain|تطبيق (?:الإدارة|الادارة)|التطبيق الاداري|مراحل (?:الإدارة|الادارة)/i.test(taskText);
   const barqProjectMention =
-    /(^|[^a-z])barq(?!\\s+(?:admin|brain))([^a-z]|$)|تطبيق برق|تطبيق المستخدمين|سبارك|spark/i.test(taskText);
+    /(^|[^a-z])barq(?!\s+(?:admin|brain))([^a-z]|$)|تطبيق برق|تطبيق المستخدمين|سبارك|spark/i.test(taskText);
   const asksBothProjects =
     (adminProjectMention && barqProjectMention) ||
     /both projects|both apps|the two projects|the two apps|المشروعين|التطبيقين|كلا التطبيقين|كلا المشروعين/i.test(taskText);
