@@ -43,6 +43,11 @@ test("mobile diagnostics accept only bounded privacy-safe metadata", () => {
   }] };
   const accepted = workerModule.validateMobileDiagnosticBatch(valid, now);
   assert.equal(accepted.ok, true);
+  const profileAccepted = workerModule.validateMobileDiagnosticBatch({
+    events: [{ ...valid.events[0], eventId: "1733400000000001_ab12cd", area: "profile" }]
+  }, now);
+  assert.equal(profileAccepted.ok, true);
+  assert.equal(profileAccepted.events[0].area, "profile");
   assert.deepEqual(accepted.events[0], {
     eventId: "1733400000000000_ab12cd", category: "network_error", area: "chat",
     errorType: "TimeoutException", appVersion: "1.3.7+22",
