@@ -752,7 +752,7 @@ const MOBILE_DIAGNOSTIC_CATEGORIES = new Set([
 ]);
 const MOBILE_DIAGNOSTIC_AREAS = new Set([
   "startup", "runtime", "auth", "chat", "groups", "media",
-  "contacts", "spark", "sync", "notifications", "ui", "unknown"
+  "contacts", "spark", "sync", "notifications", "profile", "ui", "unknown"
 ]);
 
 export function validateMobileDiagnosticBatch(payload, now = Date.now()) {
