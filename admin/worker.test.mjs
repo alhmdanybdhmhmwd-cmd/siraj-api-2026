@@ -3,7 +3,7 @@ import worker, { classifyAdminAiError } from "./worker.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -75,14 +75,17 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   const system = messages[0].content;
   assert.match(system, /admin-foundation \(workspace label only; not a numbered roadmap stage\)/);
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
-  assert.match(system, /b22e9d3d-3897-4e9c-810a-f615671262ee/);
-  assert.match(system, /0c2b5d364ac049e970e9548286ed0c7083b00899/);
+  assert.match(system, /dc64dc2d-31ac-4605-881a-37d9604f9e1d/);
+  assert.match(system, /8e2c8984542cf9b490e1535d16fb16724eb9f116/);
   assert.match(system, /completed SUCCESS/);
-  assert.match(system, /configured \/health\/ready check succeeded/);
-  assert.match(system, /This proves that PR49 was deployed and passed its readiness check/);
+  assert.doesNotMatch(system, /configured \/health\/ready check succeeded/);
+  assert.match(system, /PR50 deployment .* completed SUCCESS/);
+  assert.match(system, /BARQ API Preview is Online with one running replica/);
+  assert.match(system, /transcription_rate_limits/);
+  assert.match(system, /media-storage credentials/);
   assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
-  assert.match(system, /PR48.*not the latest deployment/);
-  assert.match(system, /no actual BARQ Brain conversation test after the PR49 deployment/);
+  assert.match(system, /Never present PR48 or PR49 as the latest deployment/);
+  assert.match(system, /no actual BARQ Brain conversation test after the PR50 deployment/);
   assert.match(messages[1].content, /Workspace label: admin-foundation \(this is not a roadmap stage\)/);
   assert.doesNotMatch(messages[1].content, /Current phase: admin-foundation/);
 
@@ -91,7 +94,7 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
     { current_project: "BARQ Admin", current_phase: "admin-foundation" },
     []
   );
-  assert.doesNotMatch(ordinary[0].content, /b22e9d3d-3897-4e9c-810a-f615671262ee/);
+  assert.doesNotMatch(ordinary[0].content, /dc64dc2d-31ac-4605-881a-37d9604f9e1d/);
   assert.match(ordinary[0].content, /No phase report requested/);
 });
 
@@ -103,7 +106,7 @@ test("BARQ Brain does not inject a roadmap just because a product name is mentio
   );
   assert.match(adminQuestion[0].content, /No phase report requested/);
   assert.doesNotMatch(adminQuestion[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
-  assert.doesNotMatch(adminQuestion[0].content, /b22e9d3d-3897-4e9c-810a-f615671262ee/);
+  assert.doesNotMatch(adminQuestion[0].content, /dc64dc2d-31ac-4605-881a-37d9604f9e1d/);
 
   const barqQuestion = buildAssistantMessages(
     { title: "تطبيق برق", description: "كيف أرسل صورة؟" },
@@ -112,6 +115,54 @@ test("BARQ Brain does not inject a roadmap just because a product name is mentio
   );
   assert.match(barqQuestion[0].content, /No phase report requested/);
   assert.doesNotMatch(barqQuestion[0].content, /BARQ ROADMAP STATUS SNAPSHOT/);
+});
+
+test("BARQ Brain carries concise project identity into ordinary chat without injecting roadmaps", () => {
+  const admin = buildAssistantMessages(
+    { title: "BARQ Brain", description: "كيف أستخدم المساعد؟" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  assert.match(admin[0].content, /BARQ Admin is a separate management app/);
+  assert.match(admin[0].content, /BARQ Brain is the single assistant and guardian/);
+  assert.match(admin[0].content, /Gemini is the default BARQ Brain provider/);
+  assert.match(admin[0].content, /No phase report requested/);
+  assert.doesNotMatch(admin[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
+
+  const barq = buildAssistantMessages(
+    { title: "تطبيق برق", description: "كيف أرسل صورة؟" },
+    { current_project: "BARQ", current_phase: "9" },
+    []
+  );
+  assert.match(barq[0].content, /SPARK is only its stories feature/);
+  assert.match(barq[0].content, /Phase 9: real-phone testing/);
+  assert.doesNotMatch(barq[0].content, /Gemini is the default BARQ Brain provider/);
+});
+
+test("BARQ Brain uses recent user turns to resolve follow-ups and retrieve relevant knowledge", () => {
+  const history = [
+    { role: "user", content: "سؤال قديم عن الطقس" },
+    { role: "user", content: "أريد تحسين ذاكرة BARQ Brain ودقته" },
+    { role: "assistant", content: "سأفحص الذاكرة" },
+    { role: "user", content: "أين وصلنا في مراحل BARQ Admin؟" },
+    { role: "assistant", content: "تمت المراجعة" },
+    { role: "user", content: "أريد أن يتذكر قرارات المشروع" },
+    { role: "assistant", content: "حاضر" },
+    { role: "user", content: "سؤال عن حالة الحساب" }
+  ];
+  const query = buildKnowledgeRetrievalQuery(history, "طيب واصل");
+  assert.ok(query.startsWith("طيب واصل"));
+  assert.match(query, /أريد أن يتذكر قرارات المشروع/);
+  assert.match(query, /أين وصلنا في مراحل BARQ Admin/);
+  assert.doesNotMatch(query, /سؤال قديم عن الطقس/);
+  assert.doesNotMatch(query, /سأفحص الذاكرة|تمت المراجعة|حاضر/);
+
+  const followUp = buildAssistantMessages(
+    { title: "BARQ Brain conversation", description: "طيب واصل", message: query },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  assert.match(followUp[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
 });
 
 test("BARQ Brain uses the latest Preview deployment and keeps the two projects distinct", () => {
@@ -125,9 +176,9 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /BARQ ROADMAP STATUS SNAPSHOT/);
   assert.match(system, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
-  assert.match(system, /deployment b22e9d3d-3897-4e9c-810a-f615671262ee/);
-  assert.match(system, /commit 0c2b5d364ac049e970e9548286ed0c7083b00899/);
-  assert.match(system, /no actual BARQ Brain conversation test after the PR49 deployment/);
+  assert.match(system, /deployment dc64dc2d-31ac-4605-881a-37d9604f9e1d/);
+  assert.match(system, /commit 8e2c8984542cf9b490e1535d16fb16724eb9f116/);
+  assert.match(system, /no actual BARQ Brain conversation test after the PR50 deployment/);
   assert.doesNotMatch(system, /For the 2026-12-04 PR48 checkpoint/);
 });
 
