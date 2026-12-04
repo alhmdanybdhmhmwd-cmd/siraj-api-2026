@@ -99,7 +99,7 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
       return { ok: true, status: 200 };
     }
   );
-  assert.deepEqual(result, { processed: 1, considered: 1 });
+  assert.deepEqual(result, { processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 0 });
   assert.equal(writes.length, 1);
   assert.match(writes[0].sql, /source_id, status, scope/);
   assert.equal(writes[0].args[2], "healthy");
