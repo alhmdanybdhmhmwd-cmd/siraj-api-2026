@@ -146,7 +146,7 @@ test("Guardian detects mobile app failures even when the API probe target is not
   assert.equal(writes[0].args[1], "workspace-mobile");
   assert.equal(writes[0].args[2], "degraded");
   assert.equal(writes[0].args[4], "high");
-  assert.equal(writes[0].args[5], "barq_mobile_errors_15m");
+  assert.equal(writes[0].args[5], "barq_mobile_chat_media_errors_15m");
 });
 
 test("BARQ Brain scopes roadmap context to the requested project and preserves ordinary replies", () => {
