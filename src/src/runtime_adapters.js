@@ -152,8 +152,11 @@ export function createChatCompletionsTransport({
       const maxAttempts = Number.isSafeInteger(retry503Attempts)
         ? Math.max(1, Math.min(retry503Attempts, 3))
         : 1;
-      const timeoutMs = Number.isSafeInteger(requestTimeoutMs)
-        ? Math.max(1000, Math.min(requestTimeoutMs, 90000))
+      const requestedTimeoutMs = Number.isSafeInteger(input.requestTimeoutMs)
+        ? input.requestTimeoutMs
+        : requestTimeoutMs;
+      const timeoutMs = Number.isSafeInteger(requestedTimeoutMs)
+        ? Math.max(1000, Math.min(requestedTimeoutMs, 90000))
         : 90000;
       const maxTimeoutRetries = Number.isSafeInteger(retryTimeoutRetries)
         ? Math.max(0, Math.min(retryTimeoutRetries, 2))
