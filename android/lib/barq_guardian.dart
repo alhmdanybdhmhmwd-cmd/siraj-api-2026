@@ -32,7 +32,7 @@ List<Map<String, dynamic>> barqGuardianBoundedQueue(
   List<Map<String, dynamic>> events, {
   int limit = barqGuardianQueueLimit,
 }) {
-  final safeLimit = limit.clamp(1, barqGuardianQueueLimit);
+  final safeLimit = limit.clamp(1, barqGuardianQueueLimit).toInt();
   if (events.length <= safeLimit) return List<Map<String, dynamic>>.from(events);
   return events.sublist(events.length - safeLimit);
 }
