@@ -75,10 +75,14 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   const system = messages[0].content;
   assert.match(system, /admin-foundation \(workspace label only; not a numbered roadmap stage\)/);
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
-  assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
+  assert.match(system, /b22e9d3d-3897-4e9c-810a-f615671262ee/);
+  assert.match(system, /0c2b5d364ac049e970e9548286ed0c7083b00899/);
   assert.match(system, /completed SUCCESS/);
-  assert.match(system, /This proves deployment and health-check success only/);
-  assert.match(system, /no actual BARQ Brain conversation test after that PR48 deployment was confirmed/);
+  assert.match(system, /configured \/health\/ready check succeeded/);
+  assert.match(system, /This proves that PR49 was deployed and passed its readiness check/);
+  assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
+  assert.match(system, /PR48.*not the latest deployment/);
+  assert.match(system, /no actual BARQ Brain conversation test after the PR49 deployment/);
   assert.match(messages[1].content, /Workspace label: admin-foundation \(this is not a roadmap stage\)/);
   assert.doesNotMatch(messages[1].content, /Current phase: admin-foundation/);
 
@@ -87,8 +91,44 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
     { current_project: "BARQ Admin", current_phase: "admin-foundation" },
     []
   );
-  assert.doesNotMatch(ordinary[0].content, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
+  assert.doesNotMatch(ordinary[0].content, /b22e9d3d-3897-4e9c-810a-f615671262ee/);
   assert.match(ordinary[0].content, /No phase report requested/);
+});
+
+test("BARQ Brain does not inject a roadmap just because a product name is mentioned", () => {
+  const adminQuestion = buildAssistantMessages(
+    { title: "BARQ Brain", description: "كيف أستخدم المساعد؟" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  assert.match(adminQuestion[0].content, /No phase report requested/);
+  assert.doesNotMatch(adminQuestion[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
+  assert.doesNotMatch(adminQuestion[0].content, /b22e9d3d-3897-4e9c-810a-f615671262ee/);
+
+  const barqQuestion = buildAssistantMessages(
+    { title: "تطبيق برق", description: "كيف أرسل صورة؟" },
+    { current_project: "BARQ", current_phase: "9" },
+    []
+  );
+  assert.match(barqQuestion[0].content, /No phase report requested/);
+  assert.doesNotMatch(barqQuestion[0].content, /BARQ ROADMAP STATUS SNAPSHOT/);
+});
+
+test("BARQ Brain uses the latest Preview deployment and keeps the two projects distinct", () => {
+  const both = buildAssistantMessages(
+    { title: "أين وصلنا في BARQ وBARQ Admin؟", description: "اذكر آخر تحديث منشور" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  const system = both[0].content;
+  assert.match(system, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
+  assert.match(system, /BARQ ROADMAP STATUS SNAPSHOT/);
+  assert.match(system, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
+  assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
+  assert.match(system, /deployment b22e9d3d-3897-4e9c-810a-f615671262ee/);
+  assert.match(system, /commit 0c2b5d364ac049e970e9548286ed0c7083b00899/);
+  assert.match(system, /no actual BARQ Brain conversation test after the PR49 deployment/);
+  assert.doesNotMatch(system, /For the 2026-12-04 PR48 checkpoint/);
 });
 
 test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
