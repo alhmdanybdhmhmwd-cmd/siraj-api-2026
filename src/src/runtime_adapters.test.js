@@ -302,3 +302,28 @@ test("Generic RESOURCE_EXHAUSTED stays ambiguous unless quota details are explic
     error.providerFailure === null && error.providerReason === "RESOURCE_EXHAUSTED");
   assert.equal(calls, 1);
 });
+
+
+test("Gemini rate limit with a long Retry-After is surfaced without retrying early", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retryRateLimitRetries: 1,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({
+        error: { status: "RATE_LIMIT_EXCEEDED", message: "Rate limit exceeded" }
+      }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "60" }
+      });
+    }
+  });
+  await assert.rejects(provider.run("gemini-3.8-flash", {
+    messages: [{ role: "user", content: "hello" }]
+  }), error => error.providerFailure === "rate_limited" &&
+    error.retryAfterMs === 60000);
+  assert.equal(calls, 1);
+});
