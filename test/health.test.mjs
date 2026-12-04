@@ -172,6 +172,21 @@ test("GET /health/ready returns 503 when the database probe fails", async () => 
 });
 
 
+test("mobile diagnostic records are deleted after the 30-day retention window", async () => {
+  let statement = "";
+  const result = await workerModule.cleanupExpiredMobileDiagnostics({
+    DB: {
+      prepare(sql) {
+        statement = sql;
+        return { async run() { return { meta: { changes: 3 } }; } };
+      }
+    }
+  });
+  assert.deepEqual(result, { deleted: 3, retentionDays: 30 });
+  assert.match(statement, /DELETE FROM barq_mobile_diagnostics/);
+  assert.match(statement, /-30 days/);
+});
+
 test("scheduled rate-limit cleanup also removes expired transcription limiter rows", async () => {
   const statements = [];
   const env = {
