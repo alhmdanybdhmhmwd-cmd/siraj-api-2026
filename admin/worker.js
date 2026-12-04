@@ -3890,6 +3890,75 @@ export async function processAdminDeadLetterMessage(message, env) {
   }
 }
 
+export function validateGuardianHealthUrl(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw || raw.length > 2048) return { ok: false, error: "guardian_health_url_not_configured" };
+  let parsed;
+  try { parsed = new URL(raw); } catch { return { ok: false, error: "invalid_guardian_health_url" }; }
+  if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password ||
+      parsed.search || parsed.hash || parsed.pathname !== "/health/ready" ||
+      (parsed.port && parsed.port !== "443")) {
+    return { ok: false, error: "invalid_guardian_health_url" };
+  }
+  return { ok: true, url: parsed.toString() };
+}
+
+export async function probeBarqApiHealth(env, fetchImpl = fetch) {
+  const configured = validateGuardianHealthUrl(env?.BARQ_API_HEALTH_URL);
+  if (!configured.ok) {
+    return { status: "unknown", reasonCode: configured.error, confidence: "none" };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const result = await fetchImpl(configured.url, {
+      method: "GET",
+      redirect: "error",
+      headers: { accept: "application/json" },
+      signal: controller.signal
+    });
+    if (result.ok) return { status: "healthy", reasonCode: "barq_api_health_ok", confidence: "high" };
+    return {
+      status: result.status >= 500 ? "down" : "degraded",
+      reasonCode: "barq_api_http_" + String(result.status),
+      confidence: "high"
+    };
+  } catch (error) {
+    return {
+      status: "down",
+      reasonCode: error?.name === "AbortError" ? "barq_api_health_timeout" : "barq_api_health_unreachable",
+      confidence: "high"
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function runScheduledGuardianChecks(env, now = new Date(), fetchImpl = fetch) {
+  if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
+  if (!validateGuardianHealthUrl(env.BARQ_API_HEALTH_URL).ok) {
+    return { processed: 0, skipped: "barq_api_health_url_not_configured" };
+  }
+  const workspaces = await env.ADMIN_DB.prepare(
+    "SELECT id FROM admin_workspaces LIMIT 20"
+  ).all();
+  const observedAt = now.toISOString();
+  let processed = 0;
+  for (const workspace of workspaces.results || []) {
+    const probe = await probeBarqApiHealth(env, fetchImpl);
+    await env.ADMIN_DB.prepare(`
+      INSERT INTO admin_platform_observations
+        (id, workspace_id, source_id, status, scope, observed_at, freshness_seconds,
+         confidence, reason_code, correlation_id, created_by)
+      VALUES (?, ?, 'barq_api', ?, 'service', ?, 900, ?, ?, ?, 'barq-brain-guardian')
+      ON CONFLICT(workspace_id, source_id, observed_at) DO NOTHING
+    `).bind(crypto.randomUUID(), workspace.id, probe.status, observedAt,
+      probe.confidence, probe.reasonCode, crypto.randomUUID()).run();
+    processed++;
+  }
+  return { processed, considered: (workspaces.results || []).length };
+}
+
 export async function runScheduledPlatformChecks(env, now = new Date()) {
   if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
   const due = await env.ADMIN_DB.prepare(`
@@ -3994,6 +4063,10 @@ export default {
     }
   },
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runScheduledPlatformChecks(env, new Date(controller.scheduledTime)));
+    const scheduledAt = new Date(controller.scheduledTime);
+    ctx.waitUntil(Promise.allSettled([
+      runScheduledPlatformChecks(env, scheduledAt),
+      runScheduledGuardianChecks(env, scheduledAt)
+    ]));
   }
 };
