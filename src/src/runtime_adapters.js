@@ -25,16 +25,67 @@ export function createAiProvider(binding) {
  * Chat-completions transport used only with explicitly configured Gemini/Groq endpoints.
  * Credentials are supplied server-side and are never returned or included in errors.
  */
+function parseProviderRetryAfter(value, now = Date.now()) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const seconds = Number(value.trim());
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(30000, Math.round(seconds * 1000));
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, Math.min(30000, date - now)) : null;
+}
+
+function inspectProviderErrorPayload(payload) {
+  const error = payload && typeof payload === "object" && payload.error &&
+    typeof payload.error === "object" ? payload.error : {};
+  const details = Array.isArray(error.details) ? error.details : [];
+  const candidates = [
+    error.status, error.type, error.code,
+    ...details.flatMap(item => item && typeof item === "object"
+      ? [item.reason, item.metadata?.reason, item["@type"]]
+      : []),
+    error.message
+  ].filter(value => typeof value === "string").map(value => value.slice(0, 500));
+  const joined = candidates.join(" ").toUpperCase();
+  const quota = /QUOTA_EXCEEDED|QUOTA_FAILURE|RESOURCE_EXHAUSTED|CURRENT QUOTA|QUOTA LIMIT/.test(joined);
+  const rateLimited = !quota && /RATE_LIMIT_EXCEEDED|USER_RATE_LIMIT_EXCEEDED|TOO MANY REQUESTS|RATE LIMIT/.test(joined);
+  const reason = candidates.map(value => value.toUpperCase().match(/[A-Z][A-Z0-9_]{2,63}/g) || [])
+    .flat().find(value => /^(RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|QUOTA_FAILURE|RATE_LIMIT_EXCEEDED|USER_RATE_LIMIT_EXCEEDED|TOO_MANY_REQUESTS)$/.test(value)) || null;
+  return { failure: quota ? "quota_exceeded" : rateLimited ? "rate_limited" : null, reason };
+}
+
+function createProviderHttpError(response, metadata = {}) {
+  const error = new Error("ai_provider_http_" + response.status);
+  error.status = response.status;
+  error.provider = metadata.provider || "unknown";
+  error.model = typeof metadata.model === "string" ? metadata.model.slice(0, 120) : "";
+  error.retryAfterMs = parseProviderRetryAfter(response.headers?.get?.("Retry-After"));
+  error.upstreamRequestId = response.headers?.get?.("x-goog-request-id") ||
+    response.headers?.get?.("x-request-id") || response.headers?.get?.("request-id") || null;
+  return response.text().then(text => {
+    let payload = null;
+    try { payload = JSON.parse(text.slice(0, 16384)); } catch {}
+    const inspected = inspectProviderErrorPayload(payload);
+    error.providerFailure = inspected.failure;
+    error.providerReason = inspected.reason;
+    return error;
+  });
+}
+
+/**
+ * Chat-completions transport used only with explicitly configured Gemini/Groq endpoints.
+ * Credentials are supplied server-side and are never returned or included in errors.
+ */
 export function createChatCompletionsTransport({
   apiKey,
   baseUrl,
   chatModel = "",
   visionModel = chatModel,
+  provider = "unknown",
   fetchImpl = globalThis.fetch,
   retry503Attempts = 1,
   retry503DelayMs = 500,
   retryTimeoutRetries = 0,
   retryTimeoutDelayMs = 500,
+  retryRateLimitRetries = 1,
   requestTimeoutMs = 90000
 } = {}) {
   const secret = typeof apiKey === "string" ? apiKey.trim() : "";
@@ -57,7 +108,7 @@ export function createChatCompletionsTransport({
     "Accept": "application/json"
   };
   const readJson = async response => {
-    if (!response.ok) throw new Error("ai_provider_http_" + response.status);
+    if (!response.ok) throw await createProviderHttpError(response, { provider });
     try { return await response.json(); }
     catch { throw new Error("ai_provider_invalid_response"); }
   };
@@ -113,10 +164,15 @@ export function createChatCompletionsTransport({
       const timeoutDelayMs = Number.isSafeInteger(retryTimeoutDelayMs)
         ? Math.max(0, Math.min(retryTimeoutDelayMs, 5000))
         : 500;
-      const totalAttempts = Math.max(maxAttempts, maxTimeoutRetries + 1);
+      const maxRateRetries = Number.isSafeInteger(retryRateLimitRetries)
+        ? Math.max(0, Math.min(retryRateLimitRetries, 1))
+        : 1;
+      const maxTotalAttempts = maxAttempts + maxTimeoutRetries + maxRateRetries;
       let timeoutRetriesUsed = 0;
+      let rateRetriesUsed = 0;
+      let serviceRetriesUsed = 0;
       let response;
-      for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+      for (let attempt = 1; attempt <= maxTotalAttempts; attempt++) {
         try {
           response = await fetchImpl(chatUrl, {
             method: "POST",
@@ -126,16 +182,32 @@ export function createChatCompletionsTransport({
           });
         } catch (error) {
           const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
-          if (!timedOut || timeoutRetriesUsed >= maxTimeoutRetries || attempt === totalAttempts) {
+          if (!timedOut || timeoutRetriesUsed >= maxTimeoutRetries || attempt === maxTotalAttempts) {
             throw error;
           }
           timeoutRetriesUsed++;
           if (timeoutDelayMs > 0) await new Promise(resolve => setTimeout(resolve, timeoutDelayMs));
           continue;
         }
-        if (response.status !== 503 || attempt >= maxAttempts) break;
-        const delayMs = Math.max(0, Math.min(retry503DelayMs, 5000)) * attempt;
-        if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
+        if (response.status === 503 && serviceRetriesUsed + 1 < maxAttempts) {
+          serviceRetriesUsed++;
+          const baseDelay = Math.max(0, Math.min(retry503DelayMs, 5000)) * serviceRetriesUsed;
+          const jitteredDelay = Math.round(baseDelay * (0.8 + Math.random() * 0.4));
+          if (jitteredDelay > 0) await new Promise(resolve => setTimeout(resolve, jitteredDelay));
+          continue;
+        }
+        if (response.status === 429 && rateRetriesUsed < maxRateRetries) {
+          const retryError = await createProviderHttpError(response, { provider, model: selectedModel });
+          if (retryError.providerFailure === "rate_limited" && retryError.retryAfterMs !== null) {
+            rateRetriesUsed++;
+            if (retryError.retryAfterMs > 0) {
+              await new Promise(resolve => setTimeout(resolve, retryError.retryAfterMs));
+            }
+            continue;
+          }
+          throw retryError;
+        }
+        break;
       }
       const payload = await readJson(response);
       const content = payload?.choices?.[0]?.message?.content;
