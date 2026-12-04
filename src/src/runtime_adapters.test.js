@@ -164,6 +164,45 @@ test("chat-completions transport emits safe per-attempt telemetry with retry met
   assert.equal(telemetry.includes("test-secret-key"), false);
 });
 
+test("final Gemini 503 includes attempt count and elapsed diagnostics", async () => {
+  const events = [];
+  let calls = 0;
+  const provider = createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retry503Attempts: 2,
+    retry503DelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: "temporarily unavailable" }), {
+        status: 503,
+        headers: { "x-goog-request-id": "google-final-503" }
+      });
+    }
+  });
+  await assert.rejects(
+    provider.run("gemini-test", {
+      messages: [{ role: "user", content: "private prompt" }],
+      onAttempt: event => events.push(event)
+    }),
+    error => {
+      assert.equal(error.message, "ai_provider_http_503");
+      assert.equal(error.provider, "gemini");
+      assert.equal(error.status, 503);
+      assert.equal(error.attemptCount, 2);
+      assert.ok(Number.isSafeInteger(error.totalElapsedMs));
+      assert.equal(error.upstreamRequestId, "google-final-503");
+      return true;
+    }
+  );
+  assert.equal(calls, 2);
+  assert.equal(events.length, 2);
+  assert.equal(events[0].retryReason, "service_unavailable_retry");
+  assert.equal(events[1].status, 503);
+  assert.equal(events[1].retryReason, undefined);
+});
+
 test("chat-completions transport does not retry non-503 responses", async () => {
   let calls = 0;
   const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
