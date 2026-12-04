@@ -94,7 +94,7 @@ test("object storage adapter injects S3-compatible transport and credentials", (
 test("OpenAI-compatible adapter retries Gemini 503 twice then returns the response", async () => {
   const statuses = [503, 503, 200];
   const calls = [];
-  const provider = (await import("./runtime_adapters.js")).createOpenAiCompatibleAiProvider({
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
     apiKey: "test-secret-key",
     baseUrl: "https://example.test/v1",
     chatModel: "test-model",
@@ -121,7 +121,7 @@ test("OpenAI-compatible adapter retries Gemini 503 twice then returns the respon
 
 test("OpenAI-compatible adapter does not retry non-503 responses", async () => {
   let calls = 0;
-  const provider = (await import("./runtime_adapters.js")).createOpenAiCompatibleAiProvider({
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
     apiKey: "test-secret-key",
     baseUrl: "https://example.test/v1",
     retry503Attempts: 3,
@@ -141,7 +141,7 @@ test("OpenAI-compatible adapter does not retry non-503 responses", async () => {
 
 test("OpenAI-compatible adapter retries one request timeout then returns the response", async () => {
   let calls = 0;
-  const provider = (await import("./runtime_adapters.js")).createOpenAiCompatibleAiProvider({
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
     apiKey: "test-secret-key",
     baseUrl: "https://example.test/v1",
     chatModel: "test-model",
@@ -170,7 +170,7 @@ test("OpenAI-compatible adapter retries one request timeout then returns the res
 
 test("OpenAI-compatible adapter stops after its single configured timeout retry", async () => {
   let calls = 0;
-  const provider = (await import("./runtime_adapters.js")).createOpenAiCompatibleAiProvider({
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
     apiKey: "test-secret-key",
     baseUrl: "https://example.test/v1",
     retry503Attempts: 2,
