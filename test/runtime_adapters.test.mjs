@@ -95,6 +95,7 @@ test("Chat-completions transport fails closed on provider and response errors", 
   }), /ai_provider_http_429/);
   const empty = createChatCompletionsTransport({
     apiKey: "secret",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     fetchImpl: async () => new Response(JSON.stringify({ choices: [] }), { status: 200 })
   });
   await assert.rejects(() => empty.run("model", {
