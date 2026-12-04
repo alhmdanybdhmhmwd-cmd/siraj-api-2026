@@ -467,14 +467,15 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
   const selectedProject = normalizeKnowledgeProject(workspace?.current_project);
   const taskText = [task?.title, task?.description, task?.message, task?.prompt]
     .filter(Boolean).join(" ").toLowerCase();
+  const adminProjectMention =
+    /barq admin|barq brain|تطبيق (?:الإدارة|الادارة)|التطبيق الاداري|مراحل (?:الإدارة|الادارة)/i.test(taskText);
+  const barqProjectMention =
+    /(^|[^a-z])barq(?!\\s+(?:admin|brain))([^a-z]|$)|تطبيق برق|تطبيق المستخدمين|سبارك|spark/i.test(taskText);
   const asksBothProjects =
-    /\b(both|all|each)\b/.test(taskText) ||
-    (/(barq admin|برق الاداري|تطبيق (?:الإدارة|الادارة))/i.test(taskText) &&
-     /(\bbarq\b|تطبيق برق|تطبيق المستخدمين)/i.test(taskText));
-  const asksAdmin = asksBothProjects ||
-    /(barq admin|barq brain|تطبيق (?:الإدارة|الادارة)|التطبيق الاداري|مراحل (?:الإدارة|الادارة))/i.test(taskText);
-  const asksBarq = asksBothProjects ||
-    /(^|[^a-z])barq([^a-z]|$)|تطبيق برق|تطبيق المستخدمين|سبارك|spark/i.test(taskText);
+    (adminProjectMention && barqProjectMention) ||
+    /both projects|both apps|the two projects|the two apps|المشروعين|التطبيقين|كلا التطبيقين|كلا المشروعين/i.test(taskText);
+  const asksAdmin = asksBothProjects || adminProjectMention;
+  const asksBarq = asksBothProjects || barqProjectMention;
   const asksRoadmap = /(phase|stage|roadmap|progress|status|مرحلة|مراحل|تقدم|وصلنا|خطة|خارطة|مشروع|تطبيق)/i.test(taskText);
   const includeAdminRoadmap = asksAdmin || (!asksBarq && asksRoadmap && selectedProject === "BARQ_ADMIN");
   const includeBarqRoadmap = asksBarq || (!asksAdmin && asksRoadmap && selectedProject === "BARQ");
