@@ -1,0 +1,31 @@
+name: BARQ Brain diagnostics tests
+
+on:
+  push:
+    branches:
+      - fix/gemini-429-diagnostics-retry-2026-12-04
+    paths:
+      - "admin/ai_provider_secrets.js"
+      - "admin/worker.js"
+      - "admin/worker.test.mjs"
+      - "src/src/runtime_adapters.js"
+      - "src/src/runtime_adapters.test.js"
+      - ".github/workflows/barq-brain-diagnostics-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run backend and provider regression tests
+        run: npm test
