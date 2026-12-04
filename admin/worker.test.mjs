@@ -53,12 +53,12 @@ test("shared BARQ Worker cron invokes Admin monitoring while preserving isolated
 
 test("the deployed BARQ Worker cron delegates background checks to BARQ Admin without changing request routes", () => {
   const source = readFileSync(new URL("../src/src/index.js", import.meta.url), "utf8");
-  const start = source.indexOf("async scheduled(controller, env)");
+  const start = source.indexOf("async scheduled(_controller, env)");
   const end = source.indexOf("async queue(batch, env)", start);
   assert.ok(start >= 0 && end > start);
   const scheduled = source.slice(start, end);
   assert.match(scheduled, /BARQ Admin background monitoring/);
-  assert.match(scheduled, /runSharedAdminScheduled\(controller, env\)/);
+  assert.match(scheduled, /runSharedAdminScheduled\\(_controller, env\\)/);
   assert.match(source, /if \(requestPath === "\/admin" \|\| requestPath\.startsWith\("\/admin\/"\)\)/);
 });
 
