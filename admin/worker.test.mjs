@@ -20,6 +20,12 @@ test("Brain chat provider defaults to Gemini and accepts only explicit Groq sele
 test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_401")), "ai_provider_http_401");
   assert.equal(classifyAdminAiError(new Error("ai_provider_http_429")), "ai_provider_http_429");
+  assert.equal(classifyAdminAiError(Object.assign(new Error("ai_provider_http_429"), {
+    providerFailure: "quota_exceeded", providerReason: "RESOURCE_EXHAUSTED"
+  })), "ai_provider_quota_exceeded");
+  assert.equal(classifyAdminAiError(Object.assign(new Error("ai_provider_http_429"), {
+    providerFailure: "rate_limited", providerReason: "RATE_LIMIT_EXCEEDED"
+  })), "ai_provider_rate_limited");
   assert.equal(classifyAdminAiError(new Error("ai_provider_vpn_required")), "ai_provider_vpn_required");
   assert.equal(classifyAdminAiError(new Error("assistant_empty_result")), "assistant_empty_result");
   const decryptError = new Error("OperationError");
