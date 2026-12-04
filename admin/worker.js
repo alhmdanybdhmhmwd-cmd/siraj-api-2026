@@ -3955,6 +3955,9 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
     // Older databases remain compatible until the additive mobile diagnostics migration is applied.
   }
   const mobileErrorCount = mobileAreas.reduce((sum, item) => sum + Math.max(0, Number(item.total) || 0), 0);
+  // A single transient client-side exception must not mark the whole platform degraded.
+  // Require a small burst before escalating mobile-only signals into service health.
+  const mobileErrorThreshold = 3;
   const allowedMobileAreas = new Set(["startup", "runtime", "auth", "chat", "groups", "media", "contacts", "spark", "sync", "notifications", "ui", "unknown"]);
   const mobileAreaNames = [...new Set(mobileAreas
     .filter(item => Number(item.total) > 0 && allowedMobileAreas.has(String(item.area)))
@@ -3969,7 +3972,7 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
     let status = probe.status;
     let reasonCode = probe.reasonCode;
     let confidence = probe.confidence;
-    if (mobileErrorCount > 0) {
+    if (mobileErrorCount >= mobileErrorThreshold) {
       if (status === "down") {
         reasonCode = `barq_api_down_mobile_${mobileAreaSuffix}`;
       } else {
