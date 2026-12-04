@@ -3,7 +3,7 @@ import worker, { classifyAdminAiError } from "./worker.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { validateGuardianHealthUrl, probeBarqApiHealth, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -15,6 +15,73 @@ test("Brain chat provider defaults to Gemini and accepts only explicit Groq sele
   });
   assert.equal(validateBrainChatInput({ message: "hello", provider: "groq" }).value.provider, "groq");
   assert.equal(validateBrainChatInput({ message: "hello", provider: "unknown" }).ok, false);
+});
+
+test("Guardian accepts only an HTTPS readiness endpoint without credentials or query strings", () => {
+  assert.equal(validateGuardianHealthUrl("https://barq-api-preview.up.railway.app/health/ready").ok, true);
+  for (const value of [
+    "http://barq-api-preview.up.railway.app/health/ready",
+    "https://user:pass@example.com/health/ready",
+    "https://example.com/health/ready?token=secret",
+    "https://example.com/",
+    "not-a-url"
+  ]) assert.equal(validateGuardianHealthUrl(value).ok, false, value);
+});
+
+test("Guardian records a successful BARQ API readiness probe without affecting chat prompts", async () => {
+  const writes = [];
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          bind(...args) {
+            return {
+              async all() { return { results: [{ id: "workspace-guardian" }] }; },
+              async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; }
+            };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env, new Date("2026-12-05T12:00:00.000Z"),
+    async (url, options) => {
+      assert.equal(url, env.BARQ_API_HEALTH_URL);
+      assert.equal(options.method, "GET");
+      assert.equal(options.redirect, "error");
+      return { ok: true, status: 200 };
+    }
+  );
+  assert.deepEqual(result, { processed: 1, considered: 1 });
+  assert.equal(writes.length, 1);
+  assert.match(writes[0].sql, /source_id, status, scope/);
+  assert.equal(writes[0].args[2], "healthy");
+  assert.equal(writes[0].args[4], "high");
+
+  const ordinary = buildAssistantMessages(
+    { title: "مرحبا", description: "كيف حالك؟" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  assert.equal(ordinary.length, 2);
+  assert.match(ordinary[0].content, /No phase report requested/);
+  assert.doesNotMatch(ordinary[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
+});
+
+test("Guardian records an unavailable BARQ API as down and skips unconfigured targets", async () => {
+  const down = await probeBarqApiHealth(
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => { throw new Error("network unavailable"); }
+  );
+  assert.deepEqual(down, {
+    status: "down", reasonCode: "barq_api_health_unreachable", confidence: "high"
+  });
+  const skipped = await runScheduledGuardianChecks({
+    ADMIN_DB: { prepare() { throw new Error("must not query without configured target"); } }
+  });
+  assert.deepEqual(skipped, { processed: 0, skipped: "barq_api_health_url_not_configured" });
 });
 
 test("BARQ Brain scopes roadmap context to the requested project and preserves ordinary replies", () => {
