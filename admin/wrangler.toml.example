@@ -39,8 +39,8 @@ max_batch_size = 10
 max_batch_timeout = 5
 max_retries = 3
 
-[ai]
-binding = "ADMIN_AI"
+# BARQ Brain uses encrypted Gemini/Groq credentials from the Admin database.
+# Do not configure a Cloudflare AI binding as a fallback.
 
 [observability]
 enabled = true

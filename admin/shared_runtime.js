@@ -1,25 +1,26 @@
 import adminWorker from "./worker.js";
-import { createStoredAdminAiProvider } from "./ai_provider_secrets.js";
+import { createRoutedAdminAiProvider } from "./ai_provider_secrets.js";
 
 const ADMIN_PREFIX = "/admin";
 
 export function createSharedAdminEnvironment(env) {
   return {
     ...env,
-    // BARQ Admin intentionally shares the existing BARQ D1 and AI bindings.
+    // BARQ Admin intentionally shares the existing BARQ D1 binding.
     // Never fall back to a second Admin database in this integration path.
     ADMIN_DB: env?.DB ?? null,
-    // Prefer the standalone Admin provider, while allowing an encrypted owner key
-    // to be resolved from the shared BARQ database at request execution time.
-    ADMIN_AI: createStoredAdminAiProvider({
+    // BARQ Brain uses only the owner-configured Gemini/Groq credentials.
+    // The consumer BARQ AI binding is deliberately not used as a fallback.
+    ADMIN_AI: createRoutedAdminAiProvider({
       ...env,
       ADMIN_DB: env?.DB ?? null
-    }, env?.ADMIN_AI ?? env?.AI ?? null),
+    }),
     ADMIN_TASK_QUEUE: env?.ADMIN_TASK_QUEUE ?? null,
     // Shared-runtime queue routing must be explicitly configured. In particular,
     // never inherit the standalone Preview queue names in BARQ's Worker.
     BARQ_ADMIN_TASK_QUEUE_NAME: env?.BARQ_ADMIN_TASK_QUEUE_NAME || null,
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: env?.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME || null,
+    BARQ_ADMIN_AI_MODEL: "gemini-3.8-flash",
     BARQ_ADMIN_RUNTIME_MODE: "shared"
   };
 }

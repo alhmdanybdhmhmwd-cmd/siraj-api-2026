@@ -91,10 +91,10 @@ test("object storage adapter injects S3-compatible transport and credentials", (
 });
 
 
-test("OpenAI-compatible adapter retries Gemini 503 twice then returns the response", async () => {
+test("chat-completions transport retries Gemini 503 twice then returns the response", async () => {
   const statuses = [503, 503, 200];
   const calls = [];
-  const provider = (await import("./runtime_adapters.js")).createOpenAiCompatibleAiProvider({
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
     apiKey: "test-secret-key",
     baseUrl: "https://example.test/v1",
     chatModel: "test-model",
@@ -119,9 +119,9 @@ test("OpenAI-compatible adapter retries Gemini 503 twice then returns the respon
   assert.equal(calls[0].url, "https://example.test/v1/chat/completions");
 });
 
-test("OpenAI-compatible adapter does not retry non-503 responses", async () => {
+test("chat-completions transport does not retry non-503 responses", async () => {
   let calls = 0;
-  const provider = (await import("./runtime_adapters.js")).createOpenAiCompatibleAiProvider({
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
     apiKey: "test-secret-key",
     baseUrl: "https://example.test/v1",
     retry503Attempts: 3,
@@ -136,4 +136,56 @@ test("OpenAI-compatible adapter does not retry non-503 responses", async () => {
     /ai_provider_http_400/
   );
   assert.equal(calls, 1);
+});
+
+
+test("chat-completions transport retries one request timeout then returns the response", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    chatModel: "test-model",
+    retry503Attempts: 2,
+    retryTimeoutRetries: 1,
+    retryTimeoutDelayMs: 0,
+    requestTimeoutMs: 30000,
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) {
+        const error = new Error("request timed out");
+        error.name = "TimeoutError";
+        throw error;
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "جاهز" } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+  });
+  assert.deepEqual(await provider.run("test-model", {
+    messages: [{ role: "user", content: "test" }]
+  }), { response: "جاهز" });
+  assert.equal(calls, 2);
+});
+
+test("chat-completions transport stops after its single configured timeout retry", async () => {
+  let calls = 0;
+  const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    retry503Attempts: 2,
+    retryTimeoutRetries: 1,
+    retryTimeoutDelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      const error = new Error("request timed out");
+      error.name = "TimeoutError";
+      throw error;
+    }
+  });
+  await assert.rejects(
+    provider.run("test-model", { messages: [{ role: "user", content: "test" }] }),
+    error => error?.name === "TimeoutError"
+  );
+  assert.equal(calls, 2);
 });

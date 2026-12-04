@@ -31,15 +31,23 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     const migrationDirectory = join(directory, "migrations");
     const { mkdir, writeFile } = await import("node:fs/promises");
     await mkdir(migrationDirectory);
-    const migration = await readFile(
-      new URL("../admin/migrations/0020_brain_gemini_groq_credentials.sql", import.meta.url),
-      "utf8"
-    );
-    await writeFile(join(migrationDirectory, "0020_brain_gemini_groq_credentials.sql"), migration);
+    for (const name of [
+      "0019_ai_provider_secrets.sql",
+      "0020_brain_gemini_groq_credentials.sql",
+      "0021_remove_legacy_openai_provider.sql"
+    ]) {
+      const migration = await readFile(
+        new URL("../admin/migrations/" + name, import.meta.url),
+        "utf8"
+      );
+      await writeFile(join(migrationDirectory, name), migration);
+    }
     const first = await applyAdminPreviewMigrations(client, migrationDirectory);
     const second = await applyAdminPreviewMigrations(client, migrationDirectory);
-    assert.equal(first, 1);
-    assert.equal(second, 1);
+    assert.equal(first, 3);
+    assert.equal(second, 3);
+    const legacyColumns = await client.execute("PRAGMA table_info(admin_ai_provider_secrets)");
+    assert.equal(legacyColumns.rows.length, 0, "retired OpenAI credential table must be dropped");
     const columns = await client.execute("PRAGMA table_info(admin_ai_provider_credentials)");
     assert.ok(columns.rows.some(row => row.name === "provider"));
     assert.ok(columns.rows.some(row => row.name === "ciphertext"));
@@ -58,7 +66,7 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
   }
 });
 
-test("standalone environment requires a database URL and JWT secret", () => {
+test("standalone environment requires a database URL and JWT secret", async () => {
   assert.throws(() => createNodeEnvironment({ JWT_SECRET: "test" }), /LIBSQL_URL/);
   assert.throws(() => createNodeEnvironment({ LIBSQL_URL: "file:barq.db" }), /JWT_SECRET/);
   const env = createNodeEnvironment(
@@ -69,16 +77,28 @@ test("standalone environment requires a database URL and JWT secret", () => {
   assert.equal(env.DB != null, true);
   assert.equal(env.ADMIN_DB, env.DB, "Admin routes must use the same standalone libSQL adapter");
   assert.equal(env.AI, null);
-  assert.equal(env.ADMIN_AI, null);
+  assert.equal(typeof env.ADMIN_AI.run, "function");
+  assert.equal(await env.ADMIN_AI.isConfigured(), false);
 
   const configured = createNodeEnvironment({
     JWT_SECRET: "test-secret",
-    BARQ_ADMIN_AI_API_KEY: "server-only-test-key",
-    BARQ_ADMIN_AI_BASE_URL: "https://ai.example/v1"
-  }, { DB: { prepare() {} } });
+    BARQ_ADMIN_JWT_SECRET: "barq-admin-test-root-secret-32-bytes-minimum",
+    BARQ_ADMIN_OWNER_SUBJECT: "owner-subject",
+    BARQ_ADMIN_AI_API_KEY: "obsolete-openai-key-must-be-ignored",
+    OPENAI_API_KEY: "obsolete-openai-key-must-be-ignored",
+    BARQ_ADMIN_AI_MODEL: "gpt-4o-mini"
+  }, { DB: {
+    prepare(sql) {
+      return { bind() { return { async first() {
+        return sql.includes("SELECT id FROM admin_workspaces") ? { id: "workspace-1" } : null;
+      } }; } };
+    }
+  } });
   assert.equal(configured.AI, null, "Admin provider must not replace BARQ's shared AI binding");
-  assert.equal(configured.ADMIN_AI.isAvailable(), true);
-  assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gpt-4o-mini");
+  assert.equal(typeof configured.ADMIN_AI.run, "function");
+  assert.equal(await configured.ADMIN_AI.isConfigured(), false,
+    "obsolete OpenAI environment keys must not configure BARQ Brain");
+  assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gemini-3.8-flash");
 });
 
 test("Node HTTP adapter forwards method, auth, range and binary request body", async () => {

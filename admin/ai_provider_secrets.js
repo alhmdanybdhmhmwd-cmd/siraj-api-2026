@@ -1,4 +1,4 @@
-import { createOpenAiCompatibleAiProvider } from "../src/src/runtime_adapters.js";
+import { createChatCompletionsTransport } from "../src/src/runtime_adapters.js";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -105,7 +105,7 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
       typeof rootSecret !== "string" || rootSecret.length < 32 ||
       typeof ownerSubject !== "string" || !ownerSubject) return null;
   const factory = createProvider || (async options =>
-    createOpenAiCompatibleAiProvider(options));
+    createChatCompletionsTransport(options));
   return Object.freeze({
     async isConfigured(workspaceId) {
       let id = workspaceId;
@@ -137,9 +137,11 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
         chatModel: record.chat_model,
         visionModel: record.vision_model,
         ...(providerName === "gemini" ? {
-          retry503Attempts: 3,
+          retry503Attempts: 2,
           retry503DelayMs: 500,
-          requestTimeoutMs: 25000
+          retryTimeoutRetries: 1,
+          retryTimeoutDelayMs: 500,
+          requestTimeoutMs: 30000
         } : {})
       });
       if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
@@ -152,13 +154,13 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
  * Gemini is the default provider. Groq is used only when the caller explicitly
  * selects it with input.provider === "groq"; it is never an automatic fallback.
  */
-export function createRoutedAdminAiProvider(env, fallbackProvider = null, createProvider) {
+export function createRoutedAdminAiProvider(env, createProvider) {
   const gemini = createStoredNamedAdminAiProvider(env, "gemini", createProvider);
   const groq = createStoredNamedAdminAiProvider(env, "groq", createProvider);
   return Object.freeze({
+    isBarqAdminRoutedProvider: true,
     async isConfigured(workspaceId) {
-      if (await gemini?.isConfigured(workspaceId)) return true;
-      return Boolean(fallbackProvider?.isAvailable?.() || fallbackProvider?.run);
+      return Boolean(await gemini?.isConfigured(workspaceId));
     },
     async run(model, input = {}) {
       const requestedProvider = input?.provider === "groq" ? "groq" : "gemini";
@@ -174,79 +176,7 @@ export function createRoutedAdminAiProvider(env, fallbackProvider = null, create
           throw error;
         }
       }
-      if (requestedProvider === "gemini" && fallbackProvider?.run) {
-        const { provider: _selectedProvider, ...providerInput } = input || {};
-        return fallbackProvider.run(model, providerInput);
-      }
       throw new Error("admin_ai_provider_not_configured");
-    }
-  });
-}
-
-/**
- * Lazy, server-only provider. It resolves the owner's encrypted credential for
- * every operation so key changes take effect without a server restart.
- */
-export function createStoredAdminAiProvider(env, fallbackProvider = null, createProvider) {
-  const database = env?.ADMIN_DB;
-  const rootSecret = env?.BARQ_ADMIN_JWT_SECRET;
-  const ownerSubject = env?.BARQ_ADMIN_OWNER_SUBJECT;
-  if (!database || typeof database.prepare !== "function" ||
-      typeof rootSecret !== "string" || rootSecret.length < 32 ||
-      typeof ownerSubject !== "string" || !ownerSubject) {
-    return fallbackProvider || null;
-  }
-
-  const factory = createProvider || (async options =>
-    createOpenAiCompatibleAiProvider(options));
-
-  return Object.freeze({
-    usesStoredAdminAiProviderSecret: true,
-    isAvailable() {
-      return true;
-    },
-    async isConfigured(workspaceId) {
-      if (fallbackProvider?.isAvailable?.() || fallbackProvider?.run) return true;
-      let id = workspaceId;
-      if (!id) {
-        const workspace = await database.prepare(
-          "SELECT id FROM admin_workspaces WHERE owner_subject = ? LIMIT 1"
-        ).bind(ownerSubject).first();
-        id = workspace?.id;
-      }
-      if (!id) return false;
-      const record = await database.prepare(
-        "SELECT 1 AS configured FROM admin_ai_provider_secrets WHERE workspace_id = ? AND provider = 'openai_compatible' LIMIT 1"
-      ).bind(id).first();
-      return Boolean(record?.configured);
-    },
-    async run(model, input) {
-      const workspace = await database.prepare(
-        "SELECT id FROM admin_workspaces WHERE owner_subject = ? LIMIT 1"
-      ).bind(ownerSubject).first();
-      if (!workspace?.id) {
-        if (fallbackProvider?.run) return fallbackProvider.run(model, input);
-        throw new Error("admin_ai_provider_not_configured");
-      }
-      const record = await database.prepare(`
-        SELECT ciphertext, nonce, key_version, base_url, chat_model, vision_model
-        FROM admin_ai_provider_secrets
-        WHERE workspace_id = ? AND provider = 'openai_compatible'
-        LIMIT 1
-      `).bind(workspace.id).first();
-      if (!record) {
-        if (fallbackProvider?.run) return fallbackProvider.run(model, input);
-        throw new Error("admin_ai_provider_not_configured");
-      }
-      const apiKey = await decryptAdminAiProviderSecret(record, rootSecret);
-      const provider = await factory({
-        apiKey,
-        baseUrl: record.base_url,
-        chatModel: record.chat_model,
-        visionModel: record.vision_model
-      });
-      if (!provider?.run) throw new Error("admin_ai_provider_not_configured");
-      return provider.run(record.chat_model || model, input);
     }
   });
 }
