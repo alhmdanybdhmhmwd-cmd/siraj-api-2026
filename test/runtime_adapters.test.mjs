@@ -25,7 +25,7 @@ test("AI provider preserves the binding context and fails closed when absent", a
   await assert.rejects(() => createAiProvider(null).run("model-a", {}), /not configured/);
 });
 
-test("OpenAI-compatible AI provider sends secure chat requests and normalizes the answer", async () => {
+test("Chat-completions transport sends secure chat requests and normalizes the answer", async () => {
   const calls = [];
   const provider = createChatCompletionsTransport({
     apiKey: "server-only-test-key",
@@ -58,10 +58,11 @@ test("OpenAI-compatible AI provider sends secure chat requests and normalizes th
   await assert.rejects(() => provider.run("test-model", { messages: [] }), /valid chat messages/);
 });
 
-test("OpenAI-compatible provider keeps vision analysis on its configured endpoint", async () => {
+test("Chat-completions transport keeps vision analysis on its configured endpoint", async () => {
   const calls = [];
   const provider = createChatCompletionsTransport({
     apiKey: "server-only-test-key",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     visionModel: "vision-model",
     fetchImpl: async (url, init) => {
       const body = JSON.parse(init.body);
@@ -83,9 +84,10 @@ test("OpenAI-compatible provider keeps vision analysis on its configured endpoin
 
 });
 
-test("OpenAI-compatible AI provider fails closed on provider and response errors", async () => {
+test("Chat-completions transport fails closed on provider and response errors", async () => {
   const failed = createChatCompletionsTransport({
     apiKey: "secret",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     fetchImpl: async () => new Response("private provider details", { status: 429 })
   });
   await assert.rejects(() => failed.run("model", {
