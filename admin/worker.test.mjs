@@ -37,6 +37,23 @@ test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
   assert.equal(classifyAdminAiError(new Error("provider key: do-not-expose")), "internal_error");
 });
 
+test("BARQ Brain chat correlates safe provider-attempt telemetry with the client diagnostic ID", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf("const brainChatMatch =");
+  const end = source.indexOf("const brainTasksMatch =", start);
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /const requestId = crypto\.randomUUID\(\)/);
+  assert.match(route, /onAttempt: event =>/);
+  assert.match(route, /console\.info\("BARQ Brain provider attempt"/);
+  assert.match(route, /requestId,/);
+  assert.match(route, /requestElapsedMs:/);
+  assert.match(route, /providerElapsedMs:/);
+  assert.match(route, /attemptCount:/);
+  assert.match(route, /return response\(\{[\s\S]*requestId,[\s\S]*\}, 502/);
+  assert.doesNotMatch(route, /console\.(?:info|warn|error)\([^;]*apiKey|console\.(?:info|warn|error)\([^;]*messages/);
+});
+
 test("master owner login fails closed when the server-side owner code is not configured", async () => {
   let databaseCalls = 0;
   const result = await worker.fetch(
