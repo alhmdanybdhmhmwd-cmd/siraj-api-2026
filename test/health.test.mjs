@@ -34,6 +34,30 @@ function request(path) {
   return new Request("https://barq.test" + path, { method: "GET" });
 }
 
+test("mobile diagnostics accept only bounded privacy-safe metadata", () => {
+  const now = Date.parse("2026-12-05T12:00:00.000Z");
+  const valid = { events: [{
+    eventId: "1733400000000000_ab12cd", category: "network_error", area: "chat",
+    errorType: "TimeoutException", appVersion: "1.3.7+22",
+    occurredAt: "2026-12-05T11:59:00.000Z", message: "ignored", stack: "ignored"
+  }] };
+  const accepted = workerModule.validateMobileDiagnosticBatch(valid, now);
+  assert.equal(accepted.ok, true);
+  assert.deepEqual(accepted.events[0], {
+    eventId: "1733400000000000_ab12cd", category: "network_error", area: "chat",
+    errorType: "TimeoutException", appVersion: "1.3.7+22",
+    occurredAt: "2026-12-05T11:59:00.000Z"
+  });
+  for (const events of [
+    [],
+    Array.from({ length: 21 }, (_, index) => ({ ...valid.events[0], eventId: "event_id_" + index })),
+    [{ ...valid.events[0], area: "unknown-area" }],
+    [{ ...valid.events[0], category: "secret_dump" }],
+    [{ ...valid.events[0], errorType: "Error with private text" }],
+    [{ ...valid.events[0], occurredAt: "not-a-date" }]
+  ]) assert.equal(workerModule.validateMobileDiagnosticBatch({ events }, now).ok, false);
+});
+
 test("GET /health/live succeeds without database or secrets", async () => {
   const response = await fetchWorker(request("/health/live"), {});
   assert.equal(response.status, 200);
