@@ -73,7 +73,7 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
     []
   );
   const system = messages[0].content;
-  assert.match(system, /admin-foundation is the current workspace label, not a numbered roadmap stage/);
+  assert.match(system, /admin-foundation \(workspace label only; not a numbered roadmap stage\)/);
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
   assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
   assert.match(system, /completed SUCCESS/);
