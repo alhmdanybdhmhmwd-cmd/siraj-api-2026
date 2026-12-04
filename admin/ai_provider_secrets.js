@@ -133,6 +133,7 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
       const apiKey = await decryptAdminAiProviderSecret(record, rootSecret);
       const provider = await factory({
         apiKey,
+        provider: providerName,
         baseUrl: AI_PROVIDER_ENDPOINTS[providerName],
         chatModel: record.chat_model,
         visionModel: record.vision_model,
