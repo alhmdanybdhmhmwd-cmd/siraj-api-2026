@@ -458,7 +458,7 @@ test("Guardian resolves only its own active incidents after a verified recovery"
     reasonCode: "guardian_recovery_action_allowed"
   });
   const result = await executeGuardianSafeRecovery("resolve_guardian_incidents", env, fetch,
-    { workspaceId: "workspace-guardian", resolvedAt: "2026-12-05T13:30:00.000Z" });
+    { workspaceId: "workspace-guardian", resolvedAt: "2026-12-05T13:30:00.000Z", probeVerified: true });
   assert.equal(result.status, "reconciled");
   assert.equal(result.verified, true);
   assert.equal(result.resolvedCount, 1);
@@ -471,6 +471,17 @@ test("Guardian resolves only its own active incidents after a verified recovery"
   assert.match(update.sql, /resolved_by = 'barq-brain-guardian'/);
   assert.match(event.sql, /INSERT INTO admin_platform_incident_events/);
   assert.match(event.sql, /'incident.resolved'/);
+});
+
+test("Guardian does not resolve incidents from an unverified health probe", async () => {
+  let calls = 0;
+  const env = { ADMIN_DB: { prepare() { calls++; throw new Error("must not query"); } } };
+  const result = await executeGuardianSafeRecovery("resolve_guardian_incidents", env, fetch,
+    { workspaceId: "workspace-guardian", resolvedAt: "2026-12-05T13:30:00.000Z", probeVerified: false });
+  assert.equal(result.status, "blocked");
+  assert.equal(result.reasonCode, "guardian_recovery_requires_verified_health_probe");
+  assert.equal(result.attempted, false);
+  assert.equal(calls, 0);
 });
 
 test("Guardian refuses incident recovery without a valid workspace and timestamp", async () => {
