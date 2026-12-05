@@ -1,4 +1,5 @@
 const GITHUB_REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";
+const GUARDIAN_BRANCH = "feat/barq-brain-guardian-autonomy-2026-12-05";
 const GITHUB_API = "https://api.github.com";
 const WORKFLOWS = [
   {
@@ -57,7 +58,9 @@ function latestWorkflowRun(runs, workflow) {
   const candidates = runs.filter(run =>
     run && run.name === workflow.name && run.path === workflow.path &&
     run.head_sha && typeof run.head_sha === "string" &&
-    ["pull_request", "push"].includes(run.event)
+    run.event === "pull_request" &&
+    run.head_branch === GUARDIAN_BRANCH &&
+    run.head_repository?.full_name === GITHUB_REPOSITORY
   );
   candidates.sort((a, b) =>
     Number(b.run_number || 0) - Number(a.run_number || 0) ||
@@ -82,6 +85,10 @@ export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch) {
     const run = latestWorkflowRun(runs, workflow);
     if (!run || run.head_sha.toLowerCase() !== commitSha.toLowerCase()) {
       return failure("github_ci_workflow_missing_or_commit_mismatch");
+    }
+    if (run.event !== "pull_request" || run.head_branch !== GUARDIAN_BRANCH ||
+        run.head_repository?.full_name !== GITHUB_REPOSITORY) {
+      return failure("github_ci_untrusted_workflow_context");
     }
     if (run.status !== "completed" || run.conclusion !== "success" ||
         !Number.isSafeInteger(Number(run.id)) || Number(run.id) <= 0) {
