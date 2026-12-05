@@ -179,6 +179,9 @@ test("shared BARQ Worker cron invokes Admin monitoring while preserving isolated
   assert.equal(results.length, 2);
   assert.equal(results[0].status, "fulfilled");
   assert.equal(results[1].status, "fulfilled");
+  assert.deepEqual(results[1].value, {
+    processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 0
+  });
   assert.equal(writes.length, 2);
   assert.equal(writes[0].args[2], "healthy");
 });
