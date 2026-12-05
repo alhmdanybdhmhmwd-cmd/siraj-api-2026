@@ -1,7 +1,7 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
-import { verifyGuardianBranchCi } from "./guardian_ci.js";
+import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest } from "./guardian_github_app.js";
 import { generateGuardianRepairProposal } from "./guardian_repair_engine.js";
 
@@ -1988,6 +1988,95 @@ async function handle(request, env) {
       console.error("BARQ Guardian repair proposal failed");
       return response({ error: "guardian_repair_proposal_unavailable" }, 503, allowedOrigin);
     }
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/execute") {
+    const body = await readJson(request);
+    if (body?.approved !== true) {
+      return response({ error: "guardian_repair_owner_approval_required" }, 403, allowedOrigin);
+    }
+    if (!guardianAppEnabled) {
+      return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
+    }
+    const diagnosisId = typeof body?.diagnosisId === "string" ? body.diagnosisId : "";
+    if (!/^[0-9a-f-]{36}$/i.test(diagnosisId)) {
+      return response({ error: "guardian_repair_invalid_diagnosis" }, 400, allowedOrigin);
+    }
+    try {
+      const diagnosis = await env.ADMIN_DB.prepare(
+        "SELECT project_key, cause_code, summary, status FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
+      ).bind(diagnosisId, workspace).first();
+      if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
+      if (diagnosis.status !== "diagnosed") return response({ error: "brain_diagnosis_not_ready" }, 409, allowedOrigin);
+
+      const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
+      const proposal = await generateGuardianRepairProposal({
+        provider: getAdminAiProvider(env), model, diagnosis
+      });
+      if (!proposal.ok) {
+        await audit(env, workspace, actor, "brain.guardian.repair_generation_blocked",
+          "brain_diagnosis", diagnosisId, { reasonCode: proposal.reasonCode, model });
+        return response({ error: proposal.reasonCode }, 422, allowedOrigin);
+      }
+
+      const branch = await createGuardianRepairBranch(guardianGitHubEnv, proposal.proposal.slug);
+      if (!branch.ok) {
+        await audit(env, workspace, actor, "brain.guardian.repair_branch_failed",
+          "brain_diagnosis", diagnosisId, { reasonCode: branch.reasonCode || "github_branch_unavailable" });
+        return response({ error: branch.reasonCode || "github_branch_unavailable" }, 503, allowedOrigin);
+      }
+
+      const commit = await commitGuardianRepair(guardianGitHubEnv, {
+        slug: proposal.proposal.slug,
+        expectedHeadSha: branch.baseSha,
+        files: proposal.proposal.files
+      });
+      if (!commit.ok) {
+        await audit(env, workspace, actor, "brain.guardian.repair_commit_failed",
+          "guardian_repair", branch.branch, { reasonCode: commit.reasonCode || "github_commit_unavailable" });
+        return response({ error: commit.reasonCode || "github_commit_unavailable",
+          branch: branch.branch, baseSha: branch.baseSha }, 503, allowedOrigin);
+      }
+
+      const pullRequest = await openGuardianRepairPullRequest(guardianGitHubEnv, proposal.proposal.slug);
+      await audit(env, workspace, actor, "brain.guardian.repair_execution_submitted",
+        "guardian_repair", branch.branch, {
+          model, fileCount: proposal.proposal.files.length, commitSha: commit.commitSha,
+          pullRequestCreated: pullRequest.ok, pullRequestNumber: pullRequest.ok ? pullRequest.number : null,
+          reasonCode: pullRequest.ok ? "guardian_repair_draft_pr_opened" :
+            (pullRequest.reasonCode || "github_pull_request_unavailable")
+        });
+      return response({
+        ok: true,
+        status: pullRequest.ok ? "awaiting_ci" : "commit_created_pr_pending",
+        branch: branch.branch, baseSha: branch.baseSha, commitSha: commit.commitSha,
+        pullRequest: pullRequest.ok ? { number: pullRequest.number, url: pullRequest.url, draft: true } : null,
+        fileCount: proposal.proposal.files.length,
+        note: "No merge or deployment was performed. CI verification must pass before any completion claim."
+      }, 201, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Guardian approved repair execution failed");
+      return response({ error: classifyAdminAiError(error) === "admin_ai_provider_not_configured"
+        ? "admin_ai_provider_not_configured" : "guardian_repair_execution_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/verify") {
+    const body = await readJson(request);
+    const slug = typeof body?.slug === "string" ? body.slug : "";
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
+      return response({ error: "guardian_repair_invalid_slug" }, 400, allowedOrigin);
+    }
+    const token = typeof guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN === "string"
+      ? guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN : null;
+    const verification = await verifyGuardianRepairBranchCi(slug, fetch, token);
+    await audit(env, workspace, actor, "brain.guardian.repair_ci_checked",
+      "guardian_repair", "barq-brain/repair/" + slug, {
+        ok: verification.ok,
+        reasonCode: verification.reasonCode,
+        evidenceCount: verification.ok ? verification.evidence.length : 0
+      });
+    return response(verification, verification.ok ? 200 : 409, allowedOrigin);
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/branch") {
