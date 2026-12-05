@@ -4099,8 +4099,9 @@ export async function executeGuardianSafeRecovery(action, env, fetchImpl = fetch
     const workspaceId = String(context.workspaceId || "");
     const resolvedAt = String(context.resolvedAt || "");
     if (!env?.ADMIN_DB || !workspaceId || workspaceId.length > 128 ||
-        !Number.isFinite(Date.parse(resolvedAt))) {
-      return { status: "blocked", reasonCode: "guardian_recovery_context_invalid", confidence: "none",
+        context.probeVerified !== true || !Number.isFinite(Date.parse(resolvedAt))) {
+      return { status: "blocked", reasonCode: context.probeVerified === true
+        ? "guardian_recovery_context_invalid" : "guardian_recovery_requires_verified_health_probe", confidence: "none",
         attempted: false, verified: false, mutation: "none", rollback: "not_required", resolvedCount: 0 };
     }
     try {
@@ -4230,7 +4231,7 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
     const recoveryPolicy = policyDecisions.find(decision => decision.action === "resolve_guardian_incidents");
     const recovery = status === "healthy" && recoveryPolicy?.allowed
       ? await executeGuardianSafeRecovery("resolve_guardian_incidents", env, fetchImpl, {
-          workspaceId: workspace.id, resolvedAt: observedAt
+          workspaceId: workspace.id, resolvedAt: observedAt, probeVerified: probe.verified === true
         })
       : { status: "not_required", reasonCode: "guardian_recovery_not_indicated",
           attempted: false, verified: true, mutation: "none", rollback: "not_required" };
