@@ -3977,6 +3977,18 @@ export async function executeGuardianSafeRecovery(action, env, fetchImpl = fetch
       rollback: "not_required"
     };
   }
+  const configured = validateGuardianHealthUrl(env?.BARQ_API_HEALTH_URL);
+  if (!configured.ok) {
+    return {
+      status: "unknown",
+      reasonCode: configured.error,
+      confidence: "none",
+      attempted: false,
+      verified: false,
+      mutation: "none",
+      rollback: "not_required"
+    };
+  }
   const result = await probeBarqApiHealth(env, fetchImpl);
   return {
     ...result,
