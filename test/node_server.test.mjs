@@ -84,6 +84,7 @@ test("standalone environment requires a database URL and JWT secret", async () =
     JWT_SECRET: "test-secret",
     BARQ_ADMIN_JWT_SECRET: "barq-admin-test-root-secret-32-bytes-minimum",
     BARQ_ADMIN_OWNER_SUBJECT: "owner-subject",
+    GITHUB_APP_CLIENT_ID: "Iv1.test-client-id-0123456789",
     BARQ_ADMIN_AI_API_KEY: "obsolete-openai-key-must-be-ignored",
     OPENAI_API_KEY: "obsolete-openai-key-must-be-ignored",
     BARQ_ADMIN_AI_MODEL: "gpt-4o-mini"
@@ -99,6 +100,8 @@ test("standalone environment requires a database URL and JWT secret", async () =
   assert.equal(await configured.ADMIN_AI.isConfigured(), false,
     "obsolete OpenAI environment keys must not configure BARQ Brain");
   assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gemini-3.8-flash");
+  assert.equal(configured.GITHUB_APP_CLIENT_ID, "Iv1.test-client-id-0123456789",
+    "Railway Node runtime must expose the public GitHub App Client ID to the Admin Device Flow");
 });
 
 test("Node HTTP adapter forwards method, auth, range and binary request body", async () => {
