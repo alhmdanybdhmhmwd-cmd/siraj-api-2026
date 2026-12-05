@@ -878,7 +878,7 @@ export default {
         failureMessage: "BARQ Admin background monitoring failed:",
         run: async () => {
           const { runSharedAdminScheduled } = await import("../../admin/shared_runtime.js");
-          await runSharedAdminScheduled(_controller, env);
+          return await runSharedAdminScheduled(_controller, env);
         }
       }
     ]);
