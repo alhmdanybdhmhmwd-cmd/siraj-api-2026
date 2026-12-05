@@ -102,6 +102,23 @@ test("standalone environment requires a database URL and JWT secret", async () =
   assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gemini-3.8-flash");
   assert.equal(configured.GITHUB_APP_CLIENT_ID, "Iv1.test-client-id-0123456789",
     "Railway Node runtime must expose the public GitHub App Client ID to the Admin Device Flow");
+
+  const previewHealth = createNodeEnvironment({
+    JWT_SECRET: "test-secret",
+    RAILWAY_PUBLIC_DOMAIN: "barq-api-preview.up.railway.app"
+  }, { DB: { prepare() {} } });
+  assert.equal(previewHealth.BARQ_API_HEALTH_URL,
+    "https://barq-api-preview.up.railway.app/health/ready",
+    "Guardian must receive a readiness URL derived from Railway public domain");
+
+  const explicitHealth = createNodeEnvironment({
+    JWT_SECRET: "test-secret",
+    RAILWAY_PUBLIC_DOMAIN: "barq-api-preview.up.railway.app",
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/live"
+  }, { DB: { prepare() {} } });
+  assert.equal(explicitHealth.BARQ_API_HEALTH_URL,
+    "https://barq-api-preview.up.railway.app/health/live",
+    "An explicit Guardian health target must override the derived default");
 });
 
 test("Node HTTP adapter forwards method, auth, range and binary request body", async () => {
