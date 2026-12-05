@@ -145,7 +145,7 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
         object: { type: "commit", sha: SHA }
       });
     }
-    if (target.endsWith("/git/ref/heads/barq-brain%2Frepair%2Ffix-chat-sync")) {
+    if (target.endsWith("/git/ref/heads/barq-brain%2Frepair%2Ffix-chat-sync") && (options.method || "GET") === "GET") {
       return jsonResponse({
         ref: "refs/heads/barq-brain/repair/fix-chat-sync",
         object: { type: "commit", sha: expectedHead }
