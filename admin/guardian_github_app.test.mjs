@@ -130,6 +130,7 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
   const calls = [];
   const expectedHead = SHA;
   const commitSha = "c".repeat(40);
+  let refReads = 0;
   const fetchImpl = async (url, options = {}) => {
     const target = String(url);
     calls.push({ target, method: options.method || "GET", authorization: options.headers?.Authorization });
@@ -139,17 +140,20 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
         expires_at: new Date(NOW + 3600000).toISOString()
       }, 201);
     }
-    if (target.includes("/git/ref/heads/") && target.includes("contextual-memory-2026-12-05")) {
-      return jsonResponse({
-        ref: "refs/heads/fix/barq-brain-contextual-memory-2026-12-05",
-        object: { type: "commit", sha: SHA }
-      });
+    if (target.includes("/git/ref/heads/") && (options.method || "GET") === "GET") {
+      refReads++;
+      return refReads === 1
+        ? jsonResponse({
+            ref: "refs/heads/fix/barq-brain-contextual-memory-2026-12-05",
+            object: { type: "commit", sha: SHA }
+          })
+        : jsonResponse({
+            ref: "refs/heads/barq-brain/repair/fix-chat-sync",
+            object: { type: "commit", sha: expectedHead }
+          });
     }
-    if (target.includes("/git/ref/heads/") && target.includes("fix-chat-sync") && (options.method || "GET") === "GET") {
-      return jsonResponse({
-        ref: "refs/heads/barq-brain/repair/fix-chat-sync",
-        object: { type: "commit", sha: expectedHead }
-      });
+    if (target.includes("/git/ref/heads/") && options.method === "PATCH") {
+      return jsonResponse({ object: { sha: commitSha } });
     }
     if (target.endsWith("/git/commits/" + expectedHead)) {
       return jsonResponse({ tree: { sha: "d".repeat(40) } });
