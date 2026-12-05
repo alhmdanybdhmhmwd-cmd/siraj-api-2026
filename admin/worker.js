@@ -2867,6 +2867,7 @@ async function handle(request, env) {
       }
     }
 
+    const railwayReadiness = await probeRailwayReadiness(env);
     const health = {
       adminDatabase: { status: databaseStatus, checkedAt },
       aiBinding: {
@@ -2877,6 +2878,8 @@ async function handle(request, env) {
         checkedAt
       },
       taskQueue: { status: env.ADMIN_TASK_QUEUE ? "configured_unverified" : "not_configured" },
+      railway: { status: railwayReadiness.status, reason: railwayReadiness.reasonCode,
+        confidence: railwayReadiness.confidence, checkedAt },
       deployment: { status: "unknown", reason: "deployment_provider_not_connected" },
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
     };
@@ -2884,7 +2887,7 @@ async function handle(request, env) {
       await audit(env, workspace, actor, "platform.health.checked", "platform", "health", {
         correlationId, databaseStatus, aiBindingStatus: health.aiBinding.status,
         aiReason, aiDurationMs,
-        taskQueueStatus: health.taskQueue.status, deploymentStatus: health.deployment.status
+        taskQueueStatus: health.taskQueue.status, railwayStatus: health.railway.status, deploymentStatus: health.deployment.status
       });
     } catch {
       console.error("BARQ Admin health audit write failed:", correlationId);
