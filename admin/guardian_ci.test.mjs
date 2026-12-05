@@ -15,10 +15,12 @@ const workflows = [
 
 function makeFetch({ failedJob = null, wrongSha = null, missingWorkflow = null,
   incompleteJob = null, failedRun = null, wrongBranch = null, wrongRepository = null,
-  wrongEvent = null } = {}) {
+  wrongEvent = null, expectedToken = null } = {}) {
   const calls = [];
   const fetchImpl = async (url, options) => {
     calls.push({ url: String(url), options });
+    if (expectedToken) assert.equal(options.headers.Authorization, `Bearer ${expectedToken}`);
+    else assert.equal(options.headers.Authorization, undefined);
     if (String(url).includes("/actions/runs?")) {
       return new Response(JSON.stringify({
         workflow_runs: workflows.filter(w => w.name !== missingWorkflow).map(w => ({
@@ -96,4 +98,14 @@ test("Guardian rejects malformed commits and unavailable or rate-limited GitHub 
   assert.deepEqual(malformedResponse, {
     ok: false, reasonCode: "github_ci_invalid_response", evidence: []
   });
+  const invalidToken = await verifyGuardianGitHubCi(SHA, async () => {
+    throw new Error("invalid token must not make a request");
+  }, "bad token");
+  assert.deepEqual(invalidToken, {
+    ok: false, reasonCode: "github_ci_invalid_token_configuration", evidence: []
+  });
+  const token = "github_pat_" + "a".repeat(30);
+  const authenticated = await verifyGuardianGitHubCi(SHA,
+    makeFetch({ expectedToken: token }).fetchImpl, token);
+  assert.equal(authenticated.ok, true);
 });
