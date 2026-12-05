@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS admin_guardian_github_device_sessions (
   user_code TEXT NOT NULL,
   expires_at TEXT NOT NULL,
   poll_interval_seconds INTEGER NOT NULL,
+  last_polled_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (workspace_id) REFERENCES admin_workspaces(id) ON DELETE CASCADE
 );
