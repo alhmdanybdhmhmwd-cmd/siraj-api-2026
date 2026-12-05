@@ -833,7 +833,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         ),
       );
       if (accepted != true) return;
-      var interval = ((details['interval'] as num?)?.toInt() ?? 5).clamp(5, 30);
+      var interval = ((details['interval'] as num?)?.toInt() ?? 5).clamp(5, 30).toInt();
       final attempts = (((details['expiresIn'] as num?)?.toInt() ?? 900) / interval).ceil();
       var connected = false;
       for (var attempt = 0; attempt < attempts && mounted; attempt++) {
@@ -846,7 +846,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           if (mounted) setState(() { _guardianGithubConnected = true; _guardianGithubLogin = (state['login'] ?? '').toString(); });
           break;
         }
-        interval = ((state['retryAfterSeconds'] as num?)?.toInt() ?? interval).clamp(5, 60);
+        interval = ((state['retryAfterSeconds'] as num?)?.toInt() ?? interval).clamp(5, 60).toInt();
       }
       if (!connected) throw Exception('انتهت مهلة ربط GitHub؛ أعد المحاولة');
     } catch (error) {
