@@ -46,6 +46,36 @@ export async function applyAdminPreviewMigrations(client, directory = join(SERVE
   return files.length;
 }
 
+/**
+ * Apply only Guardian's additive GitHub Device Flow tables.
+ * This deliberately bypasses the historical Admin migration chain (including
+ * unrelated legacy-provider cleanup) and is restricted to Railway Preview.
+ */
+export async function applyAdminGuardianGithubMigration(client, directory = join(SERVER_DIRECTORY, "admin", "migrations")) {
+  if (!client || typeof client.executeMultiple !== "function") {
+    throw new TypeError("A libSQL client with executeMultiple is required");
+  }
+  const workspaceTable = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_workspaces' LIMIT 1"
+  );
+  if (!workspaceTable.rows?.length) {
+    throw new Error("BARQ Admin workspace schema must exist before Guardian GitHub migration");
+  }
+  const sql = await readFile(join(directory, "0022_guardian_github_device_authorization.sql"), "utf8");
+  if (!sql.trim()) throw new Error("Guardian GitHub migration is empty");
+  await client.executeMultiple(sql);
+  const credentials = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_guardian_github_credentials' LIMIT 1"
+  );
+  const sessions = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_guardian_github_device_sessions' LIMIT 1"
+  );
+  if (!credentials.rows?.length || !sessions.rows?.length) {
+    throw new Error("Guardian GitHub migration verification failed");
+  }
+  return { applied: true, migration: "0022_guardian_github_device_authorization.sql" };
+}
+
 export function createNodeEnvironment(source = process.env, overrides = {}) {
   const url = source.LIBSQL_URL || source.DATABASE_URL;
   if (!overrides.DB && !url) {
@@ -100,6 +130,7 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_TASK_QUEUE_NAME: source.BARQ_ADMIN_TASK_QUEUE_NAME,
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
     BARQ_ADMIN_AUTO_MIGRATE: source.BARQ_ADMIN_AUTO_MIGRATE === "true",
+    BARQ_ADMIN_GITHUB_DEVICE_MIGRATE: source.BARQ_ADMIN_GITHUB_DEVICE_MIGRATE === "true",
     RAILWAY_ENVIRONMENT_NAME: source.RAILWAY_ENVIRONMENT_NAME || "",
     // Guardian probes this same Railway service through its public health endpoint.
     // An explicit target wins; otherwise derive the HTTPS target from Railway's
@@ -188,6 +219,12 @@ export async function startNodeApiServer(options = {}) {
   const env = options.env || createNodeEnvironment();
   if (typeof env.DB.healthCheck === "function" && !(await env.DB.healthCheck())) {
     throw new Error("Standalone BARQ database readiness check failed");
+  }
+  if (env.BARQ_ADMIN_GITHUB_DEVICE_MIGRATE) {
+    if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
+      throw new Error("BARQ Guardian GitHub migration is restricted to Railway Preview");
+    }
+    await applyAdminGuardianGithubMigration(env.__databaseClient);
   }
   if (env.BARQ_ADMIN_AUTO_MIGRATE) {
     if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
