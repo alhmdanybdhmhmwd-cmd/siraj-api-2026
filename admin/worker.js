@@ -2169,7 +2169,8 @@ async function handle(request, env) {
         repairEvents.push(env.ADMIN_DB.prepare(`UPDATE admin_brain_diagnoses
           SET status = 'verified', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?`)
           .bind(repairPlan.diagnosis_id, workspace));
-        for (const evidence of verification.evidence) {
+        for (const evidence of verification.evidence.filter(item =>
+          ["backend_tests", "admin_quality", "admin_mobile_quality"].includes(item.testKey))) {
           repairEvents.push(env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
             (id, workspace_id, repair_plan_id, event_type, test_key, conclusion, commit_sha, created_by)
             VALUES (?, ?, ?, 'tests.completed', ?, 'success', ?, ?)`)
