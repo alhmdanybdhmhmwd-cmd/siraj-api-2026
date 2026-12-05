@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdminPreviewMigrations, createNodeApiServer, createNodeEnvironment, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, createNodeApiServer, createNodeEnvironment, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
 
@@ -156,6 +156,63 @@ test("Node HTTP adapter forwards method, auth, range and binary request body", a
   assert.equal(observed.authorization, "Bearer test-token");
   assert.equal(observed.range, "bytes=0-2");
   assert.deepEqual([...observed.body], [4, 5, 6]);
+});
+
+test("Guardian GitHub migration applies only additive device tables and preserves unrelated legacy data", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-guardian-github-migration-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await client.execute("CREATE TABLE admin_workspaces (id TEXT PRIMARY KEY)");
+    await client.execute("CREATE TABLE admin_ai_provider_secrets (id TEXT PRIMARY KEY, ciphertext TEXT)");
+    const result = await applyAdminGuardianGithubMigration(client);
+    assert.deepEqual(result, {
+      applied: true,
+      migration: "0022_guardian_github_device_authorization.sql"
+    });
+    const guardianCredentials = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_guardian_github_credentials'"
+    );
+    const guardianSessions = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_guardian_github_device_sessions'"
+    );
+    const legacy = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_ai_provider_secrets'"
+    );
+    const migrationLedger = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_schema_migrations'"
+    );
+    assert.equal(guardianCredentials.rows.length, 1);
+    assert.equal(guardianSessions.rows.length, 1);
+    assert.equal(legacy.rows.length, 1, "targeted migration must not run unrelated migration 0021");
+    assert.equal(migrationLedger.rows.length, 0, "targeted migration must not mark the full chain as applied");
+    await applyAdminGuardianGithubMigration(client);
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Guardian GitHub targeted migration is Preview-only", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-guardian-github-production-"));
+  const env = createNodeEnvironment({
+    LIBSQL_URL: "file:" + join(directory, "production.db"),
+    JWT_SECRET: "isolated-node-admin-production-test-secret",
+    BARQ_ADMIN_GITHUB_DEVICE_MIGRATE: "true",
+    RAILWAY_ENVIRONMENT_NAME: "production"
+  });
+  try {
+    await assert.rejects(
+      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
+      /restricted to Railway Preview/
+    );
+    const tables = await env.__databaseClient.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'admin_guardian_github_%'"
+    );
+    assert.equal(tables.rows.length, 0, "production guard must run before any schema change");
+  } finally {
+    await env.__databaseClient.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("standalone adapter preserves HEAD and OPTIONS behavior", async () => {
