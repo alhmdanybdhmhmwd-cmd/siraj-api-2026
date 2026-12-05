@@ -2468,7 +2468,8 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
   const propose = source.indexOf('url.pathname === "/v1/brain/guardian/repairs/propose"');
   assert.match(source.slice(execute, verify), /body\?\.approved !== true/);
   assert.match(source.slice(propose, execute), /guardianRepairProposalHash\(diagnosisId, result\.proposal\)/);
-  assert.match(source.slice(propose, execute), /guardianRepairProposalHash\(diagnosisId, result\.proposal\)/);
+  assert.match(source.slice(propose, execute), /projectKey: diagnosis\.project_key/);
+  assert.match(source.slice(propose, execute), /causeCode: diagnosis\.cause_code/);
   assert.match(source.slice(execute, verify), /validateGuardianRepairProposal\(body\?\.proposal\)/);
   assert.match(source.slice(execute, verify), /guardianRepairProposalHash\(diagnosisId, approvedProposal\.value\)/);
   assert.match(source.slice(execute, verify), /approvedProposalHash !== body\.proposalHash/);
