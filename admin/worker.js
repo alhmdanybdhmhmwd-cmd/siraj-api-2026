@@ -2014,7 +2014,11 @@ async function handle(request, env) {
       const result = await generateGuardianRepairProposal({
         provider: getAdminAiProvider(env),
         model,
-        diagnosis
+        diagnosis: {
+          projectKey: diagnosis.project_key,
+          causeCode: diagnosis.cause_code,
+          summary: diagnosis.summary
+        }
       });
       const proposalHash = result.ok
         ? await guardianRepairProposalHash(diagnosisId, result.proposal) : null;
