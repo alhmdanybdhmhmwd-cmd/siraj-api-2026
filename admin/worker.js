@@ -1,5 +1,6 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
-import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
+import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
+import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
 import { verifyGuardianBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest } from "./guardian_github_app.js";
 
@@ -1808,11 +1809,120 @@ async function handle(request, env) {
     }, verification.ok ? 200 : 503, allowedOrigin);
   }
 
-  const guardianAppEnabled = env.BARQ_GUARDIAN_GITHUB_APP_ENABLED === "true";
+  if (request.method === "GET" && url.pathname === "/v1/brain/guardian/github/status") {
+    const linked = await env.ADMIN_DB.prepare(
+      "SELECT github_login, connected_at FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
+    ).bind(workspace).first();
+    return response({ connected: Boolean(linked), login: linked?.github_login || null,
+      connectedAt: linked?.connected_at || null, repository: "alhmdanybdhmhmwd-cmd/siraj-api-2026" }, 200, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/github/connect/start") {
+    if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
+      return response({ error: "guardian_github_encryption_unavailable" }, 503, allowedOrigin);
+    }
+    const flow = await startGuardianGitHubDeviceFlow(env.GITHUB_APP_CLIENT_ID);
+    if (!flow.ok) return response(flow, 503, allowedOrigin);
+    const encrypted = await encryptAdminAiProviderSecret(flow.deviceCode, env.BARQ_ADMIN_JWT_SECRET);
+    const expiresAt = new Date(Date.now() + flow.expiresIn * 1000).toISOString();
+    await env.ADMIN_DB.prepare(`
+      INSERT INTO admin_guardian_github_device_sessions
+        (workspace_id, ciphertext, nonce, key_version, user_code, expires_at, poll_interval_seconds, last_polled_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+      ON CONFLICT(workspace_id) DO UPDATE SET
+        ciphertext = excluded.ciphertext, nonce = excluded.nonce,
+        key_version = excluded.key_version, user_code = excluded.user_code,
+        expires_at = excluded.expires_at, poll_interval_seconds = excluded.poll_interval_seconds,
+        last_polled_at = NULL, created_at = CURRENT_TIMESTAMP
+    `).bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
+      flow.userCode, expiresAt, flow.interval).run();
+    await audit(env, workspace, actor, "brain.guardian.github_link_started", "guardian_github", "device_flow", {});
+    return response({ ok: true, userCode: flow.userCode, verificationUri: flow.verificationUri,
+      expiresIn: flow.expiresIn, interval: flow.interval }, 200, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/github/connect/poll") {
+    if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
+      return response({ error: "guardian_github_encryption_unavailable" }, 503, allowedOrigin);
+    }
+    const pending = await env.ADMIN_DB.prepare(
+      "SELECT ciphertext, nonce, key_version, expires_at, poll_interval_seconds, last_polled_at FROM admin_guardian_github_device_sessions WHERE workspace_id = ? LIMIT 1"
+    ).bind(workspace).first();
+    if (!pending) return response({ error: "guardian_github_no_pending_link" }, 404, allowedOrigin);
+    if (Date.parse(pending.expires_at) <= Date.now()) {
+      await env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_device_sessions WHERE workspace_id = ?").bind(workspace).run();
+      return response({ error: "guardian_github_code_expired" }, 410, allowedOrigin);
+    }
+    const lastPolled = pending.last_polled_at ? Date.parse(pending.last_polled_at) : 0;
+    const waitMs = pending.poll_interval_seconds * 1000 - (Date.now() - lastPolled);
+    if (waitMs > 0) return response({ ok: true, status: "waiting", retryAfterSeconds: Math.ceil(waitMs / 1000) }, 200, allowedOrigin);
+    await env.ADMIN_DB.prepare(
+      "UPDATE admin_guardian_github_device_sessions SET last_polled_at = ? WHERE workspace_id = ?"
+    ).bind(new Date().toISOString(), workspace).run();
+    let deviceCode;
+    try { deviceCode = await decryptAdminAiProviderSecret(pending, env.BARQ_ADMIN_JWT_SECRET); }
+    catch { return response({ error: "guardian_github_pending_session_invalid" }, 503, allowedOrigin); }
+    const polled = await pollGuardianGitHubDeviceFlow(env.GITHUB_APP_CLIENT_ID, deviceCode);
+    if (!polled.ok) {
+      if (polled.reasonCode === "guardian_github_code_expired" || polled.reasonCode === "guardian_github_access_denied") {
+        await env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_device_sessions WHERE workspace_id = ?").bind(workspace).run();
+      }
+      return response(polled, 400, allowedOrigin);
+    }
+    if (polled.status === "pending" || polled.status === "slow_down") {
+      if (polled.status === "slow_down") await env.ADMIN_DB.prepare(
+        "UPDATE admin_guardian_github_device_sessions SET poll_interval_seconds = poll_interval_seconds + 5 WHERE workspace_id = ?"
+      ).bind(workspace).run();
+      return response({ ok: true, status: polled.status,
+        retryAfterSeconds: polled.status === "slow_down" ? pending.poll_interval_seconds + 5 : pending.poll_interval_seconds }, 200, allowedOrigin);
+    }
+    const verified = await verifyGuardianGitHubRepositoryAccess(polled.accessToken);
+    if (!verified.ok) return response(verified, 403, allowedOrigin);
+    const encrypted = await encryptAdminAiProviderSecret(polled.accessToken, env.BARQ_ADMIN_JWT_SECRET);
+    await env.ADMIN_DB.prepare(`
+      INSERT INTO admin_guardian_github_credentials
+        (workspace_id, ciphertext, nonce, key_version, github_user_id, github_login)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(workspace_id) DO UPDATE SET
+        ciphertext = excluded.ciphertext, nonce = excluded.nonce,
+        key_version = excluded.key_version, github_user_id = excluded.github_user_id,
+        github_login = excluded.github_login, connected_at = CURRENT_TIMESTAMP,
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
+      verified.userId, verified.login).run();
+    await env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_device_sessions WHERE workspace_id = ?").bind(workspace).run();
+    await audit(env, workspace, actor, "brain.guardian.github_linked", "guardian_github", String(verified.userId),
+      { repository: verified.repository });
+    return response({ ok: true, status: "connected", login: verified.login, repository: verified.repository }, 200, allowedOrigin);
+  }
+
+  if (request.method === "DELETE" && url.pathname === "/v1/brain/guardian/github/connect") {
+    await env.ADMIN_DB.batch([
+      env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_credentials WHERE workspace_id = ?").bind(workspace),
+      env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_device_sessions WHERE workspace_id = ?").bind(workspace)
+    ]);
+    await audit(env, workspace, actor, "brain.guardian.github_unlinked", "guardian_github", "owner_request", {});
+    return response({ ok: true, connected: false }, 200, allowedOrigin);
+  }
+
+  const linkedGithub = await env.ADMIN_DB.prepare(
+    "SELECT ciphertext, nonce, key_version FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
+  ).bind(workspace).first();
+  let guardianGitHubEnv = env;
+  if (linkedGithub && typeof env.BARQ_ADMIN_JWT_SECRET === "string" && env.BARQ_ADMIN_JWT_SECRET.length >= 32) {
+    try {
+      guardianGitHubEnv = { ...env,
+        GITHUB_APP_USER_ACCESS_TOKEN: await decryptAdminAiProviderSecret(linkedGithub, env.BARQ_ADMIN_JWT_SECRET) };
+    } catch {
+      guardianGitHubEnv = env;
+    }
+  }
+  const guardianAppEnabled = Boolean(guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN) ||
+    env.BARQ_GUARDIAN_GITHUB_APP_ENABLED === "true";
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/branch") {
     if (!guardianAppEnabled) return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
     const body = await readJson(request);
-    const result = await createGuardianRepairBranch(env, body?.slug);
+    const result = await createGuardianRepairBranch(guardianGitHubEnv, body?.slug);
     await audit(env, workspace, actor, "brain.guardian.repair_branch_created", "guardian_repair",
       result.ok ? result.branch : "unavailable",
       { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_branch_created" });
@@ -1822,7 +1932,7 @@ async function handle(request, env) {
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/commit") {
     if (!guardianAppEnabled) return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
     const body = await readJson(request);
-    const result = await commitGuardianRepair(env, body);
+    const result = await commitGuardianRepair(guardianGitHubEnv, body);
     await audit(env, workspace, actor, "brain.guardian.repair_commit_created", "guardian_repair",
       result.ok ? result.commitSha : "unavailable",
       { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_commit_created",
@@ -1833,7 +1943,7 @@ async function handle(request, env) {
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/pull-request") {
     if (!guardianAppEnabled) return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
     const body = await readJson(request);
-    const result = await openGuardianRepairPullRequest(env, body?.slug);
+    const result = await openGuardianRepairPullRequest(guardianGitHubEnv, body?.slug);
     await audit(env, workspace, actor, "brain.guardian.repair_pr_opened", "guardian_repair",
       result.ok ? String(result.number) : "unavailable",
       { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_pr_opened" });
