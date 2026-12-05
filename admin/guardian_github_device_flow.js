@@ -97,7 +97,72 @@ export async function pollGuardianGitHubDeviceFlow(clientId, deviceCode, fetchIm
       value.access_token.length > 512 || value.token_type?.toLowerCase() !== "bearer") {
     return fail("guardian_github_invalid_response");
   }
-  return { ok: true, status: "authorized", accessToken: value.access_token };
+  const expiresIn = value.expires_in == null ? null : value.expires_in;
+  const refreshExpiresIn = value.refresh_token_expires_in == null ? null : value.refresh_token_expires_in;
+  if ((expiresIn !== null && (!Number.isSafeInteger(expiresIn) || expiresIn < 60)) ||
+      (refreshExpiresIn !== null && (!Number.isSafeInteger(refreshExpiresIn) || refreshExpiresIn < 60)) ||
+      (expiresIn !== null && typeof value.refresh_token !== "string")) {
+    return fail("guardian_github_refresh_token_missing");
+  }
+  if (value.refresh_token != null &&
+      (typeof value.refresh_token !== "string" || value.refresh_token.length < 20 ||
+       value.refresh_token.length > 512 || refreshExpiresIn === null)) {
+    return fail("guardian_github_invalid_response");
+  }
+  return {
+    ok: true,
+    status: "authorized",
+    accessToken: value.access_token,
+    accessExpiresIn: expiresIn,
+    refreshToken: value.refresh_token || null,
+    refreshExpiresIn
+  };
+}
+
+export async function refreshGuardianGitHubAccessToken(clientId, refreshToken, fetchImpl = fetch) {
+  if (!validClientId(clientId) || typeof refreshToken !== "string" ||
+      refreshToken.length < 20 || refreshToken.length > 512) {
+    return fail("guardian_github_invalid_refresh_token");
+  }
+  let response;
+  try {
+    response = await fetchImpl(ACCESS_TOKEN_URL, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "BARQ-Guardian"
+      },
+      body: new URLSearchParams({
+        client_id: clientId,
+        grant_type: "refresh_token",
+        refresh_token: refreshToken
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch {
+    return fail("guardian_github_authorization_unavailable");
+  }
+  if (!response?.ok) return fail("guardian_github_refresh_rejected");
+  let value;
+  try { value = await response.json(); } catch { return fail("guardian_github_invalid_response"); }
+  if (value?.error) return fail("guardian_github_refresh_rejected");
+  if (typeof value?.access_token !== "string" || value.access_token.length < 20 ||
+      value.access_token.length > 512 || value.token_type?.toLowerCase() !== "bearer" ||
+      typeof value.refresh_token !== "string" || value.refresh_token.length < 20 ||
+      value.refresh_token.length > 512 || !Number.isSafeInteger(value.expires_in) ||
+      value.expires_in < 60 || !Number.isSafeInteger(value.refresh_token_expires_in) ||
+      value.refresh_token_expires_in < 60) {
+    return fail("guardian_github_invalid_response");
+  }
+  return {
+    ok: true,
+    accessToken: value.access_token,
+    accessExpiresIn: value.expires_in,
+    refreshToken: value.refresh_token,
+    refreshExpiresIn: value.refresh_token_expires_in
+  };
 }
 
 /**
