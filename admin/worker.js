@@ -1862,27 +1862,7 @@ async function handle(request, env) {
   if (request.method === "POST" && brainBranchMatch) {
     const parsed = validateBrainRepairBranchInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
-    const planId = brainBranchMatch[1], item = parsed.value;
     return response({ error: "brain_repair_github_integration_unavailable" }, 503, allowedOrigin);
-    try {
-      const changed = await env.ADMIN_DB.prepare(`UPDATE admin_brain_repair_plans
-        SET status = 'branch_created', branch_name = ?, base_sha = ?, head_sha = ?,
-          updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND workspace_id = ? AND status = 'proposed'
-        RETURNING id, diagnosis_id, branch_name, base_sha, head_sha, status`)
-        .bind(item.branchName, item.baseSha, item.headSha, planId, workspace).first();
-      if (!changed) return response({ error: "brain_repair_plan_not_ready" }, 409, allowedOrigin);
-      await env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
-        (id, workspace_id, repair_plan_id, event_type, commit_sha, created_by)
-        VALUES (?, ?, ?, 'branch.created', ?, ?)`)
-        .bind(crypto.randomUUID(), workspace, planId, item.headSha || item.baseSha, actor.subject).run();
-      await audit(env, workspace, actor, "brain.repair.branch_recorded", "brain_repair_plan", planId,
-        { branchName: item.branchName, baseSha: item.baseSha.slice(0, 12) });
-      return response({ repairPlan: changed }, 200, allowedOrigin);
-    } catch (error) {
-      console.error("BARQ Brain branch record failed");
-      return response({ error: "brain_repair_branch_unavailable" }, 503, allowedOrigin);
-    }
   }
 
   const brainRepairEventMatch = url.pathname.match(/^\/v1\/brain\/repairs\/([0-9a-f-]{36})\/events$/i);
