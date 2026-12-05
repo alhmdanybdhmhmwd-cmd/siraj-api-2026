@@ -1,6 +1,6 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
-import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
+import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
 import { verifyGuardianBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest } from "./guardian_github_app.js";
 
@@ -1878,7 +1878,13 @@ async function handle(request, env) {
     }
     const verified = await verifyGuardianGitHubRepositoryAccess(polled.accessToken);
     if (!verified.ok) return response(verified, 403, allowedOrigin);
-    const encrypted = await encryptAdminAiProviderSecret(polled.accessToken, env.BARQ_ADMIN_JWT_SECRET);
+    const credential = {
+      accessToken: polled.accessToken,
+      refreshToken: polled.refreshToken,
+      accessExpiresAt: polled.accessExpiresIn ? new Date(Date.now() + polled.accessExpiresIn * 1000).toISOString() : null,
+      refreshExpiresAt: polled.refreshExpiresIn ? new Date(Date.now() + polled.refreshExpiresIn * 1000).toISOString() : null
+    };
+    const encrypted = await encryptAdminAiProviderSecret(JSON.stringify(credential), env.BARQ_ADMIN_JWT_SECRET);
     await env.ADMIN_DB.prepare(`
       INSERT INTO admin_guardian_github_credentials
         (workspace_id, ciphertext, nonce, key_version, github_user_id, github_login)
@@ -1906,13 +1912,48 @@ async function handle(request, env) {
   }
 
   const linkedGithub = await env.ADMIN_DB.prepare(
-    "SELECT ciphertext, nonce, key_version FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
+    "SELECT ciphertext, nonce, key_version, github_user_id, github_login FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
   ).bind(workspace).first();
   let guardianGitHubEnv = env;
   if (linkedGithub && typeof env.BARQ_ADMIN_JWT_SECRET === "string" && env.BARQ_ADMIN_JWT_SECRET.length >= 32) {
     try {
-      guardianGitHubEnv = { ...env,
-        GITHUB_APP_USER_ACCESS_TOKEN: await decryptAdminAiProviderSecret(linkedGithub, env.BARQ_ADMIN_JWT_SECRET) };
+      const stored = await decryptAdminAiProviderSecret(linkedGithub, env.BARQ_ADMIN_JWT_SECRET);
+      let credential;
+      try { credential = JSON.parse(stored); }
+      catch { credential = { accessToken: stored, refreshToken: null, accessExpiresAt: null, refreshExpiresAt: null }; }
+      let accessToken = credential?.accessToken;
+      const accessExpiry = credential?.accessExpiresAt ? Date.parse(credential.accessExpiresAt) : Infinity;
+      if (typeof accessToken === "string" && accessToken.length >= 20 &&
+          accessExpiry <= Date.now() + 5 * 60 * 1000) {
+        if (typeof credential.refreshToken === "string" &&
+            Date.parse(credential.refreshExpiresAt || "") > Date.now()) {
+          const refreshed = await refreshGuardianGitHubAccessToken(env.GITHUB_APP_CLIENT_ID, credential.refreshToken);
+          if (refreshed.ok) {
+            const refreshedAccess = await verifyGuardianGitHubRepositoryAccess(refreshed.accessToken);
+            if (refreshedAccess.ok) {
+              credential = {
+                accessToken: refreshed.accessToken,
+                refreshToken: refreshed.refreshToken,
+                accessExpiresAt: new Date(Date.now() + refreshed.accessExpiresIn * 1000).toISOString(),
+                refreshExpiresAt: new Date(Date.now() + refreshed.refreshExpiresIn * 1000).toISOString()
+              };
+              const encrypted = await encryptAdminAiProviderSecret(JSON.stringify(credential), env.BARQ_ADMIN_JWT_SECRET);
+              await env.ADMIN_DB.prepare("UPDATE admin_guardian_github_credentials SET ciphertext = ?, nonce = ?, key_version = ?, github_user_id = ?, github_login = ?, updated_at = CURRENT_TIMESTAMP WHERE workspace_id = ?")
+                .bind(encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion, refreshedAccess.userId, refreshedAccess.login, workspace).run();
+              accessToken = refreshed.accessToken;
+            } else {
+              accessToken = null;
+            }
+          } else {
+            accessToken = null;
+          }
+        } else {
+          accessToken = null;
+        }
+      }
+      if (typeof accessToken === "string" && accessToken.length >= 20) {
+        guardianGitHubEnv = { ...env, GITHUB_APP_USER_ACCESS_TOKEN: accessToken };
+      }
     } catch {
       guardianGitHubEnv = env;
     }
