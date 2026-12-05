@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { verifyGuardianGitHubCi } from "./guardian_ci.js";
+
+const SHA = "e7487f4d459ab8d3129b39d5dbc2a9c4395a76c2";
+const workflows = [
+  { id: 101, name: "Backend tests", path: ".github/workflows/backend-tests.yml",
+    jobNames: ["auth-tests"] },
+  { id: 102, name: "BARQ Admin Quality", path: ".github/workflows/barq-admin-quality.yml",
+    jobNames: ["admin-quality", "admin-mobile-quality", "phase10-recovery-regressions",
+      "phase10-security-regressions", "phase10-isolation-regressions"] },
+  { id: 103, name: "BARQ Android quality gate", path: ".github/workflows/barq-android-quality.yml",
+    jobNames: ["android-quality"] }
+];
+
+function makeFetch({ failedJob = null, wrongSha = null, missingWorkflow = null,
+  incompleteJob = null, failedRun = null } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (String(url).includes("/actions/runs?")) {
+      return new Response(JSON.stringify({
+        workflow_runs: workflows.filter(w => w.name !== missingWorkflow).map(w => ({
+          id: w.id, name: w.name, path: w.path, head_sha: w.name === wrongSha
+            ? "0".repeat(40) : SHA, event: "pull_request", status: "completed",
+          conclusion: w.name === failedRun ? "failure" : "success",
+          run_number: 1, run_attempt: 1, created_at: "2026-12-05T00:00:00Z"
+        }))
+      }), { status: 200 });
+    }
+    const id = Number(String(url).match(/runs\/(\d+)\/jobs/)?.[1]);
+    const workflow = workflows.find(w => w.id === id);
+    const jobs = workflow.jobNames.map(name => ({
+      name,
+      status: incompleteJob === name ? "in_progress" : "completed",
+      conclusion: failedJob === name ? "failure" : "success"
+    }));
+    return new Response(JSON.stringify({ jobs }), { status: 200 });
+  };
+  return { fetchImpl, calls };
+}
+
+test("Guardian verifies every required GitHub workflow and job on the exact commit", async () => {
+  const { fetchImpl, calls } = makeFetch();
+  const result = await verifyGuardianGitHubCi(SHA, fetchImpl);
+  assert.equal(result.ok, true);
+  assert.equal(result.evidence.length, 4);
+  assert.deepEqual(result.evidence.map(item => item.testKey),
+    ["backend_tests", "admin_quality", "admin_mobile_quality", "barq_android_quality"]);
+  assert.equal(result.evidence.every(item => item.commitSha === SHA), true);
+  assert.equal(calls.length, 4);
+  assert.equal(calls.every(call => call.options.headers["X-GitHub-Api-Version"] === "2022-11-28"), true);
+});
+
+test("Guardian fails closed when a workflow or job is missing, stale, incomplete, or failed", async () => {
+  for (const options of [
+    { missingWorkflow: "Backend tests" },
+    { wrongSha: "Backend tests" },
+    { failedRun: "BARQ Admin Quality" },
+    { failedJob: "admin-mobile-quality" },
+    { incompleteJob: "android-quality" }
+  ]) {
+    const result = await verifyGuardianGitHubCi(SHA, makeFetch(options).fetchImpl);
+    assert.equal(result.ok, false, JSON.stringify(options));
+    assert.equal(result.evidence.length, 0);
+  }
+});
+
+test("Guardian rejects malformed commits and unavailable or rate-limited GitHub API responses", async () => {
+  assert.deepEqual(await verifyGuardianGitHubCi("not-a-commit", async () => {
+    throw new Error("must not fetch");
+  }), { ok: false, reasonCode: "github_ci_invalid_commit", evidence: [] });
+  for (const status of [403, 429, 503]) {
+    const result = await verifyGuardianGitHubCi(SHA, async () => new Response("unavailable", { status }));
+    assert.equal(result.ok, false);
+    assert.equal(result.evidence.length, 0);
+    assert.equal(result.reasonCode, status === 403 || status === 429
+      ? "github_ci_rate_limited" : "github_ci_unavailable");
+  }
+});
