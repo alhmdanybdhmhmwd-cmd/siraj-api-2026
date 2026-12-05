@@ -1,6 +1,6 @@
 import { validateGuardianRepairRequest } from "./guardian_github_app.js";
 
-const MAX_PROPOSAL_BYTES = 64 * 1024;
+const MAX_PROPOSAL_BYTES = 64 * 1024;\nconst BASE_BRANCH = "fix/barq-brain-contextual-memory-2026-12-05";\nconst REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";\nconst SECRET_CONTENT_PATTERNS = [\n  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,\n  /\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\\b/,\n  /\\bAIza[0-9A-Za-z_-]{30,}\\b/,\n  /\\bAKIA[0-9A-Z]{16}\\b/,\n  /\\bBearer\\s+[A-Za-z0-9._~+\\/-]{20,}/i\n];
 
 function fail(reasonCode) {
   return { ok: false, reasonCode };
@@ -44,7 +44,7 @@ export async function generateGuardianRepairProposal({
       typeof diagnosis.projectKey !== "string") {
     return fail("guardian_repair_proposal_invalid_context");
   }
-  const controller = new AbortController();
+  const targetPaths = [...new Set((diagnosis.summary.match(/(?:admin\\/|android\\/|src\\/|test\\/)[A-Za-z0-9_./-]+/g) || [])\n    .map(path => path.replace(/[.,;:)] +$/g, ""))].slice(0, 5);\n  const pathCheck = validateGuardianRepairProposal({\n    slug: "guardian-source-check",\n    files: targetPaths.map(path => ({ path, content: "source" }))\n  });\n  if (!targetPaths.length || !pathCheck.ok) return fail("guardian_repair_target_file_missing_or_disallowed");\n  const sourceFiles = [];\n  let sourceBytes = 0;\n  try {\n    for (const path of targetPaths) {\n      const sourceUrl = "https://raw.githubusercontent.com/" + REPOSITORY + "/" + BASE_BRANCH + "/" +\n        path.split("/").map(encodeURIComponent).join("/");\n      const sourceResponse = await fetchImpl(sourceUrl, { method: "GET", redirect: "error", signal: AbortSignal.timeout(8000) });\n      if (!sourceResponse?.ok) return fail("guardian_repair_source_file_unavailable");\n      const content = await sourceResponse.text();\n      sourceBytes += new TextEncoder().encode(content).byteLength;\n      if (sourceBytes > MAX_PROPOSAL_BYTES) return fail("guardian_repair_source_context_too_large");\n      sourceFiles.push({ path, content });\n    }\n  } catch {\n    return fail("guardian_repair_source_file_unavailable");\n  }\n  const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), Math.max(1000, Math.min(timeoutMs, 30000)));
   try {
     const result = await provider.run(model, {
