@@ -3,6 +3,7 @@ import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdmin
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
 import { verifyGuardianBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest } from "./guardian_github_app.js";
+import { generateGuardianRepairProposal } from "./guardian_repair_engine.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -1960,6 +1961,35 @@ async function handle(request, env) {
   }
   const guardianAppEnabled = Boolean(guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN) ||
     env.BARQ_GUARDIAN_GITHUB_APP_ENABLED === "true";
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/propose") {
+    const body = await readJson(request);
+    const diagnosisId = typeof body?.diagnosisId === "string" ? body.diagnosisId : "";
+    if (!/^[0-9a-f-]{36}$/i.test(diagnosisId)) {
+      return response({ error: "guardian_repair_invalid_diagnosis" }, 400, allowedOrigin);
+    }
+    try {
+      const diagnosis = await env.ADMIN_DB.prepare(
+        "SELECT project_key, cause_code, summary, status FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
+      ).bind(diagnosisId, workspace).first();
+      if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
+      if (diagnosis.status !== "diagnosed") return response({ error: "brain_diagnosis_not_ready" }, 409, allowedOrigin);
+      const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
+      const result = await generateGuardianRepairProposal({
+        provider: getAdminAiProvider(env),
+        model,
+        diagnosis
+      });
+      await audit(env, workspace, actor, "brain.guardian.repair_proposal_generated",
+        "brain_diagnosis", diagnosisId,
+        { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_proposal_ready",
+          fileCount: result.ok ? result.proposal.files.length : 0, model });
+      return response(result, result.ok ? 200 : 502, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Guardian repair proposal failed");
+      return response({ error: "guardian_repair_proposal_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/branch") {
     if (!guardianAppEnabled) return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
     const body = await readJson(request);
