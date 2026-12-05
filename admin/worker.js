@@ -3952,6 +3952,9 @@ export function evaluateGuardianActionPolicy(action) {
   if (String(action || "") === "record_health_observation") {
     return { allowed: true, mode: "automatic_append_only", reasonCode: "guardian_append_only_action_allowed" };
   }
+  if (String(action || "") === "record_guardian_incident") {
+    return { allowed: true, mode: "automatic_incident_upsert", reasonCode: "guardian_incident_action_allowed" };
+  }
   return { allowed: false, mode: "manual_approval_required", reasonCode: "guardian_mutation_requires_approval" };
 }
 
@@ -4032,6 +4035,60 @@ export async function executeGuardianSafeRecovery(action, env, fetchImpl = fetch
         confidence, attempted: true, verified: true, mutation: "append_only", rollback: "not_required" };
     } catch (_) {
       return { status: "unknown", reasonCode: "guardian_observation_write_failed", confidence: "none",
+        attempted: true, verified: false, mutation: "none", rollback: "not_required" };
+    }
+  }
+  if (action === "record_guardian_incident") {
+    const workspaceId = String(context.workspaceId || "");
+    const status = String(context.status || "");
+    const reasonCode = String(context.reasonCode || "");
+    const sourceId = "barq_api";
+    const observedAt = String(context.observedAt || "");
+    const evidenceObservationId = context.evidenceObservationId ? String(context.evidenceObservationId) : null;
+    if (!env?.ADMIN_DB || !workspaceId || workspaceId.length > 128 ||
+        !["degraded", "down"].includes(status) ||
+        !/^[a-z0-9_:-]{1,100}$/i.test(reasonCode) ||
+        !Number.isFinite(Date.parse(observedAt)) ||
+        (evidenceObservationId && evidenceObservationId.length > 80)) {
+      return { status: "blocked", reasonCode: "guardian_incident_context_invalid", confidence: "none",
+        attempted: false, verified: false, mutation: "none", rollback: "not_required" };
+    }
+    try {
+      const fingerprintInput = new TextEncoder().encode([workspaceId, sourceId, reasonCode].join("|"));
+      const digest = await crypto.subtle.digest("SHA-256", fingerprintInput);
+      const fingerprint = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+      const incidentId = crypto.randomUUID();
+      const severity = status === "down" ? "critical" : "warning";
+      const saved = await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_platform_incidents
+          (id, workspace_id, fingerprint, source_id, severity, reason_code, status,
+           first_seen_at, last_seen_at, recurrence_count, evidence_observation_id, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, 1, ?, 'barq-brain-guardian')
+        ON CONFLICT(workspace_id, fingerprint) WHERE status IN ('open','acknowledged')
+        DO UPDATE SET last_seen_at = excluded.last_seen_at,
+          severity = CASE
+            WHEN CASE excluded.severity WHEN 'critical' THEN 4 WHEN 'error' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END >
+                 CASE admin_platform_incidents.severity WHEN 'critical' THEN 4 WHEN 'error' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END
+            THEN excluded.severity ELSE admin_platform_incidents.severity END,
+          recurrence_count = admin_platform_incidents.recurrence_count + 1,
+          evidence_observation_id = COALESCE(excluded.evidence_observation_id, admin_platform_incidents.evidence_observation_id)
+        RETURNING id, recurrence_count, status, severity
+      `).bind(incidentId, workspaceId, fingerprint, sourceId, severity, reasonCode,
+        observedAt, observedAt, evidenceObservationId).first();
+      if (!saved?.id) throw new Error("guardian_incident_upsert_empty");
+      const eventType = saved.id === incidentId ? "alert.opened" : "alert.recurred";
+      await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_platform_incident_events
+          (id, workspace_id, incident_id, event_type, actor_subject, details_json)
+        VALUES (?, ?, ?, ?, 'barq-brain-guardian', ?)
+      `).bind(crypto.randomUUID(), workspaceId, saved.id, eventType,
+        JSON.stringify({ sourceId, severity: saved.severity, reasonCode, recurrenceCount: saved.recurrence_count }))
+        .run();
+      return { status: saved.status, reasonCode: "guardian_incident_recorded", confidence: "high",
+        attempted: true, verified: true, mutation: "incident_upsert_and_event_append", rollback: "not_required",
+        incidentId: saved.id, recurrenceCount: saved.recurrence_count };
+    } catch (_) {
+      return { status: "unknown", reasonCode: "guardian_incident_write_failed", confidence: "none",
         attempted: true, verified: false, mutation: "none", rollback: "not_required" };
     }
   }
