@@ -5,7 +5,8 @@ import {
   validateGuardianRepairRequest,
   createGuardianRepairBranch,
   commitGuardianRepair,
-  openGuardianRepairPullRequest
+  openGuardianRepairPullRequest,
+  closeGuardianRepairPullRequest
 } from "./guardian_github_app.js";
 
 const NOW = Date.parse("2026-12-05T20:00:00.000Z");
@@ -245,4 +246,40 @@ test("Guardian uses the securely linked owner token without requiring a private 
   assert.equal(calls.length, 2);
   assert.ok(calls.every(call => call.options.headers.Authorization === "Bearer " + env.GITHUB_APP_USER_ACCESS_TOKEN));
   assert.equal(calls.some(call => call.url.includes("/access_tokens")), false);
+});
+
+test("Guardian closes only its own open draft repair PR and retains the branch", async () => {
+  const env = { GITHUB_APP_USER_ACCESS_TOKEN: "ghu_" + "x".repeat(36) };
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).includes("/pulls?state=open")) return jsonResponse([{
+      number: 91, state: "open", draft: true,
+      head: { ref: "barq-brain/repair/fix-safe-check", repo: { full_name: "alhmdanybdhmhmwd-cmd/siraj-api-2026" } },
+      base: { ref: "fix/barq-brain-contextual-memory-2026-12-05" }
+    }]);
+    if (String(url).endsWith("/pulls/91") && options.method === "PATCH") {
+      return jsonResponse({ number: 91, state: "closed", merged: false });
+    }
+    throw new Error("unexpected_github_request");
+  };
+  const result = await closeGuardianRepairPullRequest(env, "fix-safe-check", fetchImpl, NOW);
+  assert.deepEqual(result, {
+    ok: true, number: 91, branch: "barq-brain/repair/fix-safe-check",
+    closed: true, merged: false
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].options.method, "PATCH");
+  assert.deepEqual(JSON.parse(calls[1].options.body), { state: "closed" });
+});
+
+test("Guardian refuses to close a non-draft or unrelated pull request", async () => {
+  const env = { GITHUB_APP_USER_ACCESS_TOKEN: "ghu_" + "x".repeat(36) };
+  const result = await closeGuardianRepairPullRequest(env, "fix-safe-check", async () =>
+    jsonResponse([{
+      number: 92, state: "open", draft: false,
+      head: { ref: "barq-brain/repair/fix-safe-check", repo: { full_name: "alhmdanybdhmhmwd-cmd/siraj-api-2026" } },
+      base: { ref: "fix/barq-brain-contextual-memory-2026-12-05" }
+    }]), NOW);
+  assert.deepEqual(result, { ok: false, reasonCode: "guardian_repair_draft_pr_not_found" });
 });
