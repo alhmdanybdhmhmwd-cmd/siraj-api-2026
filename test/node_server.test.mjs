@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, createNodeApiServer, createNodeEnvironment, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
 
@@ -62,6 +62,73 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     }), /CHECK constraint/i);
   } finally {
     client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("BARQ mobile diagnostics migration creates only the additive diagnostics table and indexes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-mobile-diagnostics-migration-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await client.execute("CREATE TABLE users (id TEXT PRIMARY KEY)");
+    const first = await applyBarqMobileDiagnosticsMigration(client);
+    const second = await applyBarqMobileDiagnosticsMigration(client);
+    assert.deepEqual(first, {
+      applied: true,
+      migration: "0018_barq_mobile_diagnostics.sql"
+    });
+    assert.deepEqual(second, first, "targeted migration must be safe to retry");
+    const table = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'barq_mobile_diagnostics'"
+    );
+    const indexes = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_barq_mobile_diagnostics_received', 'idx_barq_mobile_diagnostics_user_received')"
+    );
+    assert.equal(table.rows.length, 1);
+    assert.equal(indexes.rows.length, 2);
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("BARQ mobile diagnostics migration refuses to run without the BARQ users schema", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-mobile-diagnostics-guard-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await assert.rejects(
+      () => applyBarqMobileDiagnosticsMigration(client),
+      /users schema must exist/
+    );
+    const table = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'barq_mobile_diagnostics'"
+    );
+    assert.equal(table.rows.length, 0);
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("BARQ mobile diagnostics targeted migration is Preview-only", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-mobile-diagnostics-production-"));
+  const env = createNodeEnvironment({
+    LIBSQL_URL: "file:" + join(directory, "production.db"),
+    JWT_SECRET: "isolated-node-admin-production-test-secret",
+    BARQ_MOBILE_DIAGNOSTICS_MIGRATE: "true",
+    RAILWAY_ENVIRONMENT_NAME: "production"
+  });
+  try {
+    await assert.rejects(
+      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
+      /restricted to Railway Preview/
+    );
+    const table = await env.__databaseClient.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'barq_mobile_diagnostics'"
+    );
+    assert.equal(table.rows.length, 0, "production guard must run before any schema change");
+  } finally {
+    await env.__databaseClient.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
