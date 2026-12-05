@@ -117,7 +117,7 @@ test("Guardian CI resolves the approved branch head itself before verifying evid
   const fetchImpl = async (url, options) => {
     seen.push(String(url));
     if (String(url).includes("/git/ref/heads/")) {
-      return new Response(JSON.stringify({ object: { sha: SHA } }), { status: 200 });
+      return new Response(JSON.stringify({ ref: "refs/heads/feat/barq-brain-guardian-autonomy-2026-12-05", object: { type: "commit", sha: SHA } }), { status: 200 });
     }
     return workflowFetch(url, options);
   };
@@ -131,6 +131,6 @@ test("Guardian CI resolves the approved branch head itself before verifying evid
 
 test("Guardian CI fails closed when the approved branch ref cannot be trusted", async () => {
   const result = await (await import("./guardian_ci.js")).verifyGuardianBranchCi(async () =>
-    new Response(JSON.stringify({ object: { sha: "not-a-commit" } }), { status: 200 }));
+    new Response(JSON.stringify({ ref: "refs/heads/untrusted", object: { type: "commit", sha: "not-a-commit" } }), { status: 200 }));
   assert.deepEqual(result, { ok: false, reasonCode: "github_ci_invalid_branch_ref", evidence: [] });
 });
