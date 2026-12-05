@@ -126,3 +126,18 @@ export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch, token
   }
   return { ok: true, reasonCode: "github_ci_verified", evidence };
 }
+
+
+// Resolve the trusted Guardian branch head on the server; callers cannot choose
+// a commit SHA or submit their own CI evidence.
+export async function verifyGuardianBranchCi(fetchImpl = fetch, token = null) {
+  const refResponse = await githubJson(fetchImpl,
+    `${GITHUB_API}/repos/${GITHUB_REPOSITORY}/git/ref/heads/${encodeURIComponent(GUARDIAN_BRANCH)}`, token);
+  if (!refResponse.ok) return failure(refResponse.reasonCode);
+  const commitSha = refResponse.value?.object?.sha;
+  if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/i.test(commitSha)) {
+    return failure("github_ci_invalid_branch_ref");
+  }
+  const result = await verifyGuardianGitHubCi(commitSha, fetchImpl, token);
+  return { ...result, ...(result.ok ? { branch: GUARDIAN_BRANCH } : {}) };
+}
