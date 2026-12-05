@@ -2,7 +2,7 @@ import { validateGuardianRepairRequest } from "./guardian_github_app.js";
 
 const MAX_PROPOSAL_BYTES = 64 * 1024;
 const BASE_BRANCH = "fix/barq-brain-contextual-memory-2026-12-05";
-const REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026-12-05";
+const REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";
 const SECRET_CONTENT_PATTERNS = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
   /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/,
