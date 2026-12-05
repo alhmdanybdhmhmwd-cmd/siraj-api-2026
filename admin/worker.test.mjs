@@ -4,7 +4,7 @@ import { runSharedAdminScheduled } from "./shared_runtime.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -13,6 +13,40 @@ test("Guardian scheduler checks its action policy before running", () => {
   const required = ["probe_barq_api_health", "collect_mobile_diagnostics", "record_health_observation"];
   assert.equal(required.every(action => evaluateGuardianActionPolicy(action).allowed), true);
   assert.equal(evaluateGuardianActionPolicy("restart_service").allowed, false);
+});
+
+test("Guardian safe recovery executes only a bounded verified read-only probe", async () => {
+  let calls = 0;
+  const recovered = await executeGuardianSafeRecovery(
+    "probe_barq_api_health",
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => {
+      calls++;
+      return calls === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
+    }
+  );
+  assert.equal(calls, 2);
+  assert.deepEqual(recovered, {
+    status: "healthy",
+    reasonCode: "barq_api_health_ok",
+    confidence: "high",
+    attempted: true,
+    verified: true,
+    mutation: "none",
+    rollback: "not_required"
+  });
+
+  let forbiddenCalls = 0;
+  for (const action of ["delete_data", "deploy_production", "unknown"]) {
+    const blocked = await executeGuardianSafeRecovery(action, {}, async () => {
+      forbiddenCalls++;
+      return { ok: true, status: 200 };
+    });
+    assert.equal(blocked.status, "blocked");
+    assert.equal(blocked.attempted, false);
+    assert.equal(blocked.mutation, "none");
+  }
+  assert.equal(forbiddenCalls, 0);
 });
 
 test("Guardian policy allows only read-only automatic actions", () => {
