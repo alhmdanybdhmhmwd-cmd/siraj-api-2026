@@ -76,6 +76,18 @@ test("Guardian fails closed when a workflow or job is missing, stale, incomplete
   }
 });
 
+test("Guardian distinguishes pending CI from a confirmed failure before rollback", async () => {
+  const failedWorkflow = await verifyGuardianGitHubCi(SHA,
+    makeFetch({ failedRun: "BARQ Admin Quality" }).fetchImpl);
+  assert.equal(failedWorkflow.reasonCode, "github_ci_workflow_failed");
+  const failedJob = await verifyGuardianGitHubCi(SHA,
+    makeFetch({ failedJob: "admin-mobile-quality" }).fetchImpl);
+  assert.equal(failedJob.reasonCode, "github_ci_job_failed");
+  const pendingJob = await verifyGuardianGitHubCi(SHA,
+    makeFetch({ incompleteJob: "admin-mobile-quality" }).fetchImpl);
+  assert.equal(pendingJob.reasonCode, "github_ci_jobs_in_progress");
+});
+
 test("Guardian rejects malformed commits and unavailable or rate-limited GitHub API responses", async () => {
   assert.deepEqual(await verifyGuardianGitHubCi("not-a-commit", async () => {
     throw new Error("must not fetch");
