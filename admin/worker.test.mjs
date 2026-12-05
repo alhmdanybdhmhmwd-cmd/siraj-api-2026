@@ -2442,7 +2442,7 @@ test("Guardian CI status endpoint derives its commit from the trusted branch, no
 
 test("Guardian GitHub App repair routes are owner-authenticated, disabled by default, and audit each action", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
-  assert.match(source, /import \{ createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest \} from "\.\/guardian_github_app\.js"/);
+  assert.match(source, /import \{ createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest \} from "\.\/guardian_github_app\.js"/);
   assert.match(source, /const guardianAppEnabled = Boolean\(guardianGitHubEnv\.GITHUB_APP_USER_ACCESS_TOKEN\)/);
   for (const route of [
     "/v1/brain/guardian/repairs/branch",
@@ -2459,6 +2459,13 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
   const authGate = source.indexOf("const actor = await verifyOwnerToken(request, env)");
   assert.ok(authGate >= 0);
   assert.ok(authGate < source.indexOf('url.pathname === "/v1/brain/guardian/repairs/branch"'));
+  const execute = source.indexOf('url.pathname === "/v1/brain/guardian/repairs/execute"');
+  const verify = source.indexOf('url.pathname === "/v1/brain/guardian/repairs/verify"');
+  assert.ok(execute > authGate && verify > execute);
+  assert.match(source.slice(execute, verify), /body\?\.approved !== true/);
+  assert.match(source.slice(verify, source.indexOf('url.pathname === "/v1/brain/guardian/repairs/branch"', verify)),
+    /verifyGuardianRepairBranchCi/);
+  assert.match(source.slice(verify), /closeGuardianRepairPullRequest/);
 });
 
 
