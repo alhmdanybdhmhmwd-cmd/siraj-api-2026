@@ -320,6 +320,47 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
   assert.doesNotMatch(ordinary[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
 });
 
+test("Guardian audits failed observation writes without claiming a completed check", async () => {
+  const writes = [];
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-audit-failure" }] };
+            throw new Error("diagnostics table unavailable");
+          },
+          bind(...args) {
+            return { async run() {
+              if (sql.includes("INSERT INTO admin_platform_observations")) {
+                throw new Error("observation write unavailable");
+              }
+              writes.push({ sql, args });
+              return { meta: { changes: 1 } };
+            } };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env,
+    new Date("2026-12-05T12:30:00.000Z"),
+    async () => ({ ok: true, status: 200 })
+  );
+  assert.deepEqual(result, {
+    processed: 0, considered: 1, mobileDiagnosticsAvailable: false, mobileErrorCount: 0
+  });
+  assert.equal(writes.length, 1);
+  assert.match(writes[0].sql, /INSERT INTO admin_audit_events/);
+  const details = JSON.parse(writes[0].args[7]);
+  assert.equal(details.execution.diagnostics.verified, false);
+  assert.equal(details.execution.healthProbe.verified, true);
+  assert.equal(details.execution.observation.reasonCode, "guardian_observation_write_failed");
+  assert.equal(details.execution.observation.verified, false);
+});
+
 test("Guardian detects mobile app failures even when the API probe target is not configured", async () => {
   const down = await probeBarqApiHealth(
     { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
