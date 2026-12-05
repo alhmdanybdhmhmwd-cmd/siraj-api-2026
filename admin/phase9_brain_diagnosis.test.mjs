@@ -100,6 +100,15 @@ test("repair event contract stores only allowlisted test and rollback metadata",
   }).ok, true);
 });
 
+test("AI diagnosis binds repair targets only to the Guardian source-file allowlist", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  assert.match(source, /targetFiles must be an array of 1-5 exact repository paths/);
+  assert.match(source, /validateGuardianRepairRequest/);
+  assert.match(source, /Affected source files:/);
+  assert.match(source, /targetFileCandidates\.length/);
+  assert.match(source, /assistant_invalid_diagnosis_target_files/);
+});
+
 test("diagnosis, repair and evidence APIs require owner authentication before database access", async () => {
   let databaseCalls = 0;
   const env = { ADMIN_DB: { prepare() {

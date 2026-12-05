@@ -31,6 +31,13 @@ test("AI provider encryption rejects short root secrets and malformed API keys",
   await assert.rejects(() => encryptAdminAiProviderSecret("sk-test-private-key-123456", "short"), /admin_secret_encryption_unavailable/);
 });
 
+test("encrypted GitHub device credentials support rotating-token payloads above legacy API-key size", async () => {
+  const credential = JSON.stringify({ accessToken: "ghu_" + "a".repeat(320), refreshToken: "ghr_" + "b".repeat(320), accessExpiresAt: "2026-12-06T00:00:00.000Z", refreshExpiresAt: "2027-06-01T00:00:00.000Z" });
+  assert.ok(credential.length > 512);
+  const encrypted = await encryptAdminAiProviderSecret(credential, ROOT_SECRET);
+  assert.equal(await decryptAdminAiProviderSecret({ ciphertext: encrypted.ciphertext, nonce: encrypted.nonce, key_version: encrypted.keyVersion }, ROOT_SECRET), credential);
+});
+
 test("Gemini remains the default and Groq is used only after explicit selection", async () => {
   const encrypted = await encryptAdminAiProviderSecret("sk-provider-test-key-123456", ROOT_SECRET);
   const database = {
