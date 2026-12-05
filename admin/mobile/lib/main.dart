@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'models.dart';
 import 'security.dart';
@@ -97,6 +98,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   };
   bool _namedAiProviderSaving = false;
   String _namedAiProviderError = '';
+  bool _guardianGithubConnected = false;
+  bool _guardianGithubBusy = false;
+  String _guardianGithubLogin = '';
+  String _guardianGithubError = '';
 
   bool _masterLoginBusy = false;
   Future<bool>? _refreshFuture;
@@ -737,6 +742,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       });
       await _loadPlatformConfiguration();
       await _loadNamedAiProviderSettings();
+      await _loadGuardianGithubStatus();
       await _loadPlatformHealth();
       await _loadPlatformIncidents();
     } catch (error) {
@@ -783,6 +789,184 @@ class _AdminHomePageState extends State<AdminHomePage>
       }
     }
   }
+
+  Future<void> _loadGuardianGithubStatus() async {
+    if (_token.isEmpty) return;
+    try {
+      final data = await _getJson('/v1/brain/guardian/github/status');
+      if (!mounted) return;
+      setState(() {
+        _guardianGithubConnected = data['connected'] == true;
+        _guardianGithubLogin = (data['login'] ?? '').toString();
+        _guardianGithubError = '';
+      });
+    } catch (error) {
+      if (mounted)
+        setState(() => _guardianGithubError =
+            error.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Future<void> _connectGuardianGithub() async {
+    if (_guardianGithubBusy || _token.isEmpty) return;
+    setState(() {
+      _guardianGithubBusy = true;
+      _guardianGithubError = '';
+    });
+    try {
+      var start = await http
+          .post(Uri.parse(_base + '/v1/brain/guardian/github/connect/start'),
+              headers: _headers, body: '{}')
+          .timeout(const Duration(seconds: 18));
+      if (start.statusCode == 401 && await _refreshSession()) {
+        start = await http
+            .post(Uri.parse(_base + '/v1/brain/guardian/github/connect/start'),
+                headers: _headers, body: '{}')
+            .timeout(const Duration(seconds: 18));
+      }
+      if (start.statusCode != 200) {
+        throw Exception(
+            'تعذر بدء ربط GitHub (' + start.statusCode.toString() + ')');
+      }
+      final details = Map<String, dynamic>.from(jsonDecode(start.body) as Map);
+      final userCode = (details['userCode'] ?? '').toString();
+      final verifyUri =
+          Uri.parse((details['verificationUri'] ?? '').toString());
+      final accepted = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('ربط GitHub مع BARQ Guardian'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text(
+                'افتح GitHub، سجّل الدخول، ثم أدخل رمز الربط التالي. لا تشارك الرمز مع أي شخص.'),
+            const SizedBox(height: 16),
+            SelectableText(userCode,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2)),
+          ]),
+          actions: [
+            TextButton(
+                onPressed: () async {
+                  await launchUrl(verifyUri,
+                      mode: LaunchMode.externalApplication);
+                },
+                child: const Text('فتح GitHub')),
+            FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('تمت الموافقة')),
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('إلغاء')),
+          ],
+        ),
+      );
+      if (accepted != true) return;
+      var interval =
+          ((details['interval'] as num?)?.toInt() ?? 5).clamp(5, 30).toInt();
+      final attempts =
+          (((details['expiresIn'] as num?)?.toInt() ?? 900) / interval).ceil();
+      var connected = false;
+      for (var attempt = 0; attempt < attempts && mounted; attempt++) {
+        await Future.delayed(Duration(seconds: interval));
+        final poll = await http
+            .post(Uri.parse(_base + '/v1/brain/guardian/github/connect/poll'),
+                headers: _headers, body: '{}')
+            .timeout(const Duration(seconds: 18));
+        if (poll.statusCode != 200) {
+          throw Exception(
+              'تعذر إكمال ربط GitHub (' + poll.statusCode.toString() + ')');
+        }
+        final state = Map<String, dynamic>.from(jsonDecode(poll.body) as Map);
+        if (state['status'] == 'connected') {
+          connected = true;
+          if (mounted)
+            setState(() {
+              _guardianGithubConnected = true;
+              _guardianGithubLogin = (state['login'] ?? '').toString();
+            });
+          break;
+        }
+        interval = ((state['retryAfterSeconds'] as num?)?.toInt() ?? interval)
+            .clamp(5, 60)
+            .toInt();
+      }
+      if (!connected) throw Exception('انتهت مهلة ربط GitHub؛ أعد المحاولة');
+    } catch (error) {
+      if (mounted)
+        setState(() => _guardianGithubError =
+            error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _guardianGithubBusy = false);
+    }
+  }
+
+  Future<void> _disconnectGuardianGithub() async {
+    if (_guardianGithubBusy) return;
+    setState(() {
+      _guardianGithubBusy = true;
+      _guardianGithubError = '';
+    });
+    try {
+      final result = await http
+          .delete(Uri.parse(_base + '/v1/brain/guardian/github/connect'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 18));
+      if (result.statusCode != 200) throw Exception('تعذر إلغاء ربط GitHub');
+      if (mounted)
+        setState(() {
+          _guardianGithubConnected = false;
+          _guardianGithubLogin = '';
+        });
+    } catch (error) {
+      if (mounted)
+        setState(() => _guardianGithubError =
+            error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _guardianGithubBusy = false);
+    }
+  }
+
+  Widget _guardianGithubSettingsCard() => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('ربط GitHub للحارس BARQ Guardian',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            const Text(
+                'يسمح للحارس بإنشاء فروع إصلاح وطلبات مراجعة داخل مستودع BARQ فقط. لا دمج ولا نشر تلقائي.',
+                style: TextStyle(
+                    color: Colors.white60, fontSize: 12, height: 1.5)),
+            const SizedBox(height: 10),
+            Text(_guardianGithubConnected
+                ? 'متصل بالحساب: ' + _guardianGithubLogin
+                : 'غير مربوط'),
+            if (_guardianGithubError.isNotEmpty)
+              Text(_guardianGithubError,
+                  style:
+                      const TextStyle(color: Colors.redAccent, fontSize: 12)),
+            const SizedBox(height: 8),
+            if (_guardianGithubBusy) const LinearProgressIndicator(),
+            if (_guardianGithubConnected)
+              OutlinedButton.icon(
+                  onPressed:
+                      _guardianGithubBusy ? null : _disconnectGuardianGithub,
+                  icon: const Icon(Icons.link_off),
+                  label: const Text('إلغاء ربط GitHub'))
+            else
+              FilledButton.icon(
+                  onPressed:
+                      _guardianGithubBusy ? null : _connectGuardianGithub,
+                  icon: const Icon(Icons.link),
+                  label: const Text('ربط GitHub مرة واحدة')),
+          ]),
+        ),
+      );
 
   Future<void> _loadNamedAiProviderSettings() async {
     if (_token.isEmpty) return;
@@ -1228,6 +1412,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         ],
         const SizedBox(height: 14),
         if (_token.isNotEmpty) _namedAiProviderSettingsCard(),
+        if (_token.isNotEmpty) _guardianGithubSettingsCard(),
         const SizedBox(height: 14),
         const Text('سجل الحوادث التشغيلية',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),

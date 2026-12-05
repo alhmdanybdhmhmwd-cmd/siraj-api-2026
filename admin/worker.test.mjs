@@ -1,12 +1,145 @@
 import test from "node:test";
 import worker, { classifyAdminAiError } from "./worker.js";
+import { runSharedAdminScheduled } from "./shared_runtime.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
+
+test("Guardian scheduler checks its action policy before running", () => {
+  const required = ["probe_barq_api_health", "collect_mobile_diagnostics", "record_health_observation"];
+  assert.equal(required.every(action => evaluateGuardianActionPolicy(action).allowed), true);
+  assert.equal(evaluateGuardianActionPolicy("restart_service").allowed, false);
+});
+
+test("Guardian safe recovery executes only a bounded verified read-only probe", async () => {
+  let calls = 0;
+  const recovered = await executeGuardianSafeRecovery(
+    "probe_barq_api_health",
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => {
+      calls++;
+      return calls === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
+    }
+  );
+  assert.equal(calls, 2);
+  assert.deepEqual(recovered, {
+    status: "healthy",
+    reasonCode: "barq_api_health_ok",
+    confidence: "high",
+    attempted: true,
+    verified: true,
+    mutation: "none",
+    rollback: "not_required"
+  });
+
+  let forbiddenCalls = 0;
+  for (const action of ["delete_data", "deploy_production", "unknown"]) {
+    const blocked = await executeGuardianSafeRecovery(action, {}, async () => {
+      forbiddenCalls++;
+      return { ok: true, status: 200 };
+    });
+    assert.equal(blocked.status, "blocked");
+    assert.equal(blocked.attempted, false);
+    assert.equal(blocked.mutation, "none");
+  }
+  assert.equal(forbiddenCalls, 0);
+});
+
+test("Guardian executes mobile diagnostics through a bounded allowlisted read-only handler", async () => {
+  let queried = "";
+  const result = await executeGuardianSafeRecovery("collect_mobile_diagnostics", {
+    ADMIN_DB: {
+      prepare(sql) {
+        queried = sql;
+        return { async all() { return { results: [
+          { area: "chat", total: 2 }, { area: "media", total: 1 }, { area: "private_data", total: 99 }
+        ] }; } };
+      }
+    }
+  });
+  assert.match(queried, /received_at >= datetime\('now', '-15 minutes'\)/);
+  assert.equal(result.verified, true);
+  assert.equal(result.mutation, "none");
+  assert.equal(result.mobileErrorCount, 3);
+  assert.deepEqual(result.mobileAreas, [{ area: "chat", total: 2 }, { area: "media", total: 1 }]);
+});
+
+test("Guardian records health observations only as validated append-only writes", async () => {
+  const writes = [];
+  const env = { ADMIN_DB: { prepare(sql) {
+    return { bind(...args) { return { async run() {
+      writes.push({ sql, args });
+      return { meta: { changes: 1 } };
+    } }; } };
+  } } };
+  const context = { workspaceId: "workspace-safe", status: "healthy",
+    observedAt: "2026-12-05T12:00:00.000Z", confidence: "high", reasonCode: "barq_api_health_ok" };
+  const result = await executeGuardianSafeRecovery("record_health_observation", env, fetch, context);
+  assert.equal(result.status, "recorded");
+  assert.equal(result.verified, true);
+  assert.equal(result.mutation, "append_only");
+  assert.match(writes[0].sql, /^\s*INSERT INTO admin_platform_observations/);
+  assert.doesNotMatch(writes[0].sql, /^\\s*(UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE|ATTACH|DETACH)\\b/im);
+
+  const invalid = await executeGuardianSafeRecovery("record_health_observation", env, fetch,
+    { ...context, status: "deleted" });
+  assert.equal(invalid.status, "blocked");
+  assert.equal(invalid.attempted, false);
+  assert.equal(writes.length, 1);
+});
+
+test("Guardian safe recovery rejects an unconfigured health target before attempting network access", async () => {
+  let calls = 0;
+  const result = await executeGuardianSafeRecovery("probe_barq_api_health", {}, async () => {
+    calls++;
+    return { ok: true, status: 200 };
+  });
+  assert.equal(calls, 0);
+  assert.equal(result.status, "unknown");
+  assert.equal(result.attempted, false);
+  assert.equal(result.verified, false);
+  assert.equal(result.mutation, "none");
+  assert.equal(result.rollback, "not_required");
+});
+
+test("Guardian safe recovery never reports verification when bounded probe remains unhealthy", async () => {
+  let calls = 0;
+  const result = await executeGuardianSafeRecovery(
+    "probe_barq_api_health",
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => {
+      calls++;
+      return { ok: false, status: 503 };
+    }
+  );
+  assert.equal(calls, 2);
+  assert.equal(result.status, "down");
+  assert.equal(result.verified, false);
+  assert.equal(result.attempted, true);
+  assert.equal(result.mutation, "none");
+  assert.equal(result.rollback, "not_required");
+});
+
+test("Guardian policy allows only read-only automatic actions", () => {
+  assert.deepEqual(evaluateGuardianActionPolicy("probe_barq_api_health"), {
+    allowed: true, mode: "automatic_read_only", reasonCode: "guardian_read_only_action_allowed"
+  });
+  assert.deepEqual(evaluateGuardianActionPolicy("collect_mobile_diagnostics"), {
+    allowed: true, mode: "automatic_read_only", reasonCode: "guardian_read_only_action_allowed"
+  });
+  assert.deepEqual(evaluateGuardianActionPolicy("record_health_observation"), {
+    allowed: true, mode: "automatic_append_only", reasonCode: "guardian_append_only_action_allowed"
+  });
+  for (const action of ["restart_service", "delete_data", "change_secret", "database_migration", "deploy_production", "unknown"]) {
+    assert.deepEqual(evaluateGuardianActionPolicy(action), {
+      allowed: false, mode: "manual_approval_required", reasonCode: "guardian_mutation_requires_approval"
+    });
+  }
+});
 
 test("Brain chat provider defaults to Gemini and accepts only explicit Groq selection", () => {
   assert.deepEqual(validateBrainChatInput({ message: "hello" }), {
@@ -15,6 +148,500 @@ test("Brain chat provider defaults to Gemini and accepts only explicit Groq sele
   });
   assert.equal(validateBrainChatInput({ message: "hello", provider: "groq" }).value.provider, "groq");
   assert.equal(validateBrainChatInput({ message: "hello", provider: "unknown" }).ok, false);
+});
+
+test("shared BARQ Worker cron invokes Admin monitoring while preserving isolated job failures", async () => {
+  const writes = [];
+  const env = {
+    DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-shared" }] };
+            return { results: [] };
+          },
+          bind(...args) {
+            return {
+              async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; },
+              async first() { return null; }
+            };
+          }
+        };
+      }
+    },
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready"
+  };
+  const results = await runSharedAdminScheduled(
+    { scheduledTime: Date.parse("2026-12-05T12:15:00.000Z") },
+    env,
+    async () => ({ ok: true, status: 200 })
+  );
+  assert.equal(results.length, 2);
+  assert.equal(results[0].status, "fulfilled");
+  assert.equal(results[1].status, "fulfilled");
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].args[2], "healthy");
+});
+
+test("the deployed BARQ Worker cron delegates background checks to BARQ Admin without changing request routes", () => {
+  const source = readFileSync(new URL("../src/src/index.js", import.meta.url), "utf8");
+  const start = source.indexOf("async scheduled(_controller, env)");
+  const end = source.indexOf("async queue(batch, env)", start);
+  assert.ok(start >= 0 && end > start);
+  const scheduled = source.slice(start, end);
+  assert.match(scheduled, /BARQ Admin background monitoring/);
+  assert.match(scheduled, /runSharedAdminScheduled\(_controller, env\)/);
+  assert.match(source, /if \(requestPath === "\/admin" \|\| requestPath\.startsWith\("\/admin\/"\)\)/);
+});
+
+test("Guardian accepts only an HTTPS readiness endpoint without credentials or query strings", () => {
+  assert.equal(validateGuardianHealthUrl("https://barq-api-preview.up.railway.app/health/ready").ok, true);
+  for (const value of [
+    "http://barq-api-preview.up.railway.app/health/ready",
+    "https://user:pass@example.com/health/ready",
+    "https://example.com/health/ready?token=secret",
+    "https://example.com/",
+    "not-a-url"
+  ]) assert.equal(validateGuardianHealthUrl(value).ok, false, value);
+});
+
+test("Guardian retries one transient API 503 and accepts recovery", async () => {
+  let calls = 0;
+  const result = await probeBarqApiHealth(
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => {
+      calls++;
+      return calls === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
+    }
+  );
+  assert.equal(calls, 2);
+  assert.deepEqual(result, {
+    status: "healthy", reasonCode: "barq_api_health_ok", confidence: "high"
+  });
+});
+
+test("Guardian retries one transient network failure and accepts recovery", async () => {
+  let calls = 0;
+  const result = await probeBarqApiHealth(
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => {
+      calls++;
+      if (calls === 1) throw new TypeError("temporary network failure");
+      return { ok: true, status: 200 };
+    }
+  );
+  assert.equal(calls, 2);
+  assert.deepEqual(result, {
+    status: "healthy", reasonCode: "barq_api_health_ok", confidence: "high"
+  });
+});
+
+test("Guardian stops after two failed network probe attempts", async () => {
+  let calls = 0;
+  const result = await probeBarqApiHealth(
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => { calls++; throw new TypeError("network unavailable"); }
+  );
+  assert.equal(calls, 2);
+  assert.deepEqual(result, {
+    status: "down", reasonCode: "barq_api_health_unreachable", confidence: "high"
+  });
+});
+
+test("Guardian does not retry permanent client errors", async () => {
+  let calls = 0;
+  const result = await probeBarqApiHealth(
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => { calls++; return { ok: false, status: 404 }; }
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(result, {
+    status: "degraded", reasonCode: "barq_api_http_404", confidence: "high"
+  });
+});
+
+test("Guardian records a successful BARQ API readiness probe without affecting chat prompts", async () => {
+  const writes = [];
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-guardian" }] };
+            return { results: [] };
+          },
+          bind(...args) {
+            return {
+              async all() {
+                if (sql.includes("FROM admin_platform_incidents")) return { results: [] };
+                return { results: [] };
+              },
+              async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; }
+            };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env, new Date("2026-12-05T12:00:00.000Z"),
+    async (url, options) => {
+      assert.equal(url, env.BARQ_API_HEALTH_URL);
+      assert.equal(options.method, "GET");
+      assert.equal(options.redirect, "error");
+      return { ok: true, status: 200 };
+    }
+  );
+  assert.deepEqual(result, { processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 0 });
+  assert.equal(writes.length, 2);
+  assert.match(writes[0].sql, /source_id, status, scope/);
+  assert.equal(writes[0].args[2], "healthy");
+  assert.equal(writes[0].args[4], "high");
+  assert.match(writes[1].sql, /INSERT INTO admin_audit_events/);
+  assert.equal(writes[1].args[4], "guardian.policy.evaluated");
+  const policyAudit = JSON.parse(writes[1].args[7]);
+  assert.equal(policyAudit.decisions.length, 10);
+  assert.equal(policyAudit.decisions.filter(decision => decision.allowed).length, 5);
+  assert.equal(policyAudit.decisions.filter(decision => !decision.allowed).length, 5);
+  assert.equal(policyAudit.decisions.every(decision => decision.reasonCode), true);
+  assert.equal(policyAudit.decisions.some(decision => /secret|token|url/i.test(JSON.stringify(decision))), false);
+  assert.deepEqual(policyAudit.execution.diagnostics, {
+    status: "healthy", reasonCode: "mobile_diagnostics_collected", verified: true
+  });
+  assert.deepEqual(policyAudit.execution.healthProbe, {
+    status: "healthy", reasonCode: "barq_api_health_ok", attempted: true, verified: true
+  });
+  assert.deepEqual(policyAudit.execution.observation, {
+    status: "recorded", reasonCode: "guardian_observation_recorded",
+    verified: true, mutation: "append_only"
+  });
+  assert.deepEqual(policyAudit.execution.incident, {
+    status: "not_required", reasonCode: "guardian_incident_not_indicated",
+    attempted: false, verified: true, mutation: "none"
+  });
+  assert.deepEqual(policyAudit.execution.recovery, {
+    status: "reconciled", reasonCode: "guardian_incidents_resolved_after_health_recovery",
+    attempted: true, verified: true, mutation: "none", resolvedCount: 0
+  });
+
+  const ordinary = buildAssistantMessages(
+    { title: "مرحبا", description: "كيف حالك؟" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  assert.equal(ordinary.length, 2);
+  assert.match(ordinary[0].content, /No phase report requested/);
+  assert.doesNotMatch(ordinary[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
+});
+
+test("Guardian continues checking later workspaces when one audit write fails", async () => {
+  let auditAttempts = 0;
+  const observationWrites = [];
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) {
+              return { results: [{ id: "workspace-first" }, { id: "workspace-second" }] };
+            }
+            if (sql.includes("FROM barq_mobile_diagnostics")) return { results: [] };
+            return { results: [] };
+          },
+          bind(...args) {
+            return { async run() {
+              if (sql.includes("INSERT INTO admin_platform_observations")) {
+                observationWrites.push(args[1]);
+                return { meta: { changes: 1 } };
+              }
+              if (sql.includes("INSERT INTO admin_audit_events")) {
+                auditAttempts++;
+                if (auditAttempts === 1) throw new Error("audit sink temporarily unavailable");
+                return { meta: { changes: 1 } };
+              }
+              throw new Error("unexpected Guardian SQL");
+            } };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env,
+    new Date("2026-12-05T12:45:00.000Z"),
+    async () => ({ ok: true, status: 200 })
+  );
+  assert.deepEqual(result, {
+    processed: 1, considered: 2, mobileDiagnosticsAvailable: true,
+    mobileErrorCount: 0, auditFailures: 1
+  });
+  assert.deepEqual(observationWrites, ["workspace-first", "workspace-second"]);
+  assert.equal(auditAttempts, 2);
+});
+
+test("Guardian scheduler opens a critical incident after repeated API probe failures", async () => {
+  const writes = [];
+  let probeCalls = 0;
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-outage" }] };
+            if (sql.includes("FROM barq_mobile_diagnostics")) return { results: [] };
+            return { results: [] };
+          },
+          bind(...args) {
+            return {
+              async first() {
+                if (sql.includes("INSERT INTO admin_platform_incidents")) {
+                  writes.push({ sql, args });
+                  return { id: args[0], recurrence_count: 1, status: "open", severity: "critical" };
+                }
+                return null;
+              },
+              async run() {
+                writes.push({ sql, args });
+                return { meta: { changes: 1 } };
+              }
+            };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env, new Date("2026-12-05T13:00:00.000Z"),
+    async () => { probeCalls++; return { ok: false, status: 503 }; }
+  );
+  assert.equal(probeCalls, 2);
+  assert.equal(result.processed, 1);
+  const incident = writes.find(item => item.sql.includes("INSERT INTO admin_platform_incidents"));
+  const event = writes.find(item => item.sql.includes("INSERT INTO admin_platform_incident_events"));
+  const auditWrite = writes.find(item => item.sql.includes("INSERT INTO admin_audit_events"));
+  assert.ok(incident);
+  assert.ok(event);
+  assert.ok(auditWrite);
+  assert.equal(incident.args[4], "critical");
+  assert.equal(event.args[3], "alert.opened");
+  const auditDetails = JSON.parse(auditWrite.args[7]);
+  assert.equal(auditDetails.execution.incident.verified, true);
+  assert.equal(auditDetails.execution.incident.status, "open");
+});
+
+test("Guardian resolves only its own active incidents after a verified recovery", async () => {
+  const statements = [];
+  const env = { ADMIN_DB: {
+    async batch(items) {
+      statements.push(...items);
+      return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
+    },
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            sql, args,
+            async all() {
+              statements.push({ sql, args });
+              return { results: [{ id: "guardian-incident-1" }] };
+            }
+          };
+        }
+      };
+    }
+  } };
+  assert.deepEqual(evaluateGuardianActionPolicy("resolve_guardian_incidents"), {
+    allowed: true, mode: "automatic_verified_recovery",
+    reasonCode: "guardian_recovery_action_allowed"
+  });
+  const result = await executeGuardianSafeRecovery("resolve_guardian_incidents", env, fetch,
+    { workspaceId: "workspace-guardian", resolvedAt: "2026-12-05T13:30:00.000Z", probeVerified: true });
+  assert.equal(result.status, "reconciled");
+  assert.equal(result.verified, true);
+  assert.equal(result.resolvedCount, 1);
+  const select = statements[0];
+  assert.match(select.sql, /created_by = 'barq-brain-guardian'/);
+  assert.match(select.sql, /status IN \('open','acknowledged'\)/);
+  const update = statements[1];
+  const event = statements[2];
+  assert.match(update.sql, /SET status = 'resolved'/);
+  assert.match(update.sql, /resolved_by = 'barq-brain-guardian'/);
+  assert.match(event.sql, /INSERT INTO admin_platform_incident_events/);
+  assert.match(event.sql, /'incident.resolved'/);
+});
+
+test("Guardian does not resolve incidents from an unverified health probe", async () => {
+  let calls = 0;
+  const env = { ADMIN_DB: { prepare() { calls++; throw new Error("must not query"); } } };
+  const result = await executeGuardianSafeRecovery("resolve_guardian_incidents", env, fetch,
+    { workspaceId: "workspace-guardian", resolvedAt: "2026-12-05T13:30:00.000Z", probeVerified: false });
+  assert.equal(result.status, "blocked");
+  assert.equal(result.reasonCode, "guardian_recovery_requires_verified_health_probe");
+  assert.equal(result.attempted, false);
+  assert.equal(calls, 0);
+});
+
+test("Guardian refuses incident recovery without a valid workspace and timestamp", async () => {
+  let calls = 0;
+  const env = { ADMIN_DB: { prepare() { calls++; throw new Error("must not query"); } } };
+  const result = await executeGuardianSafeRecovery("resolve_guardian_incidents", env, fetch,
+    { workspaceId: "../other", resolvedAt: "not-a-date" });
+  assert.equal(result.status, "blocked");
+  assert.equal(result.attempted, false);
+  assert.equal(calls, 0);
+});
+
+test("Guardian records a deduplicated incident only for a verified degraded service", async () => {
+  const statements = [];
+  const env = { ADMIN_DB: {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          statements.push({ sql, args });
+          if (sql.includes("INSERT INTO admin_platform_incidents")) {
+            return { async first() {
+              return { id: args[0], recurrence_count: 1, status: "open", severity: "warning" };
+            } };
+          }
+          return { async run() { return { meta: { changes: 1 } }; } };
+        }
+      };
+    }
+  } };
+  assert.deepEqual(evaluateGuardianActionPolicy("record_guardian_incident"), {
+    allowed: true, mode: "automatic_incident_upsert", reasonCode: "guardian_incident_action_allowed"
+  });
+  const result = await executeGuardianSafeRecovery("record_guardian_incident", env, fetch,
+    { workspaceId: "workspace-guardian", status: "degraded", reasonCode: "barq_api_5xx",
+      observedAt: "2026-12-05T12:00:00.000Z" });
+  assert.equal(result.status, "open");
+  assert.equal(result.verified, true);
+  assert.equal(result.mutation, "incident_upsert_and_event_append");
+  assert.equal(statements.length, 2);
+  assert.match(statements[0].sql, /ON CONFLICT\(workspace_id, fingerprint\)/);
+  assert.match(statements[1].sql, /INSERT INTO admin_platform_incident_events/);
+  assert.equal(statements[0].args[1], "workspace-guardian");
+  assert.equal(statements[0].args[3], "barq_api");
+  assert.equal(statements[0].args[4], "warning");
+  assert.equal(statements[1].args[3], "alert.opened");
+});
+
+test("Guardian refuses to create incidents for healthy or invalid states", async () => {
+  let calls = 0;
+  const env = { ADMIN_DB: { prepare() { calls++; throw new Error("must not access DB"); } } };
+  const healthy = await executeGuardianSafeRecovery("record_guardian_incident", env, fetch,
+    { workspaceId: "workspace-guardian", status: "healthy", reasonCode: "ok",
+      observedAt: "2026-12-05T12:00:00.000Z" });
+  assert.equal(healthy.attempted, false);
+  assert.equal(healthy.reasonCode, "guardian_incident_context_invalid");
+  assert.equal(calls, 0);
+});
+
+test("Guardian audits failed observation writes without claiming a completed check", async () => {
+  const writes = [];
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-audit-failure" }] };
+            throw new Error("diagnostics table unavailable");
+          },
+          bind(...args) {
+            return { async run() {
+              if (sql.includes("INSERT INTO admin_platform_observations")) {
+                throw new Error("observation write unavailable");
+              }
+              writes.push({ sql, args });
+              return { meta: { changes: 1 } };
+            } };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env,
+    new Date("2026-12-05T12:30:00.000Z"),
+    async () => ({ ok: true, status: 200 })
+  );
+  assert.deepEqual(result, {
+    processed: 0, considered: 1, mobileDiagnosticsAvailable: false, mobileErrorCount: 0
+  });
+  assert.equal(writes.length, 1);
+  assert.match(writes[0].sql, /INSERT INTO admin_audit_events/);
+  const details = JSON.parse(writes[0].args[7]);
+  assert.equal(details.execution.diagnostics.verified, false);
+  assert.equal(details.execution.healthProbe.verified, true);
+  assert.equal(details.execution.observation.reasonCode, "guardian_observation_write_failed");
+  assert.equal(details.execution.observation.verified, false);
+});
+
+test("Guardian detects mobile app failures even when the API probe target is not configured", async () => {
+  const down = await probeBarqApiHealth(
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => { throw new Error("network unavailable"); }
+  );
+  assert.deepEqual(down, {
+    status: "down", reasonCode: "barq_api_health_unreachable", confidence: "high"
+  });
+  const writes = [];
+  const result = await runScheduledGuardianChecks({
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-mobile" }] };
+            return { results: [{ area: "chat", total: 2 }, { area: "media", total: 1 }] };
+          },
+          bind(...args) {
+            return { async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; } };
+          }
+        };
+      }
+    }
+  });
+  assert.deepEqual(result, {
+    processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 3
+  });
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].args[1], "workspace-mobile");
+  assert.equal(writes[0].args[2], "degraded");
+  assert.equal(writes[0].args[4], "high");
+  assert.equal(writes[0].args[5], "barq_mobile_chat_media_errors_15m");
+});
+
+test("Guardian does not downgrade platform health for one isolated mobile error", async () => {
+  const writes = [];
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-isolated" }] };
+            return { results: [{ area: "chat", total: 1 }] };
+          },
+          bind(...args) {
+            return { async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; } };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env,
+    new Date("2026-12-05T12:00:00.000Z"),
+    async () => ({ ok: true, status: 200 })
+  );
+  assert.equal(result.mobileErrorCount, 1);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].args[2], "healthy");
+  assert.equal(writes[0].args[5], "barq_api_health_ok");
 });
 
 test("BARQ Brain scopes roadmap context to the requested project and preserves ordinary replies", () => {
@@ -1739,4 +2366,129 @@ test("platform audit listing is searchable, bounded, paginated, and omits actor 
   assert.match(route, /target_id/);
   assert.doesNotMatch(route, /actor_subject|actor_device_id|password|token|private_messages|media/);
   assert.match(route, /invalid_audit_query/);
+});
+
+
+test("Guardian scheduled run is limited to health reads and append-only audit observations", async () => {
+  const statements = [];
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        statements.push(String(sql).replace(/\s+/g, " ").trim());
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-guardian-safe" }] };
+            return { results: [] };
+          },
+          bind() {
+            return {
+              async run() { return { meta: { changes: 1 } }; },
+              async first() { return null; }
+            };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env,
+    new Date("2026-12-05T12:15:00.000Z"),
+    async () => ({ ok: true, status: 200 })
+  );
+  assert.equal(result.processed, 1);
+  assert.equal(statements.some(sql => /\b(UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE|ATTACH|DETACH)\b/i.test(sql)), false);
+  assert.equal(statements.some(sql => /INSERT INTO admin_platform_observations/i.test(sql)), true);
+  assert.equal(statements.some(sql => /INSERT INTO admin_audit_events/i.test(sql)), true);
+  assert.equal(statements.every(sql => /^SELECT\b/i.test(sql) ||
+    /^INSERT INTO (admin_platform_observations|admin_audit_events)\b/i.test(sql)), true);
+});
+
+
+test("Guardian refuses client-asserted repair CI, verification, and rollback evidence", () => {
+  for (const eventType of ["tests.completed", "verification.passed", "verification.failed", "rollback.recorded"]) {
+    assert.deepEqual(guardianRepairEvidencePolicy(eventType), {
+      allowed: false,
+      reasonCode: "brain_repair_ci_attestation_unavailable"
+    });
+  }
+  assert.deepEqual(guardianRepairEvidencePolicy("repair.blocked"), {
+    allowed: true,
+    reasonCode: "brain_repair_event_recordable"
+  });
+  for (const eventType of ["tests.started", "branch.created"]) {
+    assert.deepEqual(guardianRepairEvidencePolicy(eventType), {
+      allowed: false,
+      reasonCode: "brain_repair_event_not_client_recordable"
+    });
+  }
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  assert.match(source, /brain_repair_github_integration_unavailable/);
+});
+
+
+test("Guardian CI status endpoint derives its commit from the trusted branch, not request input", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('url.pathname === "/v1/brain/guardian/ci"');
+  assert.notEqual(start, -1);
+  const routeEnd = source.indexOf("\n  }", start);
+  const route = source.slice(start, routeEnd === -1 ? start + 1200 : routeEnd);
+  assert.match(route, /verifyGuardianBranchCi\(fetch, token\)/);
+  assert.match(route, /GITHUB_READONLY_TOKEN/);
+  assert.doesNotMatch(route, /readJson\(request\)|commitSha\s*=\s*body/);
+  assert.match(route, /brain\.guardian\.ci_checked/);
+});
+
+
+test("Guardian GitHub App repair routes are owner-authenticated, disabled by default, and audit each action", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  assert.match(source, /import \{ createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest \} from "\.\/guardian_github_app\.js"/);
+  assert.match(source, /const guardianAppEnabled = Boolean\(guardianGitHubEnv\.GITHUB_APP_USER_ACCESS_TOKEN\)/);
+  for (const route of [
+    "/v1/brain/guardian/repairs/branch",
+    "/v1/brain/guardian/repairs/commit",
+    "/v1/brain/guardian/repairs/pull-request"
+  ]) {
+    const start = source.indexOf('url.pathname === "' + route + '"');
+    assert.notEqual(start, -1, route);
+    const end = source.indexOf("\n  }", start);
+    const block = source.slice(start, end < 0 ? start + 1400 : end);
+    assert.match(block, /guardianAppEnabled/);
+    assert.match(block, /await audit\(/);
+  }
+  const authGate = source.indexOf("const actor = await verifyOwnerToken(request, env)");
+  assert.ok(authGate >= 0);
+  assert.ok(authGate < source.indexOf('url.pathname === "/v1/brain/guardian/repairs/branch"'));
+  const execute = source.indexOf('url.pathname === "/v1/brain/guardian/repairs/execute"');
+  const verify = source.indexOf('url.pathname === "/v1/brain/guardian/repairs/verify"');
+  assert.ok(execute > authGate && verify > execute);
+  assert.match(source.slice(execute, verify), /body\?\.approved !== true/);
+  const propose = source.indexOf('url.pathname === "/v1/brain/guardian/repairs/propose"');
+  assert.ok(propose > authGate && propose < execute);
+  assert.match(source.slice(propose, execute),
+    /!\["diagnosed", "repair_proposed"\]\.includes\(diagnosis\.status\)/);
+  assert.match(source.slice(execute, verify),
+    /!\["diagnosed", "repair_proposed"\]\.includes\(diagnosis\.status\)/);
+  assert.match(source.slice(verify, source.indexOf('url.pathname === "/v1/brain/guardian/repairs/branch"', verify)),
+    /verifyGuardianRepairBranchCi/);
+  assert.match(source.slice(verify), /closeGuardianRepairPullRequest/);
+});
+
+
+test("Guardian GitHub device linking is owner-authenticated, repository-fixed, and disconnectable", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const authGate = source.indexOf("const actor = await verifyOwnerToken(request, env)");
+  const start = source.indexOf('url.pathname === "/v1/brain/guardian/github/connect/start"');
+  const poll = source.indexOf('url.pathname === "/v1/brain/guardian/github/connect/poll"');
+  const status = source.indexOf('url.pathname === "/v1/brain/guardian/github/status"');
+  const disconnect = source.indexOf('url.pathname === "/v1/brain/guardian/github/connect"');
+  assert.ok(authGate >= 0 && start > authGate && poll > authGate && status > authGate && disconnect > authGate);
+  assert.match(source, /encryptAdminAiProviderSecret\(flow\.deviceCode/);
+  assert.match(source, /const credential = \{[\s\S]*accessToken: polled\.accessToken/);
+  assert.match(source, /encryptAdminAiProviderSecret\(JSON\.stringify\(credential\)/);
+  assert.match(source, /refreshGuardianGitHubAccessToken/);
+  assert.match(source, /verifyGuardianGitHubRepositoryAccess\(polled\.accessToken\)/);
+  assert.match(source, /guardian_github_device_sessions/);
+  assert.match(source, /guardian_github_credentials/);
+  assert.match(source, /GITHUB_APP_USER_ACCESS_TOKEN/);
 });

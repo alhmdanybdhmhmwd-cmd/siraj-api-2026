@@ -1,4 +1,4 @@
-import adminWorker from "./worker.js";
+import adminWorker, { runScheduledPlatformChecks, runScheduledGuardianChecks } from "./worker.js";
 import { createRoutedAdminAiProvider } from "./ai_provider_secrets.js";
 
 const ADMIN_PREFIX = "/admin";
@@ -23,6 +23,23 @@ export function createSharedAdminEnvironment(env) {
     BARQ_ADMIN_AI_MODEL: "gemini-3.8-flash",
     BARQ_ADMIN_RUNTIME_MODE: "shared"
   };
+}
+
+export async function runSharedAdminScheduled(controller, env, fetchImpl = fetch) {
+  const sharedEnv = createSharedAdminEnvironment(env);
+  const scheduledAt = new Date(controller?.scheduledTime ?? Date.now());
+  const results = await Promise.allSettled([
+    runScheduledPlatformChecks(sharedEnv, scheduledAt),
+    runScheduledGuardianChecks(sharedEnv, scheduledAt, fetchImpl)
+  ]);
+  for (const [index, result] of results.entries()) {
+    if (result.status === "rejected") {
+      console.error(index === 0
+        ? "BARQ Admin scheduled platform checks failed:"
+        : "BARQ Brain Guardian check failed:", result.reason?.name || "Error");
+    }
+  }
+  return results;
 }
 
 export async function handleSharedAdminRequest(request, env) {

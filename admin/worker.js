@@ -1,5 +1,9 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
-import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
+import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
+import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
+import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian_ci.js";
+import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest } from "./guardian_github_app.js";
+import { generateGuardianRepairProposal } from "./guardian_repair_engine.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -199,6 +203,20 @@ export function validateBrainRepairBranchInput(value) {
     return { ok: false, error: "invalid_brain_repair_branch" };
   }
   return { ok: true, value: { branchName, baseSha: baseSha.toLowerCase(), headSha: headSha.toLowerCase() } };
+}
+
+export function guardianRepairEvidencePolicy(eventType) {
+  // Client-submitted events are not proof that GitHub created a branch, ran CI,
+  // verified a patch, or rolled it back. Keep those transitions closed until a
+  // trusted GitHub Actions attestation is wired into this API.
+  const type = String(eventType || "");
+  if (["tests.completed", "verification.passed", "verification.failed", "rollback.recorded"].includes(type)) {
+    return { allowed: false, reasonCode: "brain_repair_ci_attestation_unavailable" };
+  }
+  if (type === "repair.blocked") {
+    return { allowed: true, reasonCode: "brain_repair_event_recordable" };
+  }
+  return { allowed: false, reasonCode: "brain_repair_event_not_client_recordable" };
 }
 
 export function validateBrainRepairEventInput(value) {
@@ -1213,6 +1231,20 @@ function getAdminAiProvider(env) {
   return createRoutedAdminAiProvider(env);
 }
 
+async function guardianGitHubStorageReady(env, workspaceId) {
+  try {
+    await env.ADMIN_DB.prepare(
+      "SELECT workspace_id FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
+    ).bind(workspaceId).first();
+    await env.ADMIN_DB.prepare(
+      "SELECT workspace_id FROM admin_guardian_github_device_sessions WHERE workspace_id = ? LIMIT 1"
+    ).bind(workspaceId).first();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function hasConfiguredAdminAi(env, workspaceId) {
   const provider = getAdminAiProvider(env);
   if (!provider) return false;
@@ -1775,6 +1807,357 @@ async function handle(request, env) {
     return response({ diagnosis, evidence: evidence.results || [] }, 200, allowedOrigin);
   }
 
+  if (request.method === "GET" && url.pathname === "/v1/brain/guardian/ci") {
+    // CI evidence is resolved from the server-trusted Guardian branch ref. The
+    // client cannot supply a commit SHA, workflow result, or success assertion.
+    const token = typeof env.GITHUB_READONLY_TOKEN === "string" ? env.GITHUB_READONLY_TOKEN : null;
+    const verification = await verifyGuardianBranchCi(fetch, token);
+    await audit(env, workspace, actor, "brain.guardian.ci_checked", "guardian_ci",
+      verification.ok ? verification.evidence[0]?.commitSha || "unknown" : "unverified",
+      { ok: verification.ok, reasonCode: verification.reasonCode || "github_ci_verified",
+        workflowCount: verification.ok ? 3 : 0 });
+    return response({
+      ok: verification.ok,
+      branch: verification.branch || "feat/barq-brain-guardian-autonomy-2026-12-05",
+      reasonCode: verification.reasonCode || "github_ci_verified",
+      evidence: verification.ok ? verification.evidence : []
+    }, verification.ok ? 200 : 503, allowedOrigin);
+  }
+
+  if (request.method === "GET" && url.pathname === "/v1/brain/guardian/github/status") {
+    if (!await guardianGitHubStorageReady(env, workspace)) {
+      return response({ error: "guardian_github_storage_migration_required", connected: false }, 503, allowedOrigin);
+    }
+    const linked = await env.ADMIN_DB.prepare(
+      "SELECT github_login, connected_at FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
+    ).bind(workspace).first();
+    return response({ connected: Boolean(linked), login: linked?.github_login || null,
+      connectedAt: linked?.connected_at || null, repository: "alhmdanybdhmhmwd-cmd/siraj-api-2026" }, 200, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/github/connect/start") {
+    if (!await guardianGitHubStorageReady(env, workspace)) {
+      return response({ error: "guardian_github_storage_migration_required" }, 503, allowedOrigin);
+    }
+    if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
+      return response({ error: "guardian_github_encryption_unavailable" }, 503, allowedOrigin);
+    }
+    const flow = await startGuardianGitHubDeviceFlow(env.GITHUB_APP_CLIENT_ID);
+    if (!flow.ok) return response(flow, 503, allowedOrigin);
+    const encrypted = await encryptAdminAiProviderSecret(flow.deviceCode, env.BARQ_ADMIN_JWT_SECRET);
+    const expiresAt = new Date(Date.now() + flow.expiresIn * 1000).toISOString();
+    await env.ADMIN_DB.prepare(`
+      INSERT INTO admin_guardian_github_device_sessions
+        (workspace_id, ciphertext, nonce, key_version, user_code, expires_at, poll_interval_seconds, last_polled_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+      ON CONFLICT(workspace_id) DO UPDATE SET
+        ciphertext = excluded.ciphertext, nonce = excluded.nonce,
+        key_version = excluded.key_version, user_code = excluded.user_code,
+        expires_at = excluded.expires_at, poll_interval_seconds = excluded.poll_interval_seconds,
+        last_polled_at = NULL, created_at = CURRENT_TIMESTAMP
+    `).bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
+      flow.userCode, expiresAt, flow.interval).run();
+    await audit(env, workspace, actor, "brain.guardian.github_link_started", "guardian_github", "device_flow", {});
+    return response({ ok: true, userCode: flow.userCode, verificationUri: flow.verificationUri,
+      expiresIn: flow.expiresIn, interval: flow.interval }, 200, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/github/connect/poll") {
+    if (!await guardianGitHubStorageReady(env, workspace)) {
+      return response({ error: "guardian_github_storage_migration_required" }, 503, allowedOrigin);
+    }
+    if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
+      return response({ error: "guardian_github_encryption_unavailable" }, 503, allowedOrigin);
+    }
+    const pending = await env.ADMIN_DB.prepare(
+      "SELECT ciphertext, nonce, key_version, expires_at, poll_interval_seconds, last_polled_at FROM admin_guardian_github_device_sessions WHERE workspace_id = ? LIMIT 1"
+    ).bind(workspace).first();
+    if (!pending) return response({ error: "guardian_github_no_pending_link" }, 404, allowedOrigin);
+    if (Date.parse(pending.expires_at) <= Date.now()) {
+      await env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_device_sessions WHERE workspace_id = ?").bind(workspace).run();
+      return response({ error: "guardian_github_code_expired" }, 410, allowedOrigin);
+    }
+    const lastPolled = pending.last_polled_at ? Date.parse(pending.last_polled_at) : 0;
+    const waitMs = pending.poll_interval_seconds * 1000 - (Date.now() - lastPolled);
+    if (waitMs > 0) return response({ ok: true, status: "waiting", retryAfterSeconds: Math.ceil(waitMs / 1000) }, 200, allowedOrigin);
+    await env.ADMIN_DB.prepare(
+      "UPDATE admin_guardian_github_device_sessions SET last_polled_at = ? WHERE workspace_id = ?"
+    ).bind(new Date().toISOString(), workspace).run();
+    let deviceCode;
+    try { deviceCode = await decryptAdminAiProviderSecret(pending, env.BARQ_ADMIN_JWT_SECRET); }
+    catch { return response({ error: "guardian_github_pending_session_invalid" }, 503, allowedOrigin); }
+    const polled = await pollGuardianGitHubDeviceFlow(env.GITHUB_APP_CLIENT_ID, deviceCode);
+    if (!polled.ok) {
+      if (polled.reasonCode === "guardian_github_code_expired" || polled.reasonCode === "guardian_github_access_denied") {
+        await env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_device_sessions WHERE workspace_id = ?").bind(workspace).run();
+      }
+      return response(polled, 400, allowedOrigin);
+    }
+    if (polled.status === "pending" || polled.status === "slow_down") {
+      if (polled.status === "slow_down") await env.ADMIN_DB.prepare(
+        "UPDATE admin_guardian_github_device_sessions SET poll_interval_seconds = poll_interval_seconds + 5 WHERE workspace_id = ?"
+      ).bind(workspace).run();
+      return response({ ok: true, status: polled.status,
+        retryAfterSeconds: polled.status === "slow_down" ? pending.poll_interval_seconds + 5 : pending.poll_interval_seconds }, 200, allowedOrigin);
+    }
+    const verified = await verifyGuardianGitHubRepositoryAccess(polled.accessToken);
+    if (!verified.ok) return response(verified, 403, allowedOrigin);
+    const credential = {
+      accessToken: polled.accessToken,
+      refreshToken: polled.refreshToken,
+      accessExpiresAt: polled.accessExpiresIn ? new Date(Date.now() + polled.accessExpiresIn * 1000).toISOString() : null,
+      refreshExpiresAt: polled.refreshExpiresIn ? new Date(Date.now() + polled.refreshExpiresIn * 1000).toISOString() : null
+    };
+    const encrypted = await encryptAdminAiProviderSecret(JSON.stringify(credential), env.BARQ_ADMIN_JWT_SECRET);
+    await env.ADMIN_DB.prepare(`
+      INSERT INTO admin_guardian_github_credentials
+        (workspace_id, ciphertext, nonce, key_version, github_user_id, github_login)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(workspace_id) DO UPDATE SET
+        ciphertext = excluded.ciphertext, nonce = excluded.nonce,
+        key_version = excluded.key_version, github_user_id = excluded.github_user_id,
+        github_login = excluded.github_login, connected_at = CURRENT_TIMESTAMP,
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
+      verified.userId, verified.login).run();
+    await env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_device_sessions WHERE workspace_id = ?").bind(workspace).run();
+    await audit(env, workspace, actor, "brain.guardian.github_linked", "guardian_github", String(verified.userId),
+      { repository: verified.repository });
+    return response({ ok: true, status: "connected", login: verified.login, repository: verified.repository }, 200, allowedOrigin);
+  }
+
+  if (request.method === "DELETE" && url.pathname === "/v1/brain/guardian/github/connect") {
+    if (!await guardianGitHubStorageReady(env, workspace)) {
+      return response({ error: "guardian_github_storage_migration_required" }, 503, allowedOrigin);
+    }
+    await env.ADMIN_DB.batch([
+      env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_credentials WHERE workspace_id = ?").bind(workspace),
+      env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_device_sessions WHERE workspace_id = ?").bind(workspace)
+    ]);
+    await audit(env, workspace, actor, "brain.guardian.github_unlinked", "guardian_github", "owner_request", {});
+    return response({ ok: true, connected: false }, 200, allowedOrigin);
+  }
+
+  let linkedGithub = null;
+  try {
+    linkedGithub = await env.ADMIN_DB.prepare(
+      "SELECT ciphertext, nonce, key_version, github_user_id, github_login FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
+    ).bind(workspace).first();
+  } catch {
+    console.error("BARQ Guardian GitHub storage migration is unavailable");
+  }
+  let guardianGitHubEnv = env;
+  if (linkedGithub && typeof env.BARQ_ADMIN_JWT_SECRET === "string" && env.BARQ_ADMIN_JWT_SECRET.length >= 32) {
+    try {
+      const stored = await decryptAdminAiProviderSecret(linkedGithub, env.BARQ_ADMIN_JWT_SECRET);
+      let credential;
+      try { credential = JSON.parse(stored); }
+      catch { credential = { accessToken: stored, refreshToken: null, accessExpiresAt: null, refreshExpiresAt: null }; }
+      let accessToken = credential?.accessToken;
+      const accessExpiry = credential?.accessExpiresAt ? Date.parse(credential.accessExpiresAt) : Infinity;
+      if (typeof accessToken === "string" && accessToken.length >= 20 &&
+          accessExpiry <= Date.now() + 5 * 60 * 1000) {
+        if (typeof credential.refreshToken === "string" &&
+            Date.parse(credential.refreshExpiresAt || "") > Date.now()) {
+          const refreshed = await refreshGuardianGitHubAccessToken(env.GITHUB_APP_CLIENT_ID, credential.refreshToken);
+          if (refreshed.ok) {
+            const refreshedAccess = await verifyGuardianGitHubRepositoryAccess(refreshed.accessToken);
+            if (refreshedAccess.ok) {
+              credential = {
+                accessToken: refreshed.accessToken,
+                refreshToken: refreshed.refreshToken,
+                accessExpiresAt: new Date(Date.now() + refreshed.accessExpiresIn * 1000).toISOString(),
+                refreshExpiresAt: new Date(Date.now() + refreshed.refreshExpiresIn * 1000).toISOString()
+              };
+              const encrypted = await encryptAdminAiProviderSecret(JSON.stringify(credential), env.BARQ_ADMIN_JWT_SECRET);
+              await env.ADMIN_DB.prepare("UPDATE admin_guardian_github_credentials SET ciphertext = ?, nonce = ?, key_version = ?, github_user_id = ?, github_login = ?, updated_at = CURRENT_TIMESTAMP WHERE workspace_id = ?")
+                .bind(encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion, refreshedAccess.userId, refreshedAccess.login, workspace).run();
+              accessToken = refreshed.accessToken;
+            } else {
+              accessToken = null;
+            }
+          } else {
+            accessToken = null;
+          }
+        } else {
+          accessToken = null;
+        }
+      }
+      if (typeof accessToken === "string" && accessToken.length >= 20) {
+        guardianGitHubEnv = { ...env, GITHUB_APP_USER_ACCESS_TOKEN: accessToken };
+      }
+    } catch {
+      guardianGitHubEnv = env;
+    }
+  }
+  const guardianAppEnabled = Boolean(guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN) ||
+    env.BARQ_GUARDIAN_GITHUB_APP_ENABLED === "true";
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/propose") {
+    const body = await readJson(request);
+    const diagnosisId = typeof body?.diagnosisId === "string" ? body.diagnosisId : "";
+    if (!/^[0-9a-f-]{36}$/i.test(diagnosisId)) {
+      return response({ error: "guardian_repair_invalid_diagnosis" }, 400, allowedOrigin);
+    }
+    try {
+      const diagnosis = await env.ADMIN_DB.prepare(
+        "SELECT project_key, cause_code, summary, status FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
+      ).bind(diagnosisId, workspace).first();
+      if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
+      if (!["diagnosed", "repair_proposed"].includes(diagnosis.status)) return response({ error: "brain_diagnosis_not_ready" }, 409, allowedOrigin);
+      const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
+      const result = await generateGuardianRepairProposal({
+        provider: getAdminAiProvider(env),
+        model,
+        diagnosis
+      });
+      await audit(env, workspace, actor, "brain.guardian.repair_proposal_generated",
+        "brain_diagnosis", diagnosisId,
+        { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_proposal_ready",
+          fileCount: result.ok ? result.proposal.files.length : 0, model });
+      return response(result, result.ok ? 200 : 502, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Guardian repair proposal failed");
+      return response({ error: "guardian_repair_proposal_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/execute") {
+    const body = await readJson(request);
+    if (body?.approved !== true) {
+      return response({ error: "guardian_repair_owner_approval_required" }, 403, allowedOrigin);
+    }
+    if (!guardianAppEnabled) {
+      return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
+    }
+    const diagnosisId = typeof body?.diagnosisId === "string" ? body.diagnosisId : "";
+    if (!/^[0-9a-f-]{36}$/i.test(diagnosisId)) {
+      return response({ error: "guardian_repair_invalid_diagnosis" }, 400, allowedOrigin);
+    }
+    try {
+      const diagnosis = await env.ADMIN_DB.prepare(
+        "SELECT project_key, cause_code, summary, status FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
+      ).bind(diagnosisId, workspace).first();
+      if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
+      if (!["diagnosed", "repair_proposed"].includes(diagnosis.status)) return response({ error: "brain_diagnosis_not_ready" }, 409, allowedOrigin);
+
+      const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
+      const proposal = await generateGuardianRepairProposal({
+        provider: getAdminAiProvider(env), model, diagnosis
+      });
+      if (!proposal.ok) {
+        await audit(env, workspace, actor, "brain.guardian.repair_generation_blocked",
+          "brain_diagnosis", diagnosisId, { reasonCode: proposal.reasonCode, model });
+        return response({ error: proposal.reasonCode }, 422, allowedOrigin);
+      }
+
+      const branch = await createGuardianRepairBranch(guardianGitHubEnv, proposal.proposal.slug);
+      if (!branch.ok) {
+        await audit(env, workspace, actor, "brain.guardian.repair_branch_failed",
+          "brain_diagnosis", diagnosisId, { reasonCode: branch.reasonCode || "github_branch_unavailable" });
+        return response({ error: branch.reasonCode || "github_branch_unavailable" }, 503, allowedOrigin);
+      }
+
+      const commit = await commitGuardianRepair(guardianGitHubEnv, {
+        slug: proposal.proposal.slug,
+        expectedHeadSha: branch.baseSha,
+        files: proposal.proposal.files
+      });
+      if (!commit.ok) {
+        await audit(env, workspace, actor, "brain.guardian.repair_commit_failed",
+          "guardian_repair", branch.branch, { reasonCode: commit.reasonCode || "github_commit_unavailable" });
+        return response({ error: commit.reasonCode || "github_commit_unavailable",
+          branch: branch.branch, baseSha: branch.baseSha }, 503, allowedOrigin);
+      }
+
+      const pullRequest = await openGuardianRepairPullRequest(guardianGitHubEnv, proposal.proposal.slug);
+      await audit(env, workspace, actor, "brain.guardian.repair_execution_submitted",
+        "guardian_repair", branch.branch, {
+          model, fileCount: proposal.proposal.files.length, commitSha: commit.commitSha,
+          pullRequestCreated: pullRequest.ok, pullRequestNumber: pullRequest.ok ? pullRequest.number : null,
+          reasonCode: pullRequest.ok ? "guardian_repair_draft_pr_opened" :
+            (pullRequest.reasonCode || "github_pull_request_unavailable")
+        });
+      return response({
+        ok: true,
+        status: pullRequest.ok ? "awaiting_ci" : "commit_created_pr_pending",
+        branch: branch.branch, baseSha: branch.baseSha, commitSha: commit.commitSha,
+        pullRequest: pullRequest.ok ? { number: pullRequest.number, url: pullRequest.url, draft: true } : null,
+        fileCount: proposal.proposal.files.length,
+        note: "No merge or deployment was performed. CI verification must pass before any completion claim."
+      }, 201, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Guardian approved repair execution failed");
+      return response({ error: classifyAdminAiError(error) === "admin_ai_provider_not_configured"
+        ? "admin_ai_provider_not_configured" : "guardian_repair_execution_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/verify") {
+    const body = await readJson(request);
+    const slug = typeof body?.slug === "string" ? body.slug : "";
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
+      return response({ error: "guardian_repair_invalid_slug" }, 400, allowedOrigin);
+    }
+    const token = typeof guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN === "string"
+      ? guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN : null;
+    const verification = await verifyGuardianRepairBranchCi(slug, fetch, token);
+    let rollback = null;
+    if (!verification.ok &&
+        ["github_ci_workflow_failed", "github_ci_job_failed"].includes(verification.reasonCode)) {
+      rollback = await closeGuardianRepairPullRequest(guardianGitHubEnv, slug);
+      await audit(env, workspace, actor, "brain.guardian.repair_rollback_attempted",
+        "guardian_repair", "barq-brain/repair/" + slug, {
+          reasonCode: verification.reasonCode,
+          closedDraftPullRequest: rollback.ok,
+          rollbackReasonCode: rollback.reasonCode || "guardian_repair_draft_pr_closed"
+        });
+    }
+    await audit(env, workspace, actor, "brain.guardian.repair_ci_checked",
+      "guardian_repair", "barq-brain/repair/" + slug, {
+        ok: verification.ok,
+        reasonCode: verification.reasonCode,
+        evidenceCount: verification.ok ? verification.evidence.length : 0
+      });
+    return response({
+      ...verification,
+      ...(rollback ? { rollback: {
+        ok: rollback.ok, draftPullRequestClosed: rollback.ok,
+        reasonCode: rollback.reasonCode || "guardian_repair_draft_pr_closed"
+      } } : {})
+    }, verification.ok ? 200 : 409, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/branch") {
+    if (!guardianAppEnabled) return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
+    const body = await readJson(request);
+    const result = await createGuardianRepairBranch(guardianGitHubEnv, body?.slug);
+    await audit(env, workspace, actor, "brain.guardian.repair_branch_created", "guardian_repair",
+      result.ok ? result.branch : "unavailable",
+      { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_branch_created" });
+    return response(result, result.ok ? 201 : 503, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/commit") {
+    if (!guardianAppEnabled) return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
+    const body = await readJson(request);
+    const result = await commitGuardianRepair(guardianGitHubEnv, body);
+    await audit(env, workspace, actor, "brain.guardian.repair_commit_created", "guardian_repair",
+      result.ok ? result.commitSha : "unavailable",
+      { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_commit_created",
+        fileCount: result.ok ? body.files.length : 0 });
+    return response(result, result.ok ? 201 : 400, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/pull-request") {
+    if (!guardianAppEnabled) return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
+    const body = await readJson(request);
+    const result = await openGuardianRepairPullRequest(guardianGitHubEnv, body?.slug);
+    await audit(env, workspace, actor, "brain.guardian.repair_pr_opened", "guardian_repair",
+      result.ok ? String(result.number) : "unavailable",
+      { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_pr_opened" });
+    return response(result, result.ok ? 201 : 503, allowedOrigin);
+  }
+
   if (request.method === "POST" && url.pathname === "/v1/brain/repairs") {
     const parsed = validateBrainRepairPlanInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
@@ -1848,26 +2231,7 @@ async function handle(request, env) {
   if (request.method === "POST" && brainBranchMatch) {
     const parsed = validateBrainRepairBranchInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
-    const planId = brainBranchMatch[1], item = parsed.value;
-    try {
-      const changed = await env.ADMIN_DB.prepare(`UPDATE admin_brain_repair_plans
-        SET status = 'branch_created', branch_name = ?, base_sha = ?, head_sha = ?,
-          updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND workspace_id = ? AND status = 'proposed'
-        RETURNING id, diagnosis_id, branch_name, base_sha, head_sha, status`)
-        .bind(item.branchName, item.baseSha, item.headSha, planId, workspace).first();
-      if (!changed) return response({ error: "brain_repair_plan_not_ready" }, 409, allowedOrigin);
-      await env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
-        (id, workspace_id, repair_plan_id, event_type, commit_sha, created_by)
-        VALUES (?, ?, ?, 'branch.created', ?, ?)`)
-        .bind(crypto.randomUUID(), workspace, planId, item.headSha || item.baseSha, actor.subject).run();
-      await audit(env, workspace, actor, "brain.repair.branch_recorded", "brain_repair_plan", planId,
-        { branchName: item.branchName, baseSha: item.baseSha.slice(0, 12) });
-      return response({ repairPlan: changed }, 200, allowedOrigin);
-    } catch (error) {
-      console.error("BARQ Brain branch record failed");
-      return response({ error: "brain_repair_branch_unavailable" }, 503, allowedOrigin);
-    }
+    return response({ error: "brain_repair_github_integration_unavailable" }, 503, allowedOrigin);
   }
 
   const brainRepairEventMatch = url.pathname.match(/^\/v1\/brain\/repairs\/([0-9a-f-]{36})\/events$/i);
@@ -1875,6 +2239,8 @@ async function handle(request, env) {
     const parsed = validateBrainRepairEventInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
     const planId = brainRepairEventMatch[1], item = parsed.value;
+    const evidencePolicy = guardianRepairEvidencePolicy(item.eventType);
+    if (!evidencePolicy.allowed) return response({ error: evidencePolicy.reasonCode }, 503, allowedOrigin);
     try {
       const plan = await env.ADMIN_DB.prepare(
         "SELECT id, diagnosis_id, status FROM admin_brain_repair_plans WHERE id = ? AND workspace_id = ?"
@@ -3890,6 +4256,408 @@ export async function processAdminDeadLetterMessage(message, env) {
   }
 }
 
+export function validateGuardianHealthUrl(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw || raw.length > 2048) return { ok: false, error: "guardian_health_url_not_configured" };
+  let parsed;
+  try { parsed = new URL(raw); } catch { return { ok: false, error: "invalid_guardian_health_url" }; }
+  if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password ||
+      parsed.search || parsed.hash || parsed.pathname !== "/health/ready" ||
+      (parsed.port && parsed.port !== "443")) {
+    return { ok: false, error: "invalid_guardian_health_url" };
+  }
+  return { ok: true, url: parsed.toString() };
+}
+
+export async function probeBarqApiHealth(env, fetchImpl = fetch) {
+  const configured = validateGuardianHealthUrl(env?.BARQ_API_HEALTH_URL);
+  if (!configured.ok) {
+    return { status: "unknown", reasonCode: configured.error, confidence: "none" };
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const result = await fetchImpl(configured.url, {
+        method: "GET",
+        redirect: "error",
+        headers: { accept: "application/json" },
+        signal: controller.signal
+      });
+      if (result.ok) return { status: "healthy", reasonCode: "barq_api_health_ok", confidence: "high" };
+      if (result.status >= 500 && attempt === 0) continue;
+      return {
+        status: result.status >= 500 ? "down" : "degraded",
+        reasonCode: "barq_api_http_" + String(result.status),
+        confidence: "high"
+      };
+    } catch (error) {
+      if (attempt === 0) continue;
+      return {
+        status: "down",
+        reasonCode: error?.name === "AbortError" ? "barq_api_health_timeout" : "barq_api_health_unreachable",
+        confidence: "high"
+      };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  return { status: "down", reasonCode: "barq_api_health_unreachable", confidence: "high" };
+}
+
+// Guardian's first remediation gate is intentionally read-only. Any action that
+// mutates services, data, credentials, schemas, or deployments requires human approval.
+export function evaluateGuardianActionPolicy(action) {
+  const readOnlyActions = new Set([
+    "probe_barq_api_health",
+    "collect_mobile_diagnostics"
+  ]);
+  if (readOnlyActions.has(String(action || ""))) {
+    return { allowed: true, mode: "automatic_read_only", reasonCode: "guardian_read_only_action_allowed" };
+  }
+  if (String(action || "") === "record_health_observation") {
+    return { allowed: true, mode: "automatic_append_only", reasonCode: "guardian_append_only_action_allowed" };
+  }
+  if (String(action || "") === "record_guardian_incident") {
+    return { allowed: true, mode: "automatic_incident_upsert", reasonCode: "guardian_incident_action_allowed" };
+  }
+  if (String(action || "") === "resolve_guardian_incidents") {
+    return { allowed: true, mode: "automatic_verified_recovery", reasonCode: "guardian_recovery_action_allowed" };
+  }
+  return { allowed: false, mode: "manual_approval_required", reasonCode: "guardian_mutation_requires_approval" };
+}
+
+export async function executeGuardianSafeRecovery(action, env, fetchImpl = fetch, context = {}) {
+  const policy = evaluateGuardianActionPolicy(action);
+  if (!policy.allowed) {
+    return {
+      status: "blocked", reasonCode: policy.reasonCode, confidence: "none",
+      attempted: false, verified: false, mutation: "none", rollback: "not_required"
+    };
+  }
+  if (action === "probe_barq_api_health") {
+    const configured = validateGuardianHealthUrl(env?.BARQ_API_HEALTH_URL);
+    if (!configured.ok) {
+      return {
+        status: "unknown", reasonCode: configured.error, confidence: "none",
+        attempted: false, verified: false, mutation: "none", rollback: "not_required"
+      };
+    }
+    const result = await probeBarqApiHealth(env, fetchImpl);
+    return { ...result, attempted: true, verified: result.status === "healthy",
+      mutation: "none", rollback: "not_required" };
+  }
+  if (action === "collect_mobile_diagnostics") {
+    if (!env?.ADMIN_DB) {
+      return { status: "unknown", reasonCode: "admin_database_unavailable", confidence: "none",
+        attempted: false, verified: false, mutation: "none", rollback: "not_required",
+        diagnosticsAvailable: false, mobileAreas: [], mobileErrorCount: 0 };
+    }
+    try {
+      const mobile = await env.ADMIN_DB.prepare(`
+        SELECT area, COUNT(*) AS total
+        FROM barq_mobile_diagnostics
+        WHERE received_at >= datetime('now', '-15 minutes')
+        GROUP BY area
+      `).all();
+      const allowedAreas = new Set(["startup", "runtime", "auth", "chat", "groups", "media",
+        "contacts", "spark", "sync", "notifications", "profile", "ui", "unknown"]);
+      const mobileAreas = (mobile.results || [])
+        .filter(item => allowedAreas.has(String(item.area)))
+        .map(item => ({ area: String(item.area), total: Math.max(0, Number(item.total) || 0) }));
+      const mobileErrorCount = mobileAreas.reduce((sum, item) => sum + item.total, 0);
+      return { status: "healthy", reasonCode: "mobile_diagnostics_collected", confidence: "high",
+        attempted: true, verified: true, mutation: "none", rollback: "not_required",
+        diagnosticsAvailable: true, mobileAreas, mobileErrorCount };
+    } catch (_) {
+      return { status: "unknown", reasonCode: "mobile_diagnostics_unavailable", confidence: "none",
+        attempted: true, verified: false, mutation: "none", rollback: "not_required",
+        diagnosticsAvailable: false, mobileAreas: [], mobileErrorCount: 0 };
+    }
+  }
+  if (action === "record_health_observation") {
+    const workspaceId = String(context.workspaceId || "");
+    const status = String(context.status || "");
+    const confidence = String(context.confidence || "none");
+    const reasonCode = String(context.reasonCode || "");
+    const observedAt = String(context.observedAt || "");
+    if (!env?.ADMIN_DB || !workspaceId || workspaceId.length > 128 ||
+        !["healthy", "degraded", "down", "unknown"].includes(status) ||
+        !["high", "medium", "low", "none"].includes(confidence) ||
+        !/^[a-z0-9_:-]{1,100}$/i.test(reasonCode) ||
+        !Number.isFinite(Date.parse(observedAt))) {
+      return { status: "blocked", reasonCode: "guardian_observation_context_invalid", confidence: "none",
+        attempted: false, verified: false, mutation: "none", rollback: "not_required" };
+    }
+    try {
+      const result = await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_platform_observations
+          (id, workspace_id, source_id, status, scope, observed_at, freshness_seconds,
+           confidence, reason_code, correlation_id, created_by)
+        VALUES (?, ?, 'barq_api', ?, 'service', ?, 900, ?, ?, ?, 'barq-brain-guardian')
+        ON CONFLICT(workspace_id, source_id, observed_at) DO NOTHING
+      `).bind(crypto.randomUUID(), workspaceId, status, observedAt,
+        confidence, reasonCode, crypto.randomUUID()).run();
+      const changes = Number(result?.meta?.changes) || 0;
+      return { status: changes > 0 ? "recorded" : "already_recorded",
+        reasonCode: changes > 0 ? "guardian_observation_recorded" : "guardian_observation_idempotent",
+        confidence, attempted: true, verified: true, mutation: "append_only", rollback: "not_required" };
+    } catch (_) {
+      return { status: "unknown", reasonCode: "guardian_observation_write_failed", confidence: "none",
+        attempted: true, verified: false, mutation: "none", rollback: "not_required" };
+    }
+  }
+  if (action === "record_guardian_incident") {
+    const workspaceId = String(context.workspaceId || "");
+    const status = String(context.status || "");
+    const reasonCode = String(context.reasonCode || "");
+    const sourceId = "barq_api";
+    const observedAt = String(context.observedAt || "");
+    const evidenceObservationId = context.evidenceObservationId ? String(context.evidenceObservationId) : null;
+    if (!env?.ADMIN_DB || !workspaceId || workspaceId.length > 128 ||
+        !["degraded", "down"].includes(status) ||
+        !/^[a-z0-9_:-]{1,100}$/i.test(reasonCode) ||
+        !Number.isFinite(Date.parse(observedAt)) ||
+        (evidenceObservationId && evidenceObservationId.length > 80)) {
+      return { status: "blocked", reasonCode: "guardian_incident_context_invalid", confidence: "none",
+        attempted: false, verified: false, mutation: "none", rollback: "not_required" };
+    }
+    try {
+      const fingerprintInput = new TextEncoder().encode([workspaceId, sourceId, reasonCode].join("|"));
+      const digest = await crypto.subtle.digest("SHA-256", fingerprintInput);
+      const fingerprint = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+      const incidentId = crypto.randomUUID();
+      const severity = status === "down" ? "critical" : "warning";
+      const saved = await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_platform_incidents
+          (id, workspace_id, fingerprint, source_id, severity, reason_code, status,
+           first_seen_at, last_seen_at, recurrence_count, evidence_observation_id, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, 1, ?, 'barq-brain-guardian')
+        ON CONFLICT(workspace_id, fingerprint) WHERE status IN ('open','acknowledged')
+        DO UPDATE SET last_seen_at = excluded.last_seen_at,
+          severity = CASE
+            WHEN CASE excluded.severity WHEN 'critical' THEN 4 WHEN 'error' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END >
+                 CASE admin_platform_incidents.severity WHEN 'critical' THEN 4 WHEN 'error' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END
+            THEN excluded.severity ELSE admin_platform_incidents.severity END,
+          recurrence_count = admin_platform_incidents.recurrence_count + 1,
+          evidence_observation_id = COALESCE(excluded.evidence_observation_id, admin_platform_incidents.evidence_observation_id)
+        RETURNING id, recurrence_count, status, severity
+      `).bind(incidentId, workspaceId, fingerprint, sourceId, severity, reasonCode,
+        observedAt, observedAt, evidenceObservationId).first();
+      if (!saved?.id) throw new Error("guardian_incident_upsert_empty");
+      const eventType = saved.id === incidentId ? "alert.opened" : "alert.recurred";
+      await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_platform_incident_events
+          (id, workspace_id, incident_id, event_type, actor_subject, details_json)
+        VALUES (?, ?, ?, ?, 'barq-brain-guardian', ?)
+      `).bind(crypto.randomUUID(), workspaceId, saved.id, eventType,
+        JSON.stringify({ sourceId, severity: saved.severity, reasonCode, recurrenceCount: saved.recurrence_count }))
+        .run();
+      return { status: saved.status, reasonCode: "guardian_incident_recorded", confidence: "high",
+        attempted: true, verified: true, mutation: "incident_upsert_and_event_append", rollback: "not_required",
+        incidentId: saved.id, recurrenceCount: saved.recurrence_count };
+    } catch (_) {
+      return { status: "unknown", reasonCode: "guardian_incident_write_failed", confidence: "none",
+        attempted: true, verified: false, mutation: "none", rollback: "not_required" };
+    }
+  }
+  if (action === "resolve_guardian_incidents") {
+    const workspaceId = String(context.workspaceId || "");
+    const resolvedAt = String(context.resolvedAt || "");
+    if (!env?.ADMIN_DB || !workspaceId || workspaceId.length > 128 ||
+        context.probeVerified !== true || !Number.isFinite(Date.parse(resolvedAt))) {
+      return { status: "blocked", reasonCode: context.probeVerified === true
+        ? "guardian_recovery_context_invalid" : "guardian_recovery_requires_verified_health_probe", confidence: "none",
+        attempted: false, verified: false, mutation: "none", rollback: "not_required", resolvedCount: 0 };
+    }
+    try {
+      const active = await env.ADMIN_DB.prepare(`
+        SELECT id FROM admin_platform_incidents
+        WHERE workspace_id = ? AND source_id = 'barq_api'
+          AND created_by = 'barq-brain-guardian' AND status IN ('open','acknowledged')
+        ORDER BY first_seen_at ASC, id ASC LIMIT 20
+      `).bind(workspaceId).all();
+      let resolvedCount = 0;
+      for (const item of active.results || []) {
+        const results = await env.ADMIN_DB.batch([
+          env.ADMIN_DB.prepare(`
+            UPDATE admin_platform_incidents
+            SET status = 'resolved', resolved_by = 'barq-brain-guardian',
+                resolved_at = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND workspace_id = ? AND created_by = 'barq-brain-guardian'
+              AND status IN ('open','acknowledged')
+          `).bind(resolvedAt, item.id, workspaceId),
+          env.ADMIN_DB.prepare(`
+            INSERT INTO admin_platform_incident_events
+              (id, workspace_id, incident_id, event_type, actor_subject, details_json)
+            SELECT ?, ?, id, 'incident.resolved', 'barq-brain-guardian', ?
+            FROM admin_platform_incidents
+            WHERE id = ? AND workspace_id = ? AND status = 'resolved'
+              AND resolved_by = 'barq-brain-guardian' AND resolved_at = ?
+              AND NOT EXISTS (
+                SELECT 1 FROM admin_platform_incident_events
+                WHERE incident_id = ? AND event_type = 'incident.resolved'
+                  AND actor_subject = 'barq-brain-guardian'
+              )
+          `).bind(crypto.randomUUID(), workspaceId,
+            JSON.stringify({ sourceId: "barq_api", reasonCode: "barq_api_health_recovered" }),
+            item.id, workspaceId, resolvedAt, item.id)
+        ]);
+        if ((Number(results?.[0]?.meta?.changes) || 0) > 0 &&
+            (Number(results?.[1]?.meta?.changes) || 0) > 0) resolvedCount++;
+      }
+      return { status: "reconciled", reasonCode: "guardian_incidents_resolved_after_health_recovery",
+        confidence: "high", attempted: true, verified: true,
+        mutation: resolvedCount ? "incident_status_update_and_event_append" : "none",
+        rollback: "not_required", resolvedCount };
+    } catch (_) {
+      return { status: "unknown", reasonCode: "guardian_incident_recovery_failed", confidence: "none",
+        attempted: true, verified: false, mutation: "none", rollback: "not_required", resolvedCount: 0 };
+    }
+  }
+  return { status: "blocked", reasonCode: "guardian_safe_recovery_handler_unavailable", confidence: "none",
+    attempted: false, verified: false, mutation: "none", rollback: "not_required" };
+}
+
+export async function runScheduledGuardianChecks(env, now = new Date(), fetchImpl = fetch) {
+  const requiredActions = ["probe_barq_api_health", "collect_mobile_diagnostics", "record_health_observation"];
+  const policyActions = [
+    ...requiredActions,
+    "record_guardian_incident",
+    "resolve_guardian_incidents",
+    "restart_service",
+    "delete_data",
+    "update_credentials",
+    "apply_schema_migration",
+    "deploy_production"
+  ];
+  const policyDecisions = policyActions.map(action => ({
+    action,
+    ...evaluateGuardianActionPolicy(action)
+  }));
+  if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
+  const workspaces = await env.ADMIN_DB.prepare(
+    "SELECT id FROM admin_workspaces LIMIT 20"
+  ).all();
+  const requiredActionsAllowed = requiredActions.every(action =>
+    policyDecisions.find(decision => decision.action === action)?.allowed === true
+  );
+  if (!requiredActionsAllowed) {
+    for (const workspace of workspaces.results || []) {
+      await audit(env, workspace.id,
+        { subject: "barq-brain-guardian", deviceId: "server-scheduler" },
+        "guardian.policy.evaluated", "guardian_run", now.toISOString(),
+        { decisions: policyDecisions.map(({ action, allowed, mode, reasonCode }) => ({ action, allowed, mode, reasonCode })) });
+    }
+    return { processed: 0, skipped: "guardian_policy_denied" };
+  }
+  const hasApiTarget = validateGuardianHealthUrl(env.BARQ_API_HEALTH_URL).ok;
+  const mobileResult = await executeGuardianSafeRecovery("collect_mobile_diagnostics", env);
+  const mobileAreas = mobileResult.mobileAreas || [];
+  const mobileDiagnosticsAvailable = mobileResult.diagnosticsAvailable === true;
+  const mobileErrorCount = mobileResult.mobileErrorCount || 0;
+  // A single transient client-side exception must not mark the whole platform degraded.
+  // Require a small burst before escalating mobile-only signals into service health.
+  const mobileErrorThreshold = 3;
+  const allowedMobileAreas = new Set(["startup", "runtime", "auth", "chat", "groups", "media", "contacts", "spark", "sync", "notifications", "profile", "ui", "unknown"]);
+  const mobileAreaNames = [...new Set(mobileAreas
+    .filter(item => Number(item.total) > 0 && allowedMobileAreas.has(String(item.area)))
+    .map(item => String(item.area)))].sort().slice(0, 4);
+  const mobileAreaSuffix = mobileAreaNames.length ? mobileAreaNames.join("_") : "app";
+  const observedAt = now.toISOString();
+  let processed = 0;
+  let auditFailures = 0;
+  for (const workspace of workspaces.results || []) {
+    const probe = hasApiTarget
+      ? await executeGuardianSafeRecovery("probe_barq_api_health", env, fetchImpl)
+      : { status: "unknown", reasonCode: "barq_api_health_url_not_configured", confidence: "none",
+          attempted: false, verified: false, mutation: "none", rollback: "not_required" };
+    let status = probe.status;
+    let reasonCode = probe.reasonCode;
+    let confidence = probe.confidence;
+    if (mobileErrorCount >= mobileErrorThreshold) {
+      if (status === "down") {
+        reasonCode = `barq_api_down_mobile_${mobileAreaSuffix}`;
+      } else {
+        status = "degraded";
+        reasonCode = `barq_mobile_${mobileAreaSuffix}_errors_15m`;
+      }
+      confidence = "high";
+    }
+    const recorded = await executeGuardianSafeRecovery("record_health_observation", env, fetchImpl, {
+      workspaceId: workspace.id, status, observedAt, confidence, reasonCode
+    });
+    const incidentPolicy = policyDecisions.find(decision => decision.action === "record_guardian_incident");
+    const incident = ["degraded", "down"].includes(status) && incidentPolicy?.allowed
+      ? await executeGuardianSafeRecovery("record_guardian_incident", env, fetchImpl, {
+          workspaceId: workspace.id, status, observedAt, reasonCode
+        })
+      : { status: "not_required", reasonCode: "guardian_incident_not_indicated",
+          attempted: false, verified: true, mutation: "none", rollback: "not_required" };
+    const recoveryPolicy = policyDecisions.find(decision => decision.action === "resolve_guardian_incidents");
+    const recovery = status === "healthy" && recoveryPolicy?.allowed
+      ? await executeGuardianSafeRecovery("resolve_guardian_incidents", env, fetchImpl, {
+          workspaceId: workspace.id, resolvedAt: observedAt, probeVerified: probe.verified === true
+        })
+      : { status: "not_required", reasonCode: "guardian_recovery_not_indicated",
+          attempted: false, verified: true, mutation: "none", rollback: "not_required" };
+    try {
+      await audit(env, workspace.id,
+        { subject: "barq-brain-guardian", deviceId: "server-scheduler" },
+        "guardian.policy.evaluated", "guardian_run", observedAt,
+        {
+          decisions: policyDecisions.map(({ action, allowed, mode, reasonCode }) => ({ action, allowed, mode, reasonCode })),
+          execution: {
+            diagnostics: {
+              status: mobileResult.status,
+              reasonCode: mobileResult.reasonCode,
+              verified: mobileResult.verified === true
+            },
+            healthProbe: {
+              status: probe.status,
+              reasonCode: probe.reasonCode,
+              attempted: probe.attempted === true,
+              verified: probe.verified === true
+            },
+            observation: {
+              status: recorded.status,
+              reasonCode: recorded.reasonCode,
+              verified: recorded.verified === true,
+              mutation: recorded.mutation
+            },
+            incident: {
+              status: incident.status,
+              reasonCode: incident.reasonCode,
+              attempted: incident.attempted === true,
+              verified: incident.verified === true,
+              mutation: incident.mutation
+            },
+            recovery: {
+              status: recovery.status,
+              reasonCode: recovery.reasonCode,
+              attempted: recovery.attempted === true,
+              verified: recovery.verified === true,
+              mutation: recovery.mutation,
+              resolvedCount: recovery.resolvedCount || 0
+            }
+          }
+        });
+    } catch (_) {
+      // One workspace's audit sink failure must not suppress checks for later workspaces.
+      auditFailures++;
+      continue;
+    }
+    if (recorded.verified) processed++;
+  }
+  return {
+    processed,
+    considered: (workspaces.results || []).length,
+    mobileDiagnosticsAvailable,
+    mobileErrorCount,
+    ...(auditFailures ? { auditFailures } : {})
+  };
+}
+
 export async function runScheduledPlatformChecks(env, now = new Date()) {
   if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
   const due = await env.ADMIN_DB.prepare(`
@@ -3994,6 +4762,10 @@ export default {
     }
   },
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runScheduledPlatformChecks(env, new Date(controller.scheduledTime)));
+    const scheduledAt = new Date(controller.scheduledTime);
+    ctx.waitUntil(Promise.allSettled([
+      runScheduledPlatformChecks(env, scheduledAt),
+      runScheduledGuardianChecks(env, scheduledAt)
+    ]));
   }
 };

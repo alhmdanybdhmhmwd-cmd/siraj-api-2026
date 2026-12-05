@@ -733,12 +733,19 @@ async function cleanupExpiredRateLimits(env, now = Date.now()) {
   const results = {};
   for (const table of ["login_rate_limits", "recovery_rate_limits", "transcription_rate_limits"]) {
     try {
+      const exists = await env.DB.prepare(
+        "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1"
+      ).bind(table).first();
+      if (!exists) {
+        results[table] = 0;
+        continue;
+      }
       const result = await env.DB.prepare(
         `DELETE FROM ${table} WHERE window_started < ?`
       ).bind(cutoff).run();
       results[table] = Number(result?.meta?.changes || 0);
     } catch (error) {
-      // Recovery limits may not exist until the additive recovery migration is applied.
+      // Optional rate-limit tables may not exist until their feature is first used or migrated.
       console.error("Rate limit cleanup failed for " + table + ":", error);
       results[table] = null;
     }
@@ -746,7 +753,53 @@ async function cleanupExpiredRateLimits(env, now = Date.now()) {
   return results;
 }
 
-export { phoneVariants, safeFileName, cleanupExpiredMedia, cleanupExpiredRateLimits, cleanupExpiredEphemeralMessages, cleanupExpiredRevokedSessions, signToken, verifyToken, authenticate, hashPassword, sendSirajPush, detectProfileImageType, readRequestBodyLimited, rollbackSparkMediaUpload };
+const MOBILE_DIAGNOSTIC_CATEGORIES = new Set([
+  "flutter_error", "platform_error", "network_error",
+  "startup_error", "ui_error", "background_sync_error"
+]);
+const MOBILE_DIAGNOSTIC_AREAS = new Set([
+  "startup", "runtime", "auth", "chat", "groups", "media",
+  "contacts", "spark", "sync", "notifications", "profile", "ui", "unknown"
+]);
+
+export function validateMobileDiagnosticBatch(payload, now = Date.now()) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      !Array.isArray(payload.events) || payload.events.length < 1 || payload.events.length > 20) {
+    return { ok: false, error: "invalid_diagnostic_batch" };
+  }
+  const events = [];
+  const seen = new Set();
+  for (const item of payload.events) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return { ok: false, error: "invalid_diagnostic_event" };
+    const eventId = typeof item.eventId === "string" ? item.eventId : "";
+    const category = typeof item.category === "string" ? item.category : "";
+    const area = typeof item.area === "string" ? item.area : "";
+    const errorType = typeof item.errorType === "string" ? item.errorType : "";
+    const appVersion = typeof item.appVersion === "string" ? item.appVersion : "";
+    const occurredAt = typeof item.occurredAt === "string" ? item.occurredAt : "";
+    const timestamp = Date.parse(occurredAt);
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(eventId) || seen.has(eventId) ||
+        !MOBILE_DIAGNOSTIC_CATEGORIES.has(category) || !MOBILE_DIAGNOSTIC_AREAS.has(area) ||
+        !/^[A-Za-z0-9_.<>-]{1,64}$/.test(errorType) ||
+        !/^[A-Za-z0-9.+_-]{1,40}$/.test(appVersion) ||
+        !Number.isFinite(timestamp) || timestamp > now + 5 * 60 * 1000 ||
+        timestamp < now - 30 * 24 * 60 * 60 * 1000) {
+      return { ok: false, error: "invalid_diagnostic_event" };
+    }
+    seen.add(eventId);
+    events.push({ eventId, category, area, errorType, appVersion, occurredAt: new Date(timestamp).toISOString() });
+  }
+  return { ok: true, events };
+}
+
+async function cleanupExpiredMobileDiagnostics(env) {
+  const result = await env.DB.prepare(
+    "DELETE FROM barq_mobile_diagnostics WHERE received_at < datetime('now', '-30 days')"
+  ).run();
+  return { deleted: Number(result?.meta?.changes || 0), retentionDays: 30 };
+}
+
+export { cleanupExpiredMobileDiagnostics, phoneVariants, safeFileName, cleanupExpiredMedia, cleanupExpiredRateLimits, cleanupExpiredEphemeralMessages, cleanupExpiredRevokedSessions, signToken, verifyToken, authenticate, hashPassword, sendSirajPush, detectProfileImageType, readRequestBodyLimited, rollbackSparkMediaUpload };
 
 
 async function createConversationSummary(env, messages, conversationType) {
@@ -812,6 +865,21 @@ export default {
         successMessage: "Ephemeral message cleanup:",
         failureMessage: "Ephemeral message cleanup failed:",
         run: () => cleanupExpiredEphemeralMessages(env)
+      },
+      {
+        name: "Mobile diagnostics retention cleanup",
+        successMessage: "Mobile diagnostics retention cleanup:",
+        failureMessage: "Mobile diagnostics retention cleanup failed:",
+        run: () => cleanupExpiredMobileDiagnostics(env)
+      },
+      {
+        name: "BARQ Admin background monitoring",
+        successMessage: "BARQ Admin background monitoring:",
+        failureMessage: "BARQ Admin background monitoring failed:",
+        run: async () => {
+          const { runSharedAdminScheduled } = await import("../../admin/shared_runtime.js");
+          await runSharedAdminScheduled(_controller, env);
+        }
       }
     ]);
   },
@@ -1186,6 +1254,31 @@ export default {
 
       if (!currentUser) {
         return json({ error: "Unauthorized" }, 401);
+      }
+
+      if (method === "POST" && path === "/api/diagnostics/mobile") {
+        let payload;
+        try {
+          payload = await readJsonRequestLimited(request, 16 * 1024);
+        } catch {
+          return json({ error: "Invalid diagnostic payload" }, 400);
+        }
+        const validated = validateMobileDiagnosticBatch(payload);
+        if (!validated.ok) return json({ error: "Invalid diagnostic payload" }, 400);
+        const recent = await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM barq_mobile_diagnostics WHERE user_id = ? AND received_at >= datetime('now', '-1 minute')"
+        ).bind(currentUser.sub).first();
+        if (Number(recent?.total || 0) >= 100) return json({ error: "Diagnostic upload rate limit reached" }, 429);
+        let stored = 0;
+        for (const event of validated.events) {
+          const result = await env.DB.prepare(`
+            INSERT OR IGNORE INTO barq_mobile_diagnostics
+              (user_id, event_id, category, area, error_type, app_version, occurred_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+          `).bind(currentUser.sub, event.eventId, event.category, event.area, event.errorType, event.appVersion, event.occurredAt).run();
+          stored += Number(result?.meta?.changes || 0);
+        }
+        return json({ accepted: stored });
       }
 
       // Optional visual identity packages are small, versioned JSON bundles.

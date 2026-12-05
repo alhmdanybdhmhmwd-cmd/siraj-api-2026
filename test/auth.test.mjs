@@ -2434,6 +2434,7 @@ test("rate limit cleanup removes only buckets older than 24 hours", async () => 
       return {
         params: [],
         bind(...params) { this.params = params; return this; },
+        async first() { return { present: 1 }; },
         async run() {
           statements.push({ sql, params: this.params });
           return { meta: { changes: 3 } };
