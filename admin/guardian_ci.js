@@ -60,12 +60,12 @@ async function githubJson(fetchImpl, url, token) {
   }
 }
 
-function latestWorkflowRun(runs, workflow) {
+function latestWorkflowRun(runs, workflow, expectedBranch = GUARDIAN_BRANCH) {
   const candidates = runs.filter(run =>
     run && run.name === workflow.name && run.path === workflow.path &&
     run.head_sha && typeof run.head_sha === "string" &&
     run.event === "pull_request" &&
-    run.head_branch === GUARDIAN_BRANCH &&
+    run.head_branch === expectedBranch &&
     run.head_repository?.full_name === GITHUB_REPOSITORY
   );
   candidates.sort((a, b) =>
@@ -94,7 +94,7 @@ export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch, token
 
   const evidence = [];
   for (const workflow of WORKFLOWS) {
-    const run = latestWorkflowRun(runs, workflow);
+    const run = latestWorkflowRun(runs, workflow, expectedBranch);
     if (!run || run.head_sha.toLowerCase() !== commitSha.toLowerCase()) {
       return failure("github_ci_workflow_missing_or_commit_mismatch");
     }
