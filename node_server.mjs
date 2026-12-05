@@ -232,6 +232,29 @@ export function createNodeApiServer({ env, fetchHandler = worker.fetch, logger =
   return server;
 }
 
+export async function runPreviewStartupGuardianCheck(
+  env,
+  runCheck = async (controller, environment) => {
+    const { runSharedAdminScheduled } = await import("./admin/shared_runtime.js");
+    return runSharedAdminScheduled(controller, environment);
+  },
+  logger = console
+) {
+  if (env?.RAILWAY_ENVIRONMENT_NAME !== "preview") return { skipped: "not_preview" };
+  const results = await runCheck({ scheduledTime: Date.now() }, env);
+  const summary = results.map(result => result.status === "fulfilled"
+    ? {
+        status: "ok",
+        processed: result.value?.processed ?? 0,
+        considered: result.value?.considered ?? 0,
+        mobileDiagnosticsAvailable: result.value?.mobileDiagnosticsAvailable ?? null,
+        mobileErrorCount: result.value?.mobileErrorCount ?? null
+      }
+    : { status: "failed", errorName: result.reason?.name || "Error" });
+  logger?.log?.("BARQ Preview Guardian startup check:", summary);
+  return results;
+}
+
 export function startScheduledMaintenance(env, intervalMs = 15 * 60 * 1000, logger = console) {
   let runningTask = null;
   const timer = setInterval(() => {
@@ -278,6 +301,12 @@ export async function startNodeApiServer(options = {}) {
     server.listen(port, host, resolve);
   });
   const stopMaintenance = options.disableScheduler ? async () => {} : startScheduledMaintenance(env);
+  if (env.RAILWAY_ENVIRONMENT_NAME === "preview") {
+    void runPreviewStartupGuardianCheck(env, undefined, options.logger || console)
+      .catch(error => (options.logger || console).error(
+        "BARQ Preview Guardian startup check failed:", error?.name || "Error"
+      ));
+  }
   server.requestTimeout = 120_000;
   server.headersTimeout = 30_000;
   server.keepAliveTimeout = 5_000;
