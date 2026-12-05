@@ -101,6 +101,11 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
     BARQ_ADMIN_AUTO_MIGRATE: source.BARQ_ADMIN_AUTO_MIGRATE === "true",
     RAILWAY_ENVIRONMENT_NAME: source.RAILWAY_ENVIRONMENT_NAME || "",
+    // Guardian probes this same Railway service through its public health endpoint.
+    // An explicit target wins; otherwise derive the HTTPS target from Railway's
+    // injected public-domain variable without hard-coding a Preview hostname.
+    BARQ_API_HEALTH_URL: source.BARQ_API_HEALTH_URL ||
+      (source.RAILWAY_PUBLIC_DOMAIN ? `https://${source.RAILWAY_PUBLIC_DOMAIN}/health/ready` : ""),
     __databaseClient: client
   };
 }
