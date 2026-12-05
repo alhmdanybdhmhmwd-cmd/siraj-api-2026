@@ -49,6 +49,20 @@ test("Guardian safe recovery executes only a bounded verified read-only probe", 
   assert.equal(forbiddenCalls, 0);
 });
 
+test("Guardian safe recovery rejects an unconfigured health target before attempting network access", async () => {
+  let calls = 0;
+  const result = await executeGuardianSafeRecovery("probe_barq_api_health", {}, async () => {
+    calls++;
+    return { ok: true, status: 200 };
+  });
+  assert.equal(calls, 0);
+  assert.equal(result.status, "unknown");
+  assert.equal(result.attempted, false);
+  assert.equal(result.verified, false);
+  assert.equal(result.mutation, "none");
+  assert.equal(result.rollback, "not_required");
+});
+
 test("Guardian safe recovery never reports verification when bounded probe remains unhealthy", async () => {
   let calls = 0;
   const result = await executeGuardianSafeRecovery(
