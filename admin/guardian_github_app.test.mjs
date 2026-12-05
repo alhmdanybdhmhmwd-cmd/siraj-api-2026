@@ -152,6 +152,9 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
             object: { type: "commit", sha: expectedHead }
           });
     }
+    if (target.endsWith("/git/refs") && options.method === "POST") {
+      return jsonResponse({ ref: "refs/heads/barq-brain/repair/fix-chat-sync" }, 201);
+    }
     if (target.includes("/git/ref/heads/") && options.method === "PATCH") {
       return jsonResponse({ object: { sha: commitSha } });
     }
