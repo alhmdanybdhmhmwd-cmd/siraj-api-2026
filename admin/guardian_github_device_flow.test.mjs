@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   startGuardianGitHubDeviceFlow,
   pollGuardianGitHubDeviceFlow,
+  refreshGuardianGitHubAccessToken,
   verifyGuardianGitHubRepositoryAccess
 } from "./guardian_github_device_flow.js";
 
@@ -64,6 +65,8 @@ test("GitHub device polling returns a bearer token only after authorization", as
   assert.equal(result.ok, true);
   assert.equal(result.status, "authorized");
   assert.match(result.accessToken, /^ghu_/);
+  assert.equal(result.refreshToken, null);
+  assert.equal(result.accessExpiresIn, null);
   assert.equal((await pollGuardianGitHubDeviceFlow("A".repeat(32), "device-code-123456789012345", async () =>
     jsonResponse({ error: "expired_token" }))).reasonCode, "guardian_github_code_expired");
 });
@@ -85,4 +88,36 @@ test("GitHub access is verified against the fixed repository and push permission
     url.endsWith("/user") ? jsonResponse({ id: 123, login: "owner" }) :
       jsonResponse({ full_name: "alhmdanybdhmhmwd-cmd/siraj-api-2026", permissions: { push: false } }));
   assert.equal(denied.reasonCode, "guardian_github_repository_write_permission_required");
+});
+
+test("GitHub device flow retains rotating refresh tokens and refreshes them safely", async () => {
+  const device = await pollGuardianGitHubDeviceFlow("A".repeat(32), "device-code-123456789012345", async () =>
+    jsonResponse({
+      access_token: "ghu_" + "a".repeat(36),
+      token_type: "bearer",
+      expires_in: 28800,
+      refresh_token: "ghr_" + "b".repeat(36),
+      refresh_token_expires_in: 15897600
+    }));
+  assert.equal(device.ok, true);
+  assert.equal(device.accessExpiresIn, 28800);
+  assert.equal(device.refreshExpiresIn, 15897600);
+  assert.match(device.refreshToken, /^ghr_/);
+
+  const refreshed = await refreshGuardianGitHubAccessToken("A".repeat(32), device.refreshToken,
+    async (url, options) => {
+      assert.equal(url, "https://github.com/login/oauth/access_token");
+      assert.match(String(options.body), /grant_type=refresh_token/);
+      assert.equal(options.headers["Content-Type"], "application/x-www-form-urlencoded");
+      return jsonResponse({
+        access_token: "ghu_" + "c".repeat(36),
+        token_type: "bearer",
+        expires_in: 28800,
+        refresh_token: "ghr_" + "d".repeat(36),
+        refresh_token_expires_in: 15897600
+      });
+    });
+  assert.equal(refreshed.ok, true);
+  assert.match(refreshed.accessToken, /^ghu_/);
+  assert.match(refreshed.refreshToken, /^ghr_/);
 });
