@@ -49,6 +49,24 @@ test("Guardian safe recovery executes only a bounded verified read-only probe", 
   assert.equal(forbiddenCalls, 0);
 });
 
+test("Guardian safe recovery never reports verification when bounded probe remains unhealthy", async () => {
+  let calls = 0;
+  const result = await executeGuardianSafeRecovery(
+    "probe_barq_api_health",
+    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    async () => {
+      calls++;
+      return { ok: false, status: 503 };
+    }
+  );
+  assert.equal(calls, 2);
+  assert.equal(result.status, "down");
+  assert.equal(result.verified, false);
+  assert.equal(result.attempted, true);
+  assert.equal(result.mutation, "none");
+  assert.equal(result.rollback, "not_required");
+});
+
 test("Guardian policy allows only read-only automatic actions", () => {
   assert.deepEqual(evaluateGuardianActionPolicy("probe_barq_api_health"), {
     allowed: true, mode: "automatic_read_only", reasonCode: "guardian_read_only_action_allowed"
