@@ -4,7 +4,7 @@ const BASE_BRANCH = "fix/barq-brain-contextual-memory-2026-12-05";
 const REPAIR_PREFIX = "barq-brain/repair/";
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 64 * 1024;
-const ALLOWED_PATH = /^admin\/guardian_[a-z0-9_-]+\.(?:js|mjs)$/;
+const ALLOWED_PATH = /^(?:admin\/guardian_[a-z0-9_-]+\.(?:js|mjs)|admin\/worker(?:\.test)?\.(?:js|mjs)|android\/lib\/barq_guardian\.dart|android\/test\/barq_guardian_test\.dart|src\/src\/index\.js|test\/(?:health|auth)\.test\.mjs)$/;
 
 function fail(reasonCode) {
   return { ok: false, reasonCode };
