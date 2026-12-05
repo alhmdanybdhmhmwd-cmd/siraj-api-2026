@@ -1275,7 +1275,10 @@ class _AdminHomePageState extends State<AdminHomePage>
         case 'healthy':
           return 'تم الفحص: تعمل';
         case 'unavailable':
-          return 'تعذر الفحص: غير متاحة';
+        case 'down':
+          return 'تعذر الاتصال: الخدمة متوقفة أو لا تستجيب';
+        case 'degraded':
+          return 'استجابة غير سليمة؛ يلزم فحص';
         case 'configured_unverified':
           return 'الإعداد موجود؛ التشغيل غير متحقق';
         case 'not_configured':
@@ -1368,6 +1371,11 @@ class _AdminHomePageState extends State<AdminHomePage>
               Icons.queue_outlined),
           metric('اتصال Railway', healthLabel(railwayHealth['status']),
               Icons.cloud_done_outlined),
+          if ((railwayHealth['reason'] ?? '').toString().isNotEmpty)
+            Text(
+              'تفاصيل فحص Railway: ' + railwayHealth['reason'].toString(),
+              style: const TextStyle(color: Colors.white54, fontSize: 10),
+            ),
           metric('حالة النشر', healthLabel(deploymentHealth['status']),
               Icons.cloud_outlined),
           Text(
