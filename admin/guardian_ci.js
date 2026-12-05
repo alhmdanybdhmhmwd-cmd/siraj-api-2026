@@ -32,7 +32,7 @@ function failure(reasonCode) {
   return { ok: false, reasonCode, evidence: [] };
 }
 
-async function githubJson(fetchImpl, url) {
+async function githubJson(fetchImpl, url, token) {
   let response;
   try {
     response = await fetchImpl(url, {
@@ -40,7 +40,8 @@ async function githubJson(fetchImpl, url) {
       headers: {
         Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "BARQ-Guardian-CI-Verifier"
+        "User-Agent": "BARQ-Guardian-CI-Verifier",
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
       },
       redirect: "error",
       signal: AbortSignal.timeout(8000)
@@ -75,12 +76,15 @@ function latestWorkflowRun(runs, workflow) {
   return candidates[0] || null;
 }
 
-export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch) {
+export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch, token = null) {
   if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/i.test(commitSha)) {
     return failure("github_ci_invalid_commit");
   }
+  if (token !== null && (typeof token !== "string" || !/^[A-Za-z0-9_=-]{20,8192}$/.test(token))) {
+    return failure("github_ci_invalid_token_configuration");
+  }
   const runsResponse = await githubJson(fetchImpl,
-    `${GITHUB_API}/repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${commitSha.toLowerCase()}&per_page=100`);
+    `${GITHUB_API}/repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${commitSha.toLowerCase()}&per_page=100`, token);
   if (!runsResponse.ok) return failure(runsResponse.reasonCode);
   const runs = runsResponse.value?.workflow_runs;
   if (!Array.isArray(runs)) return failure("github_ci_invalid_response");
@@ -100,7 +104,7 @@ export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch) {
       return failure("github_ci_workflow_not_successful");
     }
     const jobsResponse = await githubJson(fetchImpl,
-      `${GITHUB_API}/repos/${GITHUB_REPOSITORY}/actions/runs/${Number(run.id)}/jobs?per_page=100`);
+      `${GITHUB_API}/repos/${GITHUB_REPOSITORY}/actions/runs/${Number(run.id)}/jobs?per_page=100`, token);
     if (!jobsResponse.ok) return failure(jobsResponse.reasonCode);
     const jobs = jobsResponse.value?.jobs;
     if (!Array.isArray(jobs)) return failure("github_ci_invalid_response");
