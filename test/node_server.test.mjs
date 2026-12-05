@@ -203,3 +203,27 @@ test("standalone Node API serves real Worker readiness over a local libSQL datab
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("Railway Node API exposes the isolated BARQ Admin route namespace", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-"));
+  let instance;
+  try {
+    const env = createNodeEnvironment({
+      LIBSQL_URL: "file:" + join(directory, "barq-admin-test.db"),
+      JWT_SECRET: "isolated-node-admin-test-secret"
+    });
+    instance = await startNodeApiServer({
+      env,
+      port: 0,
+      host: "127.0.0.1",
+      disableScheduler: true,
+      logger: silentLogger
+    });
+    const response = await fetch("http://127.0.0.1:" + instance.port + "/admin/health");
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, service: "barq-admin" });
+  } finally {
+    await instance?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
