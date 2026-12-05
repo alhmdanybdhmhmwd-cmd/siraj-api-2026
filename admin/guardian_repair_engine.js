@@ -140,6 +140,9 @@ export async function generateGuardianRepairProposal({
     catch { return fail("guardian_repair_proposal_invalid_json"); }
     const validated = validateGuardianRepairProposal(parsed);
     if (!validated.ok) return validated;
+    if (new TextEncoder().encode(JSON.stringify(validated.value)).byteLength > 30 * 1024) {
+      return fail("guardian_repair_proposal_too_large");
+    }
     if (validated.value.files.some(file => !targetPaths.includes(file.path))) {
       return fail("guardian_repair_output_path_not_in_source_context");
     }
