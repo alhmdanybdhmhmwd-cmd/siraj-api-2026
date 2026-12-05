@@ -32,7 +32,7 @@ test("AI provider encryption rejects short root secrets and malformed API keys",
 });
 
 test("encrypted GitHub device credentials support rotating-token payloads above legacy API-key size", async () => {
-  const credential = JSON.stringify({ accessToken: "ghu_" + "a".repeat(180), refreshToken: "ghr_" + "b".repeat(180), accessExpiresAt: "2026-12-06T00:00:00.000Z", refreshExpiresAt: "2027-06-01T00:00:00.000Z" });
+  const credential = JSON.stringify({ accessToken: "ghu_" + "a".repeat(320), refreshToken: "ghr_" + "b".repeat(320), accessExpiresAt: "2026-12-06T00:00:00.000Z", refreshExpiresAt: "2027-06-01T00:00:00.000Z" });
   assert.ok(credential.length > 512);
   const encrypted = await encryptAdminAiProviderSecret(credential, ROOT_SECRET);
   assert.equal(await decryptAdminAiProviderSecret({ ciphertext: encrypted.ciphertext, nonce: encrypted.nonce, key_version: encrypted.keyVersion }, ROOT_SECRET), credential);
