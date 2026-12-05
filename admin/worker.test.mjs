@@ -299,6 +299,16 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
   assert.equal(policyAudit.decisions.filter(decision => !decision.allowed).length, 5);
   assert.equal(policyAudit.decisions.every(decision => decision.reasonCode), true);
   assert.equal(policyAudit.decisions.some(decision => /secret|token|url/i.test(JSON.stringify(decision))), false);
+  assert.deepEqual(policyAudit.execution.diagnostics, {
+    status: "healthy", reasonCode: "mobile_diagnostics_collected", verified: true
+  });
+  assert.deepEqual(policyAudit.execution.healthProbe, {
+    status: "healthy", reasonCode: "barq_api_health_ok", attempted: true, verified: true
+  });
+  assert.deepEqual(policyAudit.execution.observation, {
+    status: "recorded", reasonCode: "guardian_observation_recorded",
+    verified: true, mutation: "append_only"
+  });
 
   const ordinary = buildAssistantMessages(
     { title: "مرحبا", description: "كيف حالك؟" },
