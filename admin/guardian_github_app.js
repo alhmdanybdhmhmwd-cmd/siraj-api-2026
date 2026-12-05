@@ -94,6 +94,13 @@ export async function createGuardianGitHubAppJwt(env, now = Date.now(), cryptoIm
 }
 
 async function getInstallationToken(env, fetchImpl, now) {
+  // Device-authorized owner token is stored encrypted by BARQ Admin and is
+  // already constrained by the GitHub App installation permissions.
+  if (typeof env?.GITHUB_APP_USER_ACCESS_TOKEN === "string" &&
+      env.GITHUB_APP_USER_ACCESS_TOKEN.length >= 20 &&
+      env.GITHUB_APP_USER_ACCESS_TOKEN.length <= 512) {
+    return { ok: true, token: env.GITHUB_APP_USER_ACCESS_TOKEN };
+  }
   if (!validAppConfig(env)) return fail("github_app_not_configured");
   let jwt;
   try {
