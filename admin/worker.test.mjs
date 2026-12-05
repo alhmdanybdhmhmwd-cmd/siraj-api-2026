@@ -49,6 +49,49 @@ test("Guardian safe recovery executes only a bounded verified read-only probe", 
   assert.equal(forbiddenCalls, 0);
 });
 
+test("Guardian executes mobile diagnostics through a bounded allowlisted read-only handler", async () => {
+  let queried = "";
+  const result = await executeGuardianSafeRecovery("collect_mobile_diagnostics", {
+    ADMIN_DB: {
+      prepare(sql) {
+        queried = sql;
+        return { async all() { return { results: [
+          { area: "chat", total: 2 }, { area: "media", total: 1 }, { area: "private_data", total: 99 }
+        ] }; } };
+      }
+    }
+  });
+  assert.match(queried, /received_at >= datetime\('now', '-15 minutes'\)/);
+  assert.equal(result.verified, true);
+  assert.equal(result.mutation, "none");
+  assert.equal(result.mobileErrorCount, 3);
+  assert.deepEqual(result.mobileAreas, [{ area: "chat", total: 2 }, { area: "media", total: 1 }]);
+});
+
+test("Guardian records health observations only as validated append-only writes", async () => {
+  const writes = [];
+  const env = { ADMIN_DB: { prepare(sql) {
+    return { bind(...args) { return { async run() {
+      writes.push({ sql, args });
+      return { meta: { changes: 1 } };
+    } }; } };
+  } } };
+  const context = { workspaceId: "workspace-safe", status: "healthy",
+    observedAt: "2026-12-05T12:00:00.000Z", confidence: "high", reasonCode: "barq_api_health_ok" };
+  const result = await executeGuardianSafeRecovery("record_health_observation", env, fetch, context);
+  assert.equal(result.status, "recorded");
+  assert.equal(result.verified, true);
+  assert.equal(result.mutation, "append_only");
+  assert.match(writes[0].sql, /^\s*INSERT INTO admin_platform_observations/);
+  assert.doesNotMatch(writes[0].sql, /UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE/i);
+
+  const invalid = await executeGuardianSafeRecovery("record_health_observation", env, fetch,
+    { ...context, status: "deleted" });
+  assert.equal(invalid.status, "blocked");
+  assert.equal(invalid.attempted, false);
+  assert.equal(writes.length, 1);
+});
+
 test("Guardian safe recovery rejects an unconfigured health target before attempting network access", async () => {
   let calls = 0;
   const result = await executeGuardianSafeRecovery("probe_barq_api_health", {}, async () => {
@@ -87,6 +130,9 @@ test("Guardian policy allows only read-only automatic actions", () => {
   });
   assert.deepEqual(evaluateGuardianActionPolicy("collect_mobile_diagnostics"), {
     allowed: true, mode: "automatic_read_only", reasonCode: "guardian_read_only_action_allowed"
+  });
+  assert.deepEqual(evaluateGuardianActionPolicy("record_health_observation"), {
+    allowed: true, mode: "automatic_append_only", reasonCode: "guardian_append_only_action_allowed"
   });
   for (const action of ["restart_service", "delete_data", "change_secret", "database_migration", "deploy_production", "unknown"]) {
     assert.deepEqual(evaluateGuardianActionPolicy(action), {
