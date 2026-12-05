@@ -1231,6 +1231,20 @@ function getAdminAiProvider(env) {
   return createRoutedAdminAiProvider(env);
 }
 
+async function guardianGitHubStorageReady(env, workspaceId) {
+  try {
+    await env.ADMIN_DB.prepare(
+      "SELECT workspace_id FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
+    ).bind(workspaceId).first();
+    await env.ADMIN_DB.prepare(
+      "SELECT workspace_id FROM admin_guardian_github_device_sessions WHERE workspace_id = ? LIMIT 1"
+    ).bind(workspaceId).first();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function hasConfiguredAdminAi(env, workspaceId) {
   const provider = getAdminAiProvider(env);
   if (!provider) return false;
@@ -1811,6 +1825,9 @@ async function handle(request, env) {
   }
 
   if (request.method === "GET" && url.pathname === "/v1/brain/guardian/github/status") {
+    if (!await guardianGitHubStorageReady(env, workspace)) {
+      return response({ error: "guardian_github_storage_migration_required", connected: false }, 503, allowedOrigin);
+    }
     const linked = await env.ADMIN_DB.prepare(
       "SELECT github_login, connected_at FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
     ).bind(workspace).first();
@@ -1819,6 +1836,9 @@ async function handle(request, env) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/github/connect/start") {
+    if (!await guardianGitHubStorageReady(env, workspace)) {
+      return response({ error: "guardian_github_storage_migration_required" }, 503, allowedOrigin);
+    }
     if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
       return response({ error: "guardian_github_encryption_unavailable" }, 503, allowedOrigin);
     }
@@ -1843,6 +1863,9 @@ async function handle(request, env) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/github/connect/poll") {
+    if (!await guardianGitHubStorageReady(env, workspace)) {
+      return response({ error: "guardian_github_storage_migration_required" }, 503, allowedOrigin);
+    }
     if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
       return response({ error: "guardian_github_encryption_unavailable" }, 503, allowedOrigin);
     }
@@ -1904,6 +1927,9 @@ async function handle(request, env) {
   }
 
   if (request.method === "DELETE" && url.pathname === "/v1/brain/guardian/github/connect") {
+    if (!await guardianGitHubStorageReady(env, workspace)) {
+      return response({ error: "guardian_github_storage_migration_required" }, 503, allowedOrigin);
+    }
     await env.ADMIN_DB.batch([
       env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_credentials WHERE workspace_id = ?").bind(workspace),
       env.ADMIN_DB.prepare("DELETE FROM admin_guardian_github_device_sessions WHERE workspace_id = ?").bind(workspace)
@@ -1912,9 +1938,14 @@ async function handle(request, env) {
     return response({ ok: true, connected: false }, 200, allowedOrigin);
   }
 
-  const linkedGithub = await env.ADMIN_DB.prepare(
-    "SELECT ciphertext, nonce, key_version, github_user_id, github_login FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
-  ).bind(workspace).first();
+  let linkedGithub = null;
+  try {
+    linkedGithub = await env.ADMIN_DB.prepare(
+      "SELECT ciphertext, nonce, key_version, github_user_id, github_login FROM admin_guardian_github_credentials WHERE workspace_id = ? LIMIT 1"
+    ).bind(workspace).first();
+  } catch {
+    console.error("BARQ Guardian GitHub storage migration is unavailable");
+  }
   let guardianGitHubEnv = env;
   if (linkedGithub && typeof env.BARQ_ADMIN_JWT_SECRET === "string" && env.BARQ_ADMIN_JWT_SECRET.length >= 32) {
     try {
