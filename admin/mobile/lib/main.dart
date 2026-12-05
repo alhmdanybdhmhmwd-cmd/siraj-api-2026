@@ -5901,6 +5901,17 @@ class _AdminHomePageState extends State<AdminHomePage>
                                 : 'اقترح إصلاحًا آمنًا للمراجعة'),
                           ),
                         ),
+                        if ((diagnosis['branch_name'] ?? '')
+                                .toString()
+                                .startsWith('barq-brain/repair/')) 
+                          TextButton.icon(
+                            onPressed: _guardianRepairBusy.contains(
+                                    (diagnosis['id'] ?? '').toString())
+                                ? null
+                                : () => _verifyGuardianRepair(diagnosis),
+                            icon: const Icon(Icons.verified_outlined),
+                            label: const Text('تحقق من CI للفرع المحفوظ'),
+                          ),
                         if (_guardianRepairStates[
                                 (diagnosis['id'] ?? '').toString()] !=
                             null) ...[
@@ -6097,7 +6108,11 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _verifyGuardianRepair(Map<String, dynamic> diagnosis) async {
     final diagnosisId = (diagnosis['id'] ?? '').toString();
     final state = _guardianRepairStates[diagnosisId];
-    final slug = (state?['slug'] ?? '').toString();
+    final storedBranch = (diagnosis['branch_name'] ?? '').toString();
+    final slug = (state?['slug'] ??
+        (storedBranch.startsWith('barq-brain/repair/')
+            ? storedBranch.substring('barq-brain/repair/'.length)
+            : '')).toString();
     if (diagnosisId.isEmpty || slug.isEmpty ||
         _guardianRepairBusy.contains(diagnosisId)) return;
     setState(() => _guardianRepairBusy.add(diagnosisId));
