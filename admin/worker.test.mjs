@@ -2485,6 +2485,21 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
   assert.match(source.slice(verify, source.indexOf('url.pathname === "/v1/brain/guardian/repairs/branch"', verify)),
     /verifyGuardianRepairBranchCi/);
   assert.match(source.slice(verify), /closeGuardianRepairPullRequest/);
+  for (const route of [
+    "/v1/brain/guardian/repairs/branch",
+    "/v1/brain/guardian/repairs/commit",
+    "/v1/brain/guardian/repairs/pull-request"
+  ]) {
+    const start = source.indexOf('url.pathname === "' + route + '"');
+    const bodyRead = source.indexOf("const body = await readJson(request);", start);
+    const routeEnd = source.indexOf("\n  }", bodyRead);
+    assert.notEqual(start, -1, route);
+    assert.notEqual(bodyRead, -1, route);
+    assert.match(source.slice(bodyRead, routeEnd), /body\?\.approved !== true/);
+  }
+  const directCommit = source.indexOf('url.pathname === "/v1/brain/guardian/repairs/commit"');
+  const directCommitEnd = source.indexOf("\n  }", directCommit);
+  assert.match(source.slice(directCommit, directCommitEnd), /approvedProposalHash !== body\.proposalHash/);
 });
 
 
