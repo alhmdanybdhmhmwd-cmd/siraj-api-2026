@@ -8,7 +8,7 @@ function fail(reasonCode) {
 }
 
 function validClientId(value) {
-  return typeof value === "string" && /^[A-Za-z0-9_]{20,80}$/.test(value);
+  return typeof value === "string" && /^[A-Za-z0-9._-]{20,100}$/.test(value);
 }
 
 /**
