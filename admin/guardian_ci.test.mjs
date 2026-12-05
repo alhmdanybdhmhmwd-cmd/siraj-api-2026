@@ -85,4 +85,15 @@ test("Guardian rejects malformed commits and unavailable or rate-limited GitHub 
     assert.equal(result.reasonCode, status === 403 || status === 429
       ? "github_ci_rate_limited" : "github_ci_unavailable");
   }
+  const networkFailure = await verifyGuardianGitHubCi(SHA, async () => {
+    throw new Error("simulated network failure");
+  });
+  assert.deepEqual(networkFailure, {
+    ok: false, reasonCode: "github_ci_unavailable", evidence: []
+  });
+  const malformedResponse = await verifyGuardianGitHubCi(SHA, async () =>
+    new Response("not-json", { status: 200 }));
+  assert.deepEqual(malformedResponse, {
+    ok: false, reasonCode: "github_ci_invalid_response", evidence: []
+  });
 });
