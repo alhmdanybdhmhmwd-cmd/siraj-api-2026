@@ -273,6 +273,10 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
           },
           bind(...args) {
             return {
+              async all() {
+                if (sql.includes("FROM admin_platform_incidents")) return { results: [] };
+                return { results: [] };
+              },
               async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; }
             };
           }
@@ -439,6 +443,7 @@ test("Guardian resolves only its own active incidents after a verified recovery"
       return {
         bind(...args) {
           return {
+            sql, args,
             async all() {
               statements.push({ sql, args });
               return { results: [{ id: "guardian-incident-1" }] };
