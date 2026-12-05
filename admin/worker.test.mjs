@@ -2445,7 +2445,7 @@ test("Guardian CI status endpoint derives its commit from the trusted branch, no
 
 test("Guardian GitHub App repair routes are owner-authenticated, disabled by default, and audit each action", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
-  assert.match(source, /import \{ createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest \} from "\.\/guardian_github_app\.js"/);
+  assert.match(source, /import \{ createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest, validateGuardianRepairRequest \} from "\.\/guardian_github_app\.js"/);
   assert.match(source, /const guardianAppEnabled = Boolean\(guardianGitHubEnv\.GITHUB_APP_USER_ACCESS_TOKEN\)/);
   for (const route of [
     "/v1/brain/guardian/repairs/branch",
