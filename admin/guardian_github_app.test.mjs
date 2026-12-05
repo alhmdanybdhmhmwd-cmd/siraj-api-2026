@@ -40,11 +40,24 @@ test("Guardian validates only bounded, allowlisted repair files and safe slugs",
   });
   assert.equal(good.ok, true);
   assert.equal(good.value.expectedHeadSha, SHA);
+  for (const path of [
+    "admin/worker.js", "admin/worker.test.mjs",
+    "android/lib/barq_guardian.dart", "android/test/barq_guardian_test.dart",
+    "src/src/index.js", "test/health.test.mjs", "test/auth.test.mjs"
+  ]) {
+    assert.equal(validateGuardianRepairRequest({
+      slug: "safe-repair", expectedHeadSha: SHA, files: [{ path, content: "reviewed" }]
+    }).ok, true, path);
+  }
   for (const bad of [
     { slug: "../main", expectedHeadSha: SHA, files: [{ path: "admin/guardian_x.js", content: "" }] },
     { slug: "valid", expectedHeadSha: "bad", files: [{ path: "admin/guardian_x.js", content: "" }] },
     { slug: "valid", expectedHeadSha: SHA, files: [{ path: "src/index.js", content: "" }] },
     { slug: "valid", expectedHeadSha: SHA, files: [{ path: "admin/worker.js", content: "" }] },
+    { slug: "valid", expectedHeadSha: SHA, files: [{ path: "admin/mobile/lib/main.dart", content: "" }] },
+    { slug: "valid", expectedHeadSha: SHA, files: [{ path: "migrations/0022_guardian.sql", content: "" }] },
+    { slug: "valid", expectedHeadSha: SHA, files: [{ path: ".github/workflows/deploy.yml", content: "" }] },
+    { slug: "valid", expectedHeadSha: SHA, files: [{ path: "src/src/../index.js", content: "" }] },
     { slug: "valid", expectedHeadSha: SHA, files: [
       { path: "admin/guardian_x.js", content: "" },
       { path: "admin/guardian_x.js", content: "" }
