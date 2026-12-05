@@ -6089,6 +6089,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           'execution': execution,
         };
       });
+      await _loadBrainDiagnoses();
       final pullRequest = execution['pullRequest'];
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(pullRequest is Map
@@ -6129,6 +6130,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           'verification': verification,
         };
       });
+      await _loadBrainDiagnoses();
       final rollback = verification['rollback'];
       final message = verification['ok'] == true
           ? 'نجحت فحوص CI على Commit الإصلاح نفسه؛ لا دمج ولا نشر.'
