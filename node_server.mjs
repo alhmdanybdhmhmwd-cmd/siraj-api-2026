@@ -89,6 +89,9 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     // in the mobile app or repository.
     BARQ_ADMIN_MASTER_CODE_HASH: source.BARQ_ADMIN_MASTER_CODE_HASH,
     BARQ_ADMIN_OWNER_SUBJECT: source.BARQ_ADMIN_OWNER_SUBJECT,
+    // GitHub App Client ID is public configuration used by the owner Device Flow.
+    // Keep it server-side; never pass it as a mobile build-time value.
+    GITHUB_APP_CLIENT_ID: source.GITHUB_APP_CLIENT_ID || "",
     BARQ_ADMIN_JWT_SECRET: source.BARQ_ADMIN_JWT_SECRET,
     BARQ_ADMIN_ALLOWED_ORIGIN: source.BARQ_ADMIN_ALLOWED_ORIGIN,
     // Preview-only model override for controlled latency testing; unset by default.
