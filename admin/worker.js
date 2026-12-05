@@ -201,6 +201,20 @@ export function validateBrainRepairBranchInput(value) {
   return { ok: true, value: { branchName, baseSha: baseSha.toLowerCase(), headSha: headSha.toLowerCase() } };
 }
 
+export function guardianRepairEvidencePolicy(eventType) {
+  // Client-submitted events are not proof that GitHub created a branch, ran CI,
+  // verified a patch, or rolled it back. Keep those transitions closed until a
+  // trusted GitHub Actions attestation is wired into this API.
+  const type = String(eventType || "");
+  if (["tests.completed", "verification.passed", "verification.failed", "rollback.recorded"].includes(type)) {
+    return { allowed: false, reasonCode: "brain_repair_ci_attestation_unavailable" };
+  }
+  if (["tests.started", "repair.blocked"].includes(type)) {
+    return { allowed: true, reasonCode: "brain_repair_event_recordable" };
+  }
+  return { allowed: false, reasonCode: "brain_repair_event_not_client_recordable" };
+}
+
 export function validateBrainRepairEventInput(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false, error: "invalid_body" };
   const eventType = typeof value.eventType === "string" ? value.eventType : "";
@@ -1875,6 +1889,8 @@ async function handle(request, env) {
     const parsed = validateBrainRepairEventInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
     const planId = brainRepairEventMatch[1], item = parsed.value;
+    const evidencePolicy = guardianRepairEvidencePolicy(item.eventType);
+    if (!evidencePolicy.allowed) return response({ error: evidencePolicy.reasonCode }, 503, allowedOrigin);
     try {
       const plan = await env.ADMIN_DB.prepare(
         "SELECT id, diagnosis_id, status FROM admin_brain_repair_plans WHERE id = ? AND workspace_id = ?"
