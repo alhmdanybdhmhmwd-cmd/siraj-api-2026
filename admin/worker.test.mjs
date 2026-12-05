@@ -2443,7 +2443,7 @@ test("Guardian CI status endpoint derives its commit from the trusted branch, no
 test("Guardian GitHub App repair routes are owner-authenticated, disabled by default, and audit each action", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   assert.match(source, /import \{ createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest \} from "\.\/guardian_github_app\.js"/);
-  assert.match(source, /const guardianAppEnabled = env\.BARQ_GUARDIAN_GITHUB_APP_ENABLED === "true"/);
+  assert.match(source, /const guardianAppEnabled = Boolean\(guardianGitHubEnv\.GITHUB_APP_USER_ACCESS_TOKEN\)/);
   for (const route of [
     "/v1/brain/guardian/repairs/branch",
     "/v1/brain/guardian/repairs/commit",
@@ -2476,5 +2476,5 @@ test("Guardian GitHub device linking is owner-authenticated, repository-fixed, a
   assert.match(source, /guardian_github_device_sessions/);
   assert.match(source, /guardian_github_credentials/);
   assert.match(source, /GITHUB_APP_USER_ACCESS_TOKEN/);
-  assert.doesNotMatch(source, /return response\(\{[^}]*accessToken/);
+  assert.doesNotMatch(source, /accessToken\s*:/);
 });
