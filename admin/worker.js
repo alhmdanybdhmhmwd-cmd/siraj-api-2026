@@ -2003,7 +2003,7 @@ async function handle(request, env) {
         "SELECT project_key, cause_code, summary, status FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
       ).bind(diagnosisId, workspace).first();
       if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
-      if (diagnosis.status !== "diagnosed") return response({ error: "brain_diagnosis_not_ready" }, 409, allowedOrigin);
+      if (!["diagnosed", "repair_proposed"].includes(diagnosis.status)) return response({ error: "brain_diagnosis_not_ready" }, 409, allowedOrigin);
       const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
       const result = await generateGuardianRepairProposal({
         provider: getAdminAiProvider(env),
@@ -2038,7 +2038,7 @@ async function handle(request, env) {
         "SELECT project_key, cause_code, summary, status FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
       ).bind(diagnosisId, workspace).first();
       if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
-      if (diagnosis.status !== "diagnosed") return response({ error: "brain_diagnosis_not_ready" }, 409, allowedOrigin);
+      if (!["diagnosed", "repair_proposed"].includes(diagnosis.status)) return response({ error: "brain_diagnosis_not_ready" }, 409, allowedOrigin);
 
       const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
       const proposal = await generateGuardianRepairProposal({
