@@ -109,3 +109,28 @@ test("Guardian rejects malformed commits and unavailable or rate-limited GitHub 
     makeFetch({ expectedToken: token }).fetchImpl, token);
   assert.equal(authenticated.ok, true);
 });
+
+
+test("Guardian CI resolves the approved branch head itself before verifying evidence", async () => {
+  const { fetchImpl: workflowFetch, calls } = makeFetch();
+  const seen = [];
+  const fetchImpl = async (url, options) => {
+    seen.push(String(url));
+    if (String(url).includes("/git/ref/heads/")) {
+      return new Response(JSON.stringify({ object: { sha: SHA } }), { status: 200 });
+    }
+    return workflowFetch(url, options);
+  };
+  const result = await (await import("./guardian_ci.js")).verifyGuardianBranchCi(fetchImpl);
+  assert.equal(result.ok, true);
+  assert.equal(result.branch, "feat/barq-brain-guardian-autonomy-2026-12-05");
+  assert.equal(result.evidence.length, 4);
+  assert.match(seen[0], /git\/ref\/heads\/feat%2Fbarq-brain-guardian-autonomy-2026-12-05$/);
+  assert.equal(calls.length, 4);
+});
+
+test("Guardian CI fails closed when the approved branch ref cannot be trusted", async () => {
+  const result = await (await import("./guardian_ci.js")).verifyGuardianBranchCi(async () =>
+    new Response(JSON.stringify({ object: { sha: "not-a-commit" } }), { status: 200 }));
+  assert.deepEqual(result, { ok: false, reasonCode: "github_ci_invalid_branch_ref", evidence: [] });
+});
