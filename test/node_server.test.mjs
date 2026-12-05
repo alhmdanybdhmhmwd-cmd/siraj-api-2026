@@ -204,13 +204,15 @@ test("standalone Node API serves real Worker readiness over a local libSQL datab
   }
 });
 
-test("Railway Node API exposes the isolated BARQ Admin route namespace", async () => {
+test("Railway Preview startup applies Admin migrations and exposes the /admin route", async () => {
   const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-"));
   let instance;
   try {
     const env = createNodeEnvironment({
       LIBSQL_URL: "file:" + join(directory, "barq-admin-test.db"),
-      JWT_SECRET: "isolated-node-admin-test-secret"
+      JWT_SECRET: "isolated-node-admin-test-secret",
+      BARQ_ADMIN_AUTO_MIGRATE: "true",
+      RAILWAY_ENVIRONMENT_NAME: "preview"
     });
     instance = await startNodeApiServer({
       env,
@@ -222,8 +224,37 @@ test("Railway Node API exposes the isolated BARQ Admin route namespace", async (
     const response = await fetch("http://127.0.0.1:" + instance.port + "/admin/health");
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ok: true, service: "barq-admin" });
+    const applied = await env.__databaseClient.execute(
+      "SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name"
+    );
+    assert.equal(applied.rows.length, 22);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0022_guardian_github_device_authorization.sql");
   } finally {
     await instance?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("automatic Admin migrations are rejected outside Railway Preview", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-production-"));
+  const env = createNodeEnvironment({
+    LIBSQL_URL: "file:" + join(directory, "barq-admin-production-test.db"),
+    JWT_SECRET: "isolated-node-admin-test-secret",
+    BARQ_ADMIN_AUTO_MIGRATE: "true",
+    RAILWAY_ENVIRONMENT_NAME: "production"
+  });
+  try {
+    await assert.rejects(
+      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
+      /restricted to Railway Preview/
+    );
+    await assert.rejects(
+      () => env.__databaseClient.execute("SELECT migration_name FROM admin_schema_migrations"),
+      /no such table/i,
+      "production startup guard must reject before creating migration metadata"
+    );
+  } finally {
+    await env.__databaseClient.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
