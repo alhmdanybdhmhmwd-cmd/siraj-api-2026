@@ -11,6 +11,7 @@ on:
       - main
       - barq-admin-master-login-ui-2026-12-01
       - barq-admin-phase12-release-readiness-2026-12-01
+      - fix/barq-brain-contextual-memory-2026-12-05
 
 permissions:
   contents: read
