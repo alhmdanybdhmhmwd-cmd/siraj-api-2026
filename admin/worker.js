@@ -2091,6 +2091,7 @@ async function handle(request, env) {
       await audit(env, workspace, actor, "brain.guardian.repair_execution_submitted",
         "guardian_repair", branch.branch, {
           fileCount: approvedProposal.value.files.length, commitSha: commit.commitSha,
+          proposalHash: body.proposalHash,
           pullRequestCreated: pullRequest.ok, pullRequestNumber: pullRequest.ok ? pullRequest.number : null,
           reasonCode: pullRequest.ok ? "guardian_repair_draft_pr_opened" :
             (pullRequest.reasonCode || "github_pull_request_unavailable")
