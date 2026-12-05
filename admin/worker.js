@@ -3944,59 +3944,99 @@ export async function probeBarqApiHealth(env, fetchImpl = fetch) {
 export function evaluateGuardianActionPolicy(action) {
   const readOnlyActions = new Set([
     "probe_barq_api_health",
-    "collect_mobile_diagnostics",
-    "record_health_observation"
+    "collect_mobile_diagnostics"
   ]);
   if (readOnlyActions.has(String(action || ""))) {
     return { allowed: true, mode: "automatic_read_only", reasonCode: "guardian_read_only_action_allowed" };
   }
+  if (String(action || "") === "record_health_observation") {
+    return { allowed: true, mode: "automatic_append_only", reasonCode: "guardian_append_only_action_allowed" };
+  }
   return { allowed: false, mode: "manual_approval_required", reasonCode: "guardian_mutation_requires_approval" };
 }
 
-export async function executeGuardianSafeRecovery(action, env, fetchImpl = fetch) {
+export async function executeGuardianSafeRecovery(action, env, fetchImpl = fetch, context = {}) {
   const policy = evaluateGuardianActionPolicy(action);
   if (!policy.allowed) {
     return {
-      status: "blocked",
-      reasonCode: policy.reasonCode,
-      confidence: "none",
-      attempted: false,
-      verified: false,
-      mutation: "none",
-      rollback: "not_required"
+      status: "blocked", reasonCode: policy.reasonCode, confidence: "none",
+      attempted: false, verified: false, mutation: "none", rollback: "not_required"
     };
   }
-  if (action !== "probe_barq_api_health") {
-    return {
-      status: "blocked",
-      reasonCode: "guardian_safe_recovery_handler_unavailable",
-      confidence: "none",
-      attempted: false,
-      verified: false,
-      mutation: "none",
-      rollback: "not_required"
-    };
+  if (action === "probe_barq_api_health") {
+    const configured = validateGuardianHealthUrl(env?.BARQ_API_HEALTH_URL);
+    if (!configured.ok) {
+      return {
+        status: "unknown", reasonCode: configured.error, confidence: "none",
+        attempted: false, verified: false, mutation: "none", rollback: "not_required"
+      };
+    }
+    const result = await probeBarqApiHealth(env, fetchImpl);
+    return { ...result, attempted: true, verified: result.status === "healthy",
+      mutation: "none", rollback: "not_required" };
   }
-  const configured = validateGuardianHealthUrl(env?.BARQ_API_HEALTH_URL);
-  if (!configured.ok) {
-    return {
-      status: "unknown",
-      reasonCode: configured.error,
-      confidence: "none",
-      attempted: false,
-      verified: false,
-      mutation: "none",
-      rollback: "not_required"
-    };
+  if (action === "collect_mobile_diagnostics") {
+    if (!env?.ADMIN_DB) {
+      return { status: "unknown", reasonCode: "admin_database_unavailable", confidence: "none",
+        attempted: false, verified: false, mutation: "none", rollback: "not_required",
+        diagnosticsAvailable: false, mobileAreas: [], mobileErrorCount: 0 };
+    }
+    try {
+      const mobile = await env.ADMIN_DB.prepare(`
+        SELECT area, COUNT(*) AS total
+        FROM barq_mobile_diagnostics
+        WHERE received_at >= datetime('now', '-15 minutes')
+        GROUP BY area
+      `).all();
+      const allowedAreas = new Set(["startup", "runtime", "auth", "chat", "groups", "media",
+        "contacts", "spark", "sync", "notifications", "profile", "ui", "unknown"]);
+      const mobileAreas = (mobile.results || [])
+        .filter(item => allowedAreas.has(String(item.area)))
+        .map(item => ({ area: String(item.area), total: Math.max(0, Number(item.total) || 0) }));
+      const mobileErrorCount = mobileAreas.reduce((sum, item) => sum + item.total, 0);
+      return { status: "healthy", reasonCode: "mobile_diagnostics_collected", confidence: "high",
+        attempted: true, verified: true, mutation: "none", rollback: "not_required",
+        diagnosticsAvailable: true, mobileAreas, mobileErrorCount };
+    } catch (_) {
+      return { status: "unknown", reasonCode: "mobile_diagnostics_unavailable", confidence: "none",
+        attempted: true, verified: false, mutation: "none", rollback: "not_required",
+        diagnosticsAvailable: false, mobileAreas: [], mobileErrorCount: 0 };
+    }
   }
-  const result = await probeBarqApiHealth(env, fetchImpl);
-  return {
-    ...result,
-    attempted: true,
-    verified: result.status === "healthy",
-    mutation: "none",
-    rollback: "not_required"
-  };
+  if (action === "record_health_observation") {
+    const workspaceId = String(context.workspaceId || "");
+    const status = String(context.status || "");
+    const confidence = String(context.confidence || "none");
+    const reasonCode = String(context.reasonCode || "");
+    const observedAt = String(context.observedAt || "");
+    if (!env?.ADMIN_DB || !workspaceId || workspaceId.length > 128 ||
+        !["healthy", "degraded", "down", "unknown"].includes(status) ||
+        !["high", "medium", "low", "none"].includes(confidence) ||
+        !/^[a-z0-9_:-]{1,100}$/i.test(reasonCode) ||
+        !Number.isFinite(Date.parse(observedAt))) {
+      return { status: "blocked", reasonCode: "guardian_observation_context_invalid", confidence: "none",
+        attempted: false, verified: false, mutation: "none", rollback: "not_required" };
+    }
+    try {
+      const result = await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_platform_observations
+          (id, workspace_id, source_id, status, scope, observed_at, freshness_seconds,
+           confidence, reason_code, correlation_id, created_by)
+        VALUES (?, ?, 'barq_api', ?, 'service', ?, 900, ?, ?, ?, 'barq-brain-guardian')
+        ON CONFLICT(workspace_id, source_id, observed_at) DO NOTHING
+      `).bind(crypto.randomUUID(), workspaceId, status, observedAt,
+        confidence, reasonCode, crypto.randomUUID()).run();
+      const changes = Number(result?.meta?.changes) || 0;
+      return { status: changes > 0 ? "recorded" : "already_recorded",
+        reasonCode: changes > 0 ? "guardian_observation_recorded" : "guardian_observation_idempotent",
+        confidence, attempted: true, verified: true, mutation: "append_only", rollback: "not_required" };
+    } catch (_) {
+      return { status: "unknown", reasonCode: "guardian_observation_write_failed", confidence: "none",
+        attempted: true, verified: false, mutation: "none", rollback: "not_required" };
+    }
+  }
+  return { status: "blocked", reasonCode: "guardian_safe_recovery_handler_unavailable", confidence: "none",
+    attempted: false, verified: false, mutation: "none", rollback: "not_required" };
 }
 
 export async function runScheduledGuardianChecks(env, now = new Date(), fetchImpl = fetch) {
@@ -4030,21 +4070,10 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
     return { processed: 0, skipped: "guardian_policy_denied" };
   }
   const hasApiTarget = validateGuardianHealthUrl(env.BARQ_API_HEALTH_URL).ok;
-  let mobileAreas = [];
-  let mobileDiagnosticsAvailable = false;
-  try {
-    const mobile = await env.ADMIN_DB.prepare(`
-      SELECT area, COUNT(*) AS total
-      FROM barq_mobile_diagnostics
-      WHERE received_at >= datetime('now', '-15 minutes')
-      GROUP BY area
-    `).all();
-    mobileAreas = mobile.results || [];
-    mobileDiagnosticsAvailable = true;
-  } catch (_) {
-    // Older databases remain compatible until the additive mobile diagnostics migration is applied.
-  }
-  const mobileErrorCount = mobileAreas.reduce((sum, item) => sum + Math.max(0, Number(item.total) || 0), 0);
+  const mobileResult = await executeGuardianSafeRecovery("collect_mobile_diagnostics", env);
+  const mobileAreas = mobileResult.mobileAreas || [];
+  const mobileDiagnosticsAvailable = mobileResult.diagnosticsAvailable === true;
+  const mobileErrorCount = mobileResult.mobileErrorCount || 0;
   // A single transient client-side exception must not mark the whole platform degraded.
   // Require a small burst before escalating mobile-only signals into service health.
   const mobileErrorThreshold = 3;
@@ -4072,14 +4101,10 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
       }
       confidence = "high";
     }
-    await env.ADMIN_DB.prepare(`
-      INSERT INTO admin_platform_observations
-        (id, workspace_id, source_id, status, scope, observed_at, freshness_seconds,
-         confidence, reason_code, correlation_id, created_by)
-      VALUES (?, ?, 'barq_api', ?, 'service', ?, 900, ?, ?, ?, 'barq-brain-guardian')
-      ON CONFLICT(workspace_id, source_id, observed_at) DO NOTHING
-    `).bind(crypto.randomUUID(), workspace.id, status, observedAt,
-      confidence, reasonCode, crypto.randomUUID()).run();
+    const recorded = await executeGuardianSafeRecovery("record_health_observation", env, fetchImpl, {
+      workspaceId: workspace.id, status, observedAt, confidence, reasonCode
+    });
+    if (!recorded.verified) continue;
     await audit(env, workspace.id,
       { subject: "barq-brain-guardian", deviceId: "server-scheduler" },
       "guardian.policy.evaluated", "guardian_run", observedAt,
