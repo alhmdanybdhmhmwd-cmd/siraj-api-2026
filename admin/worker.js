@@ -1,6 +1,7 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 import { verifyGuardianBranchCi } from "./guardian_ci.js";
+import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest } from "./guardian_github_app.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -1805,6 +1806,38 @@ async function handle(request, env) {
       reasonCode: verification.reasonCode || "github_ci_verified",
       evidence: verification.ok ? verification.evidence : []
     }, verification.ok ? 200 : 503, allowedOrigin);
+  }
+
+  const guardianAppEnabled = env.BARQ_GUARDIAN_GITHUB_APP_ENABLED === "true";
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/branch") {
+    if (!guardianAppEnabled) return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
+    const body = await readJson(request);
+    const result = await createGuardianRepairBranch(env, body?.slug);
+    await audit(env, workspace, actor, "brain.guardian.repair_branch_created", "guardian_repair",
+      result.ok ? result.branch : "unavailable",
+      { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_branch_created" });
+    return response(result, result.ok ? 201 : 503, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/commit") {
+    if (!guardianAppEnabled) return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
+    const body = await readJson(request);
+    const result = await commitGuardianRepair(env, body);
+    await audit(env, workspace, actor, "brain.guardian.repair_commit_created", "guardian_repair",
+      result.ok ? result.commitSha : "unavailable",
+      { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_commit_created",
+        fileCount: result.ok ? body.files.length : 0 });
+    return response(result, result.ok ? 201 : 400, allowedOrigin);
+  }
+
+  if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/pull-request") {
+    if (!guardianAppEnabled) return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
+    const body = await readJson(request);
+    const result = await openGuardianRepairPullRequest(env, body?.slug);
+    await audit(env, workspace, actor, "brain.guardian.repair_pr_opened", "guardian_repair",
+      result.ok ? String(result.number) : "unavailable",
+      { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_pr_opened" });
+    return response(result, result.ok ? 201 : 503, allowedOrigin);
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/repairs") {
