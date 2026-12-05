@@ -65,6 +65,20 @@ test("Guardian asks Gemini using trusted current source files and validates its 
   assert.match(source.seen[0], /raw\.githubusercontent\.com\/alhmdanybdhmhmwd-cmd\/siraj-api-2026\/fix\/barq-brain-contextual-memory-2026-12-05\/admin\/guardian_ci\.js$/);
 });
 
+test("Guardian rejects proposals that cannot fit the authenticated execution request", async () => {
+  const oversized = {
+    slug: "fix-guardian-check",
+    files: [{ path: "admin/guardian_ci.js", content: "x".repeat(31 * 1024) }]
+  };
+  const result = await generateGuardianRepairProposal({
+    provider: { async run() { return { response: JSON.stringify(oversized) }; } },
+    model: "gemini-3.8-flash",
+    diagnosis: { projectKey: "BARQ Admin", causeCode: "guardian_test", summary: "Failure in admin/guardian_ci.js." },
+    fetchImpl: sourceFetch().fetch
+  });
+  assert.equal(result.reasonCode, "guardian_repair_proposal_too_large");
+});
+
 test("Guardian refuses to generate patches without a source path or trusted source file", async () => {
   const noPath = await generateGuardianRepairProposal({
     provider: { async run() { throw new Error("must_not_call"); } },
