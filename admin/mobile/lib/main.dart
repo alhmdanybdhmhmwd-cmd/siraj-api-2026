@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'models.dart';
 import 'security.dart';
@@ -966,6 +967,103 @@ class _AdminHomePageState extends State<AdminHomePage>
           ]),
         ),
       );
+
+  Future<void> _loadNamedAiProviderSettings() async {
+    if (_token.isEmpty) return;
+    for (final providerName in const ['gemini', 'groq']) {
+      try {
+        final data = await _getJson('/v1/platform/ai-provider/' + providerName);
+        final provider =
+            Map<String, dynamic>.from(data['provider'] as Map? ?? {});
+        if (!mounted) return;
+        setState(() {
+          _namedAiProviderConfigured[providerName] =
+              provider['configured'] == true;
+          final chatModel = (provider['chatModel'] ?? '').toString();
+          final visionModel = (provider['visionModel'] ?? '').toString();
+          if (providerName == 'gemini') {
+            if (chatModel.isNotEmpty)
+              _geminiChatModelController.text = chatModel;
+            if (visionModel.isNotEmpty)
+              _geminiVisionModelController.text = visionModel;
+          } else {
+            if (chatModel.isNotEmpty) _groqChatModelController.text = chatModel;
+            if (visionModel.isNotEmpty)
+              _groqVisionModelController.text = visionModel;
+          }
+        });
+      } catch (error) {
+        if (mounted) {
+          setState(() => _namedAiProviderError =
+              error.toString().replaceFirst('Exception: ', ''));
+        }
+      }
+    }
+  }
+
+  Future<void> _saveNamedAiProviderSettings(String providerName) async {
+    final apiKey = providerName == 'gemini'
+        ? _geminiApiKeyController.text.trim()
+        : _groqApiKeyController.text.trim();
+    final chatModel = providerName == 'gemini'
+        ? _geminiChatModelController.text.trim()
+        : _groqChatModelController.text.trim();
+    final visionModel = providerName == 'gemini'
+        ? _geminiVisionModelController.text.trim()
+        : _groqVisionModelController.text.trim();
+    if (apiKey.length < 12 || chatModel.isEmpty || visionModel.isEmpty) {
+      setState(() => _namedAiProviderError =
+          'أدخل مفتاح المزود ومعرّفي نموذجي المحادثة والرؤية أولًا');
+      return;
+    }
+    setState(() {
+      _namedAiProviderSaving = true;
+      _namedAiProviderError = '';
+    });
+    try {
+      Future<http.Response> submit() => http
+          .put(
+            Uri.parse(_base + '/v1/platform/ai-provider/' + providerName),
+            headers: _headers,
+            body: jsonEncode({
+              'apiKey': apiKey,
+              'chatModel': chatModel,
+              'visionModel': visionModel,
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+      var result = await submit();
+      if (result.statusCode == 401 && await _refreshSession()) {
+        result = await submit();
+      }
+      if (result.statusCode != 200) {
+        throw Exception('تعذر حفظ إعداد ' +
+            providerName +
+            ' (' +
+            result.statusCode.toString() +
+            ')');
+      }
+      if (providerName == 'gemini') {
+        _geminiApiKeyController.clear();
+      } else {
+        _groqApiKeyController.clear();
+      }
+      if (mounted) {
+        setState(() => _namedAiProviderConfigured[providerName] = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تم حفظ إعداد ' + providerName + ' مشفرًا')),
+        );
+      }
+      await _loadNamedAiProviderSettings();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _namedAiProviderError =
+            error.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _namedAiProviderSaving = false);
+    }
+  }
 
   Widget _namedAiProviderSettingsCard() => Card(
         child: Padding(
