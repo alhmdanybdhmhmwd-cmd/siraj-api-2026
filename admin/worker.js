@@ -3,7 +3,7 @@ import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdmin
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
 import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest } from "./guardian_github_app.js";
-import { generateGuardianRepairProposal } from "./guardian_repair_engine.js";
+import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "./guardian_repair_engine.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -2053,23 +2053,22 @@ async function handle(request, env) {
       if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
       if (!["diagnosed", "repair_proposed"].includes(diagnosis.status)) return response({ error: "brain_diagnosis_not_ready" }, 409, allowedOrigin);
 
-      const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
-      const proposal = await generateGuardianRepairProposal({
-        provider: getAdminAiProvider(env), model, diagnosis
-      });
-      if (!proposal.ok) {
-        await audit(env, workspace, actor, "brain.guardian.repair_generation_blocked",
-          "brain_diagnosis", diagnosisId, { reasonCode: proposal.reasonCode, model });
-        return response({ error: proposal.reasonCode }, 422, allowedOrigin);
+      const approvedProposal = validateGuardianRepairProposal(body?.proposal);
+      if (!approvedProposal.ok) {
+        return response({ error: approvedProposal.reasonCode || "guardian_repair_invalid_proposal" }, 422, allowedOrigin);
       }
-      const generatedProposalHash = await guardianRepairProposalHash(diagnosisId, proposal.proposal);
-      if (generatedProposalHash !== body.proposalHash) {
+      const approvedProposalBytes = encoder.encode(JSON.stringify(approvedProposal.value)).byteLength;
+      if (approvedProposalBytes > MAX_JSON_BYTES - 2048) {
+        return response({ error: "guardian_repair_proposal_too_large" }, 413, allowedOrigin);
+      }
+      const approvedProposalHash = await guardianRepairProposalHash(diagnosisId, approvedProposal.value);
+      if (approvedProposalHash !== body.proposalHash) {
         await audit(env, workspace, actor, "brain.guardian.repair_approval_mismatch",
-          "brain_diagnosis", diagnosisId, { reasonCode: "guardian_repair_proposal_changed", model });
+          "brain_diagnosis", diagnosisId, { reasonCode: "guardian_repair_proposal_changed" });
         return response({ error: "guardian_repair_proposal_changed_reapprove" }, 409, allowedOrigin);
       }
 
-      const branch = await createGuardianRepairBranch(guardianGitHubEnv, proposal.proposal.slug);
+      const branch = await createGuardianRepairBranch(guardianGitHubEnv, approvedProposal.value.slug);
       if (!branch.ok) {
         await audit(env, workspace, actor, "brain.guardian.repair_branch_failed",
           "brain_diagnosis", diagnosisId, { reasonCode: branch.reasonCode || "github_branch_unavailable" });
@@ -2077,9 +2076,9 @@ async function handle(request, env) {
       }
 
       const commit = await commitGuardianRepair(guardianGitHubEnv, {
-        slug: proposal.proposal.slug,
+        slug: approvedProposal.value.slug,
         expectedHeadSha: branch.baseSha,
-        files: proposal.proposal.files
+        files: approvedProposal.value.files
       });
       if (!commit.ok) {
         await audit(env, workspace, actor, "brain.guardian.repair_commit_failed",
@@ -2088,10 +2087,10 @@ async function handle(request, env) {
           branch: branch.branch, baseSha: branch.baseSha }, 503, allowedOrigin);
       }
 
-      const pullRequest = await openGuardianRepairPullRequest(guardianGitHubEnv, proposal.proposal.slug);
+      const pullRequest = await openGuardianRepairPullRequest(guardianGitHubEnv, approvedProposal.value.slug);
       await audit(env, workspace, actor, "brain.guardian.repair_execution_submitted",
         "guardian_repair", branch.branch, {
-          model, fileCount: proposal.proposal.files.length, commitSha: commit.commitSha,
+          model, fileCount: approvedProposal.value.files.length, commitSha: commit.commitSha,
           pullRequestCreated: pullRequest.ok, pullRequestNumber: pullRequest.ok ? pullRequest.number : null,
           reasonCode: pullRequest.ok ? "guardian_repair_draft_pr_opened" :
             (pullRequest.reasonCode || "github_pull_request_unavailable")
@@ -2101,7 +2100,7 @@ async function handle(request, env) {
         status: pullRequest.ok ? "awaiting_ci" : "commit_created_pr_pending",
         branch: branch.branch, baseSha: branch.baseSha, commitSha: commit.commitSha,
         pullRequest: pullRequest.ok ? { number: pullRequest.number, url: pullRequest.url, draft: true } : null,
-        fileCount: proposal.proposal.files.length,
+        fileCount: approvedProposal.value.files.length,
         note: "No merge or deployment was performed. CI verification must pass before any completion claim."
       }, 201, allowedOrigin);
     } catch (error) {
