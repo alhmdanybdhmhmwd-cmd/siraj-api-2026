@@ -42,9 +42,10 @@ test("Guardian validates only bounded, allowlisted repair files and safe slugs",
   assert.equal(good.ok, true);
   assert.equal(good.value.expectedHeadSha, SHA);
   for (const path of [
-    "admin/worker.js", "admin/worker.test.mjs",
+    "admin/guardian_ci.js", "admin/guardian_github_app.js",
+    "admin/guardian_github_device_flow.js", "admin/guardian_repair_engine.js",
     "android/lib/barq_guardian.dart", "android/test/barq_guardian_test.dart",
-    "src/src/index.js", "test/health.test.mjs", "test/auth.test.mjs"
+    "test/health.test.mjs"
   ]) {
     assert.equal(validateGuardianRepairRequest({
       slug: "safe-repair", expectedHeadSha: SHA, files: [{ path, content: "reviewed" }]
@@ -54,6 +55,8 @@ test("Guardian validates only bounded, allowlisted repair files and safe slugs",
     { slug: "../main", expectedHeadSha: SHA, files: [{ path: "admin/guardian_x.js", content: "" }] },
     { slug: "valid", expectedHeadSha: "bad", files: [{ path: "admin/guardian_x.js", content: "" }] },
     { slug: "valid", expectedHeadSha: SHA, files: [{ path: "src/index.js", content: "" }] },
+    ...["admin/worker.js", "admin/worker.test.mjs", "src/src/index.js", "test/auth.test.mjs"]
+      .map(path => ({ slug: "valid", expectedHeadSha: SHA, files: [{ path, content: "" }] })),
     { slug: "valid", expectedHeadSha: SHA, files: [{ path: "admin/mobile/lib/main.dart", content: "" }] },
     { slug: "valid", expectedHeadSha: SHA, files: [{ path: "migrations/0022_guardian.sql", content: "" }] },
     { slug: "valid", expectedHeadSha: SHA, files: [{ path: ".github/workflows/deploy.yml", content: "" }] },
