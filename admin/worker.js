@@ -2022,6 +2022,28 @@ async function handle(request, env) {
       });
       const proposalHash = result.ok
         ? await guardianRepairProposalHash(diagnosisId, result.proposal) : null;
+      if (result.ok) {
+        const existingPlan = await env.ADMIN_DB.prepare(
+          "SELECT id FROM admin_brain_repair_plans WHERE diagnosis_id = ? AND workspace_id = ?"
+        ).bind(diagnosisId, workspace).first();
+        const planId = existingPlan?.id || crypto.randomUUID();
+        if (!existingPlan) {
+          await env.ADMIN_DB.batch([
+            env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_plans
+              (id, workspace_id, diagnosis_id, summary, risk_level, status, created_by)
+              VALUES (?, ?, ?, ?, 'medium', 'proposed', ?)`)
+              .bind(planId, workspace, diagnosisId, diagnosis.summary.slice(0, 2400), actor.subject),
+            env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
+              (id, workspace_id, repair_plan_id, event_type, created_by)
+              VALUES (?, ?, ?, 'repair.proposed', ?)`)
+              .bind(crypto.randomUUID(), workspace, planId, actor.subject),
+            env.ADMIN_DB.prepare(`UPDATE admin_brain_diagnoses
+              SET status = 'repair_proposed', updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND workspace_id = ?`)
+              .bind(diagnosisId, workspace)
+          ]);
+        }
+      }
       await audit(env, workspace, actor, "brain.guardian.repair_proposal_generated",
         "brain_diagnosis", diagnosisId,
         { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_proposal_ready",
