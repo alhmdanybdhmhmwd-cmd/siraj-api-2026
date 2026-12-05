@@ -76,11 +76,11 @@ function latestWorkflowRun(runs, workflow) {
   return candidates[0] || null;
 }
 
-export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch, token = null) {
+export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch, token = null, expectedBranch = GUARDIAN_BRANCH) {
   if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/i.test(commitSha)) {
     return failure("github_ci_invalid_commit");
   }
-  if (token !== null && (typeof token !== "string" || !/^[A-Za-z0-9_=-]{20,8192}$/.test(token))) {
+  if (typeof expectedBranch !== "string" || !/^(?:feat\/barq-brain-guardian-autonomy-2026-12-05|barq-brain\/repair\/[a-z0-9]+(?:-[a-z0-9]+){0,5})$/.test(expectedBranch)) {\n    return failure("github_ci_invalid_branch");\n  }\n  if (token !== null && (typeof token !== "string" || !/^[A-Za-z0-9_=-]{20,8192}$/.test(token))) {
     return failure("github_ci_invalid_token_configuration");
   }
   const runsResponse = await githubJson(fetchImpl,
@@ -95,7 +95,7 @@ export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch, token
     if (!run || run.head_sha.toLowerCase() !== commitSha.toLowerCase()) {
       return failure("github_ci_workflow_missing_or_commit_mismatch");
     }
-    if (run.event !== "pull_request" || run.head_branch !== GUARDIAN_BRANCH ||
+    if (run.event !== "pull_request" || run.head_branch !== expectedBranch ||
         run.head_repository?.full_name !== GITHUB_REPOSITORY) {
       return failure("github_ci_untrusted_workflow_context");
     }
@@ -142,4 +142,25 @@ export async function verifyGuardianBranchCi(fetchImpl = fetch, token = null) {
   }
   const result = await verifyGuardianGitHubCi(commitSha, fetchImpl, token);
   return { ...result, ...(result.ok ? { branch: GUARDIAN_BRANCH } : {}) };
+}
+
+
+// Verify a repair branch by resolving its head from GitHub; callers cannot
+// provide a commit SHA or substitute CI evidence.
+export async function verifyGuardianRepairBranchCi(slug, fetchImpl = fetch, token = null) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
+    return failure("github_ci_invalid_repair_slug");
+  }
+  const branch = "barq-brain/repair/" + slug;
+  const refResponse = await githubJson(fetchImpl,
+    `${GITHUB_API}/repos/${GITHUB_REPOSITORY}/git/ref/heads/${encodeURIComponent(branch)}`, token);
+  if (!refResponse.ok) return failure(refResponse.reasonCode);
+  const commitSha = refResponse.value?.object?.sha;
+  if (refResponse.value?.ref !== `refs/heads/${branch}` ||
+      refResponse.value?.object?.type !== "commit" ||
+      typeof commitSha !== "string" || !/^[a-f0-9]{40}$/i.test(commitSha)) {
+    return failure("github_ci_invalid_repair_branch_ref");
+  }
+  const result = await verifyGuardianGitHubCi(commitSha, fetchImpl, token, branch);
+  return { ...result, ...(result.ok ? { branch } : {}) };
 }
