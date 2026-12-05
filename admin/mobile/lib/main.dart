@@ -800,57 +800,104 @@ class _AdminHomePageState extends State<AdminHomePage>
         _guardianGithubError = '';
       });
     } catch (error) {
-      if (mounted) setState(() => _guardianGithubError = error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _guardianGithubError =
+            error.toString().replaceFirst('Exception: ', ''));
     }
   }
 
   Future<void> _connectGuardianGithub() async {
     if (_guardianGithubBusy || _token.isEmpty) return;
-    setState(() { _guardianGithubBusy = true; _guardianGithubError = ''; });
+    setState(() {
+      _guardianGithubBusy = true;
+      _guardianGithubError = '';
+    });
     try {
-      var start = await http.post(Uri.parse(_base + '/v1/brain/guardian/github/connect/start'), headers: _headers, body: '{}').timeout(const Duration(seconds: 18));
+      var start = await http
+          .post(Uri.parse(_base + '/v1/brain/guardian/github/connect/start'),
+              headers: _headers, body: '{}')
+          .timeout(const Duration(seconds: 18));
       if (start.statusCode == 401 && await _refreshSession()) {
-        start = await http.post(Uri.parse(_base + '/v1/brain/guardian/github/connect/start'), headers: _headers, body: '{}').timeout(const Duration(seconds: 18));
+        start = await http
+            .post(Uri.parse(_base + '/v1/brain/guardian/github/connect/start'),
+                headers: _headers, body: '{}')
+            .timeout(const Duration(seconds: 18));
       }
-      if (start.statusCode != 200) throw Exception('تعذر بدء ربط GitHub (' + start.statusCode.toString() + ')');
+      if (start.statusCode != 200) {
+        throw Exception(
+            'تعذر بدء ربط GitHub (' + start.statusCode.toString() + ')');
+      }
       final details = Map<String, dynamic>.from(jsonDecode(start.body) as Map);
       final userCode = (details['userCode'] ?? '').toString();
-      final verifyUri = Uri.parse((details['verificationUri'] ?? '').toString());
+      final verifyUri =
+          Uri.parse((details['verificationUri'] ?? '').toString());
       final accepted = await showDialog<bool>(
-        context: context, barrierDismissible: false,
+        context: context,
+        barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
           title: const Text('ربط GitHub مع BARQ Guardian'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('افتح GitHub، سجّل الدخول، ثم أدخل رمز الربط التالي. لا تشارك الرمز مع أي شخص.'),
+            const Text(
+                'افتح GitHub، سجّل الدخول، ثم أدخل رمز الربط التالي. لا تشارك الرمز مع أي شخص.'),
             const SizedBox(height: 16),
-            SelectableText(userCode, textAlign: TextAlign.center, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800, letterSpacing: 2)),
+            SelectableText(userCode,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2)),
           ]),
           actions: [
-            TextButton(onPressed: () async { await launchUrl(verifyUri, mode: LaunchMode.externalApplication); }, child: const Text('فتح GitHub')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('تمت الموافقة')),
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+            TextButton(
+                onPressed: () async {
+                  await launchUrl(verifyUri,
+                      mode: LaunchMode.externalApplication);
+                },
+                child: const Text('فتح GitHub')),
+            FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('تمت الموافقة')),
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('إلغاء')),
           ],
         ),
       );
       if (accepted != true) return;
-      var interval = ((details['interval'] as num?)?.toInt() ?? 5).clamp(5, 30).toInt();
-      final attempts = (((details['expiresIn'] as num?)?.toInt() ?? 900) / interval).ceil();
+      var interval =
+          ((details['interval'] as num?)?.toInt() ?? 5).clamp(5, 30).toInt();
+      final attempts =
+          (((details['expiresIn'] as num?)?.toInt() ?? 900) / interval).ceil();
       var connected = false;
       for (var attempt = 0; attempt < attempts && mounted; attempt++) {
         await Future.delayed(Duration(seconds: interval));
-        final poll = await http.post(Uri.parse(_base + '/v1/brain/guardian/github/connect/poll'), headers: _headers, body: '{}').timeout(const Duration(seconds: 18));
-        if (poll.statusCode != 200) throw Exception('تعذر إكمال ربط GitHub (' + poll.statusCode.toString() + ')');
+        final poll = await http
+            .post(Uri.parse(_base + '/v1/brain/guardian/github/connect/poll'),
+                headers: _headers, body: '{}')
+            .timeout(const Duration(seconds: 18));
+        if (poll.statusCode != 200) {
+          throw Exception(
+              'تعذر إكمال ربط GitHub (' + poll.statusCode.toString() + ')');
+        }
         final state = Map<String, dynamic>.from(jsonDecode(poll.body) as Map);
         if (state['status'] == 'connected') {
           connected = true;
-          if (mounted) setState(() { _guardianGithubConnected = true; _guardianGithubLogin = (state['login'] ?? '').toString(); });
+          if (mounted)
+            setState(() {
+              _guardianGithubConnected = true;
+              _guardianGithubLogin = (state['login'] ?? '').toString();
+            });
           break;
         }
-        interval = ((state['retryAfterSeconds'] as num?)?.toInt() ?? interval).clamp(5, 60).toInt();
+        interval = ((state['retryAfterSeconds'] as num?)?.toInt() ?? interval)
+            .clamp(5, 60)
+            .toInt();
       }
       if (!connected) throw Exception('انتهت مهلة ربط GitHub؛ أعد المحاولة');
     } catch (error) {
-      if (mounted) setState(() => _guardianGithubError = error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _guardianGithubError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _guardianGithubBusy = false);
     }
@@ -858,13 +905,25 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _disconnectGuardianGithub() async {
     if (_guardianGithubBusy) return;
-    setState(() { _guardianGithubBusy = true; _guardianGithubError = ''; });
+    setState(() {
+      _guardianGithubBusy = true;
+      _guardianGithubError = '';
+    });
     try {
-      final result = await http.delete(Uri.parse(_base + '/v1/brain/guardian/github/connect'), headers: _headers).timeout(const Duration(seconds: 18));
+      final result = await http
+          .delete(Uri.parse(_base + '/v1/brain/guardian/github/connect'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 18));
       if (result.statusCode != 200) throw Exception('تعذر إلغاء ربط GitHub');
-      if (mounted) setState(() { _guardianGithubConnected = false; _guardianGithubLogin = ''; });
+      if (mounted)
+        setState(() {
+          _guardianGithubConnected = false;
+          _guardianGithubLogin = '';
+        });
     } catch (error) {
-      if (mounted) setState(() => _guardianGithubError = error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _guardianGithubError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _guardianGithubBusy = false);
     }
@@ -873,119 +932,40 @@ class _AdminHomePageState extends State<AdminHomePage>
   Widget _guardianGithubSettingsCard() => Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('ربط GitHub للحارس BARQ Guardian', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('ربط GitHub للحارس BARQ Guardian',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
-            const Text('يسمح للحارس بإنشاء فروع إصلاح وطلبات مراجعة داخل مستودع BARQ فقط. لا دمج ولا نشر تلقائي.', style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5)),
+            const Text(
+                'يسمح للحارس بإنشاء فروع إصلاح وطلبات مراجعة داخل مستودع BARQ فقط. لا دمج ولا نشر تلقائي.',
+                style: TextStyle(
+                    color: Colors.white60, fontSize: 12, height: 1.5)),
             const SizedBox(height: 10),
-            Text(_guardianGithubConnected ? 'متصل بالحساب: ' + _guardianGithubLogin : 'غير مربوط'),
-            if (_guardianGithubError.isNotEmpty) Text(_guardianGithubError, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+            Text(_guardianGithubConnected
+                ? 'متصل بالحساب: ' + _guardianGithubLogin
+                : 'غير مربوط'),
+            if (_guardianGithubError.isNotEmpty)
+              Text(_guardianGithubError,
+                  style:
+                      const TextStyle(color: Colors.redAccent, fontSize: 12)),
             const SizedBox(height: 8),
             if (_guardianGithubBusy) const LinearProgressIndicator(),
             if (_guardianGithubConnected)
-              OutlinedButton.icon(onPressed: _guardianGithubBusy ? null : _disconnectGuardianGithub, icon: const Icon(Icons.link_off), label: const Text('إلغاء ربط GitHub'))
+              OutlinedButton.icon(
+                  onPressed:
+                      _guardianGithubBusy ? null : _disconnectGuardianGithub,
+                  icon: const Icon(Icons.link_off),
+                  label: const Text('إلغاء ربط GitHub'))
             else
-              FilledButton.icon(onPressed: _guardianGithubBusy ? null : _connectGuardianGithub, icon: const Icon(Icons.link), label: const Text('ربط GitHub مرة واحدة')),
+              FilledButton.icon(
+                  onPressed:
+                      _guardianGithubBusy ? null : _connectGuardianGithub,
+                  icon: const Icon(Icons.link),
+                  label: const Text('ربط GitHub مرة واحدة')),
           ]),
         ),
       );
-
-  Future<void> _loadNamedAiProviderSettings() async {
-    if (_token.isEmpty) return;
-    for (final providerName in const ['gemini', 'groq']) {
-      try {
-        final data = await _getJson('/v1/platform/ai-provider/' + providerName);
-        final provider =
-            Map<String, dynamic>.from(data['provider'] as Map? ?? {});
-        if (!mounted) return;
-        setState(() {
-          _namedAiProviderConfigured[providerName] =
-              provider['configured'] == true;
-          final chatModel = (provider['chatModel'] ?? '').toString();
-          final visionModel = (provider['visionModel'] ?? '').toString();
-          if (providerName == 'gemini') {
-            if (chatModel.isNotEmpty)
-              _geminiChatModelController.text = chatModel;
-            if (visionModel.isNotEmpty)
-              _geminiVisionModelController.text = visionModel;
-          } else {
-            if (chatModel.isNotEmpty) _groqChatModelController.text = chatModel;
-            if (visionModel.isNotEmpty)
-              _groqVisionModelController.text = visionModel;
-          }
-        });
-      } catch (error) {
-        if (mounted) {
-          setState(() => _namedAiProviderError =
-              error.toString().replaceFirst('Exception: ', ''));
-        }
-      }
-    }
-  }
-
-  Future<void> _saveNamedAiProviderSettings(String providerName) async {
-    final apiKey = providerName == 'gemini'
-        ? _geminiApiKeyController.text.trim()
-        : _groqApiKeyController.text.trim();
-    final chatModel = providerName == 'gemini'
-        ? _geminiChatModelController.text.trim()
-        : _groqChatModelController.text.trim();
-    final visionModel = providerName == 'gemini'
-        ? _geminiVisionModelController.text.trim()
-        : _groqVisionModelController.text.trim();
-    if (apiKey.length < 12 || chatModel.isEmpty || visionModel.isEmpty) {
-      setState(() => _namedAiProviderError =
-          'أدخل مفتاح المزود ومعرّفي نموذجي المحادثة والرؤية أولًا');
-      return;
-    }
-    setState(() {
-      _namedAiProviderSaving = true;
-      _namedAiProviderError = '';
-    });
-    try {
-      Future<http.Response> submit() => http
-          .put(
-            Uri.parse(_base + '/v1/platform/ai-provider/' + providerName),
-            headers: _headers,
-            body: jsonEncode({
-              'apiKey': apiKey,
-              'chatModel': chatModel,
-              'visionModel': visionModel,
-            }),
-          )
-          .timeout(const Duration(seconds: 25));
-      var result = await submit();
-      if (result.statusCode == 401 && await _refreshSession()) {
-        result = await submit();
-      }
-      if (result.statusCode != 200) {
-        throw Exception('تعذر حفظ إعداد ' +
-            providerName +
-            ' (' +
-            result.statusCode.toString() +
-            ')');
-      }
-      if (providerName == 'gemini') {
-        _geminiApiKeyController.clear();
-      } else {
-        _groqApiKeyController.clear();
-      }
-      if (mounted) {
-        setState(() => _namedAiProviderConfigured[providerName] = true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تم حفظ إعداد ' + providerName + ' مشفرًا')),
-        );
-      }
-      await _loadNamedAiProviderSettings();
-    } catch (error) {
-      if (mounted) {
-        setState(() => _namedAiProviderError =
-            error.toString().replaceFirst('Exception: ', ''));
-      }
-    } finally {
-      if (mounted) setState(() => _namedAiProviderSaving = false);
-    }
-  }
 
   Widget _namedAiProviderSettingsCard() => Card(
         child: Padding(
