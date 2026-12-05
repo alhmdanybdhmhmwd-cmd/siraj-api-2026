@@ -3953,6 +3953,40 @@ export function evaluateGuardianActionPolicy(action) {
   return { allowed: false, mode: "manual_approval_required", reasonCode: "guardian_mutation_requires_approval" };
 }
 
+export async function executeGuardianSafeRecovery(action, env, fetchImpl = fetch) {
+  const policy = evaluateGuardianActionPolicy(action);
+  if (!policy.allowed) {
+    return {
+      status: "blocked",
+      reasonCode: policy.reasonCode,
+      confidence: "none",
+      attempted: false,
+      verified: false,
+      mutation: "none",
+      rollback: "not_required"
+    };
+  }
+  if (action !== "probe_barq_api_health") {
+    return {
+      status: "blocked",
+      reasonCode: "guardian_safe_recovery_handler_unavailable",
+      confidence: "none",
+      attempted: false,
+      verified: false,
+      mutation: "none",
+      rollback: "not_required"
+    };
+  }
+  const result = await probeBarqApiHealth(env, fetchImpl);
+  return {
+    ...result,
+    attempted: true,
+    verified: result.status === "healthy",
+    mutation: "none",
+    rollback: "not_required"
+  };
+}
+
 export async function runScheduledGuardianChecks(env, now = new Date(), fetchImpl = fetch) {
   const requiredActions = ["probe_barq_api_health", "collect_mobile_diagnostics", "record_health_observation"];
   const policyActions = [
@@ -4011,8 +4045,9 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
   let processed = 0;
   for (const workspace of workspaces.results || []) {
     const probe = hasApiTarget
-      ? await probeBarqApiHealth(env, fetchImpl)
-      : { status: "unknown", reasonCode: "barq_api_health_url_not_configured", confidence: "none" };
+      ? await executeGuardianSafeRecovery("probe_barq_api_health", env, fetchImpl)
+      : { status: "unknown", reasonCode: "barq_api_health_url_not_configured", confidence: "none",
+          attempted: false, verified: false, mutation: "none", rollback: "not_required" };
     let status = probe.status;
     let reasonCode = probe.reasonCode;
     let confidence = probe.confidence;
