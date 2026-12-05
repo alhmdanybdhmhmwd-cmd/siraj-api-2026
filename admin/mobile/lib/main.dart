@@ -1255,6 +1255,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     final ownerAccess = Map<String, dynamic>.from(
       _platformConfiguration['ownerAccess'] as Map? ?? {},
     );
+    final railwayManagement = Map<String, dynamic>.from(
+      _platformConfiguration['railwayManagement'] as Map? ?? {},
+    );
     final healthDetails = Map<String, dynamic>.from(
       _platformHealth['adminDatabase'] as Map? ?? {},
     );
@@ -1264,6 +1267,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     final queueHealth = Map<String, dynamic>.from(
       _platformHealth['taskQueue'] as Map? ?? {},
     );
+    final railwayHealth = Map<String, dynamic>.from(
+      _platformHealth['railway'] as Map? ?? {},
+    );
     final deploymentHealth = Map<String, dynamic>.from(
       _platformHealth['deployment'] as Map? ?? {},
     );
@@ -1272,7 +1278,10 @@ class _AdminHomePageState extends State<AdminHomePage>
         case 'healthy':
           return 'تم الفحص: تعمل';
         case 'unavailable':
-          return 'تعذر الفحص: غير متاحة';
+        case 'down':
+          return 'تعذر الاتصال: الخدمة متوقفة أو لا تستجيب';
+        case 'degraded':
+          return 'استجابة غير سليمة؛ يلزم فحص';
         case 'configured_unverified':
           return 'الإعداد موجود؛ التشغيل غير متحقق';
         case 'not_configured':
@@ -1363,6 +1372,13 @@ class _AdminHomePageState extends State<AdminHomePage>
               Icons.psychology_outlined),
           metric('طابور المهام', healthLabel(queueHealth['status']),
               Icons.queue_outlined),
+          metric('اتصال Railway', healthLabel(railwayHealth['status']),
+              Icons.cloud_done_outlined),
+          if ((railwayHealth['reason'] ?? '').toString().isNotEmpty)
+            Text(
+              'تفاصيل فحص Railway: ' + railwayHealth['reason'].toString(),
+              style: const TextStyle(color: Colors.white54, fontSize: 10),
+            ),
           metric('حالة النشر', healthLabel(deploymentHealth['status']),
               Icons.cloud_outlined),
           Text(
@@ -1375,7 +1391,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             style: const TextStyle(color: Colors.white54, fontSize: 10),
           ),
           const Text(
-            'يتم فحص قاعدة البيانات فعليًا فقط. إعداد الذكاء الاصطناعي والطابور لا يثبت استجابتهما، وحالة النشر تبقى غير معروفة حتى ربط مصدر موثوق.',
+            'يُفحص اتصال Railway عبر طلب قراءة فقط إلى مسار الجاهزية. لا يتم تعديل النشر أو إعادة تشغيل الخدمة تلقائيًا.',
             style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
           ),
         ],
@@ -1408,6 +1424,27 @@ class _AdminHomePageState extends State<AdminHomePage>
               'هوية المالك',
               configured(ownerAccess['ownerIdentityConfigured']),
               Icons.verified_user_outlined),
+          const SizedBox(height: 12),
+          const Text('إدارة Railway',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          metric(
+              'بيانات مشروع Railway',
+              railwayManagement['projectIdConfigured'] == true &&
+                      railwayManagement['environmentIdConfigured'] == true &&
+                      railwayManagement['serviceIdConfigured'] == true
+                  ? 'مهيأة'
+                  : 'غير مكتملة',
+              Icons.cloud_outlined),
+          metric(
+              'صلاحية إدارة Railway',
+              railwayManagement['apiTokenConfigured'] == true
+                  ? 'متصلة'
+                  : 'غير متصلة؛ يلزم رمز خادم',
+              Icons.admin_panel_settings_outlined),
+          metric(
+              'فحص جاهزية Railway',
+              configured(railwayManagement['readOnlyHealthProbeAvailable']),
+              Icons.health_and_safety_outlined),
           metric(
               'سر التوقيع',
               configured(ownerAccess['signingSecretConfigured']),

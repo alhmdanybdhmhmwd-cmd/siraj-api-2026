@@ -4,6 +4,7 @@ import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGua
 import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest, validateGuardianRepairRequest } from "./guardian_github_app.js";
 import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "./guardian_repair_engine.js";
+import { probeRailwayReadiness } from "./railway_ops.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -2739,12 +2740,20 @@ async function handle(request, env) {
         allowedOriginConfigured: Boolean(env.BARQ_ADMIN_ALLOWED_ORIGIN),
         ownerIdentityConfigured: Boolean(env.BARQ_ADMIN_OWNER_EMAIL || env.BARQ_ADMIN_OWNER_SUBJECT),
         signingSecretConfigured: Boolean(env.BARQ_ADMIN_JWT_SECRET)
+      },
+      railwayManagement: {
+        projectIdConfigured: Boolean(env.RAILWAY_PROJECT_ID),
+        environmentIdConfigured: Boolean(env.RAILWAY_ENVIRONMENT_ID),
+        serviceIdConfigured: Boolean(env.RAILWAY_SERVICE_ID),
+        apiTokenConfigured: Boolean(env.RAILWAY_API_TOKEN),
+        readOnlyHealthProbeAvailable: Boolean(env.RAILWAY_PUBLIC_DOMAIN)
       }
     };
     await audit(env, workspace, actor, "platform.configuration.viewed", "platform", "configuration", {
       runtimeMode: configuration.runtimeMode,
       bindings: configuration.bindings,
-      ownerAccess: configuration.ownerAccess
+      ownerAccess: configuration.ownerAccess,
+      railwayManagement: configuration.railwayManagement
     });
     return response({ configuration, collectedAt: new Date().toISOString() }, 200, allowedOrigin);
   }
@@ -2866,6 +2875,7 @@ async function handle(request, env) {
       }
     }
 
+    const railwayReadiness = await probeRailwayReadiness(env);
     const health = {
       adminDatabase: { status: databaseStatus, checkedAt },
       aiBinding: {
@@ -2876,6 +2886,8 @@ async function handle(request, env) {
         checkedAt
       },
       taskQueue: { status: env.ADMIN_TASK_QUEUE ? "configured_unverified" : "not_configured" },
+      railway: { status: railwayReadiness.status, reason: railwayReadiness.reasonCode,
+        confidence: railwayReadiness.confidence, checkedAt },
       deployment: { status: "unknown", reason: "deployment_provider_not_connected" },
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
     };
@@ -2883,7 +2895,7 @@ async function handle(request, env) {
       await audit(env, workspace, actor, "platform.health.checked", "platform", "health", {
         correlationId, databaseStatus, aiBindingStatus: health.aiBinding.status,
         aiReason, aiDurationMs,
-        taskQueueStatus: health.taskQueue.status, deploymentStatus: health.deployment.status
+        taskQueueStatus: health.taskQueue.status, railwayStatus: health.railway.status, deploymentStatus: health.deployment.status
       });
     } catch {
       console.error("BARQ Admin health audit write failed:", correlationId);
@@ -4825,7 +4837,7 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
   };
 }
 
-export async function runScheduledPlatformChecks(env, now = new Date()) {
+export async function runScheduledPlatformChecks(env, now = new Date(), fetchImpl = fetch) {
   if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
   const due = await env.ADMIN_DB.prepare(`
     SELECT workspace_id, interval_minutes, next_run_at, failure_count
@@ -4856,8 +4868,10 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
       await env.ADMIN_DB.prepare("SELECT 1 AS ok").first();
       const observedAt = now.toISOString();
       const aiConfigured = await hasConfiguredAdminAi(env, item.workspace_id);
+      const railwayReadiness = await probeRailwayReadiness(env, fetchImpl);
       const observations = [
         { source: "admin_database", status: "healthy", reason: "scheduled_database_probe_ok", confidence: "high" },
+        { source: "barq_api", status: railwayReadiness.status, reason: railwayReadiness.reasonCode, confidence: railwayReadiness.confidence },
         { source: "task_queue", status: "unknown", reason: env.ADMIN_TASK_QUEUE ? "queue_binding_configured_unverified" : "queue_binding_not_configured", confidence: "none" },
         { source: "ai_binding", status: "unknown", reason: aiConfigured ? "ai_binding_configured_unverified" : "ai_binding_not_configured", confidence: "none" }
       ];
