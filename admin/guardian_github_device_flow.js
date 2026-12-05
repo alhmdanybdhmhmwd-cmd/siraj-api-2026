@@ -24,7 +24,7 @@ export async function startGuardianGitHubDeviceFlow(clientId, fetchImpl = fetch)
       method: "POST",
       headers: {
         Accept: "application/json",
-        "Content-Type": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
         "User-Agent": "BARQ-Guardian"
       },
       body: new URLSearchParams({ client_id: clientId }),
@@ -69,7 +69,7 @@ export async function pollGuardianGitHubDeviceFlow(clientId, deviceCode, fetchIm
       method: "POST",
       headers: {
         Accept: "application/json",
-        "Content-Type": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
         "User-Agent": "BARQ-Guardian"
       },
       body: new URLSearchParams({
