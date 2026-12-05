@@ -17,15 +17,17 @@ Create a GitHub App under the repository owner's GitHub account:
 
 Do not grant organization-wide or all-repository access.
 
-## Runtime and database gate — not yet configured
+## Railway Preview runtime — selected path; not yet activated
 
-The Device Flow implementation in this PR currently runs inside the Admin Worker and uses its `ADMIN_DB` binding plus `BARQ_ADMIN_JWT_SECRET`. Its migration is `admin/migrations/0022_guardian_github_device_authorization.sql`.
+BARQ Admin does not need a second Railway service or a separate database for this integration. The existing Railway project `BARQ Preview` has one `BARQ API` service running `node /app/node_server.mjs`. The Node server uses the libSQL adapter and the same isolated Preview database as the BARQ API. The root Worker already mounts the Admin API under `/admin/*`; the mobile app enters the service origin and appends `/admin` itself. Scheduled platform and Guardian checks are called by the Node server's 15-minute maintenance loop.
 
-**Do not configure this Client ID on the existing Railway BARQ API service.** The verified Railway Preview environment currently contains only the BARQ API service and its API data volume; it has no BARQ Admin service or Admin database. The Admin Worker deployment workflow in this repository still targets a dedicated Cloudflare Worker/D1 database. No Admin Preview database has been identified or migrated.
+The Guardian Device Flow uses the shared Admin runtime's `ADMIN_DB` alias and `BARQ_ADMIN_JWT_SECRET`. Migration `0022_guardian_github_device_authorization.sql` creates the encrypted GitHub credential and device-session tables. The Node migration runner is restricted to Railway's `preview` environment when `BARQ_ADMIN_AUTO_MIGRATE=true`; it applies the ordered Admin migration chain (currently 22 files), not only migration 0022. That chain includes the Admin-only legacy-provider cleanup in migration 0021, so the migration state must be inspected before enabling it.
 
-The target hosting/runtime must therefore be settled and a dedicated BARQ Admin Preview service/database provisioned before setting `GITHUB_APP_CLIENT_ID` or applying migration 0022. Do not point this migration at the BARQ API database, shared D1, or production. No credential or database change is implied by this document.
+**Current verified state:** the Railway Preview service is live on the base branch `fix/barq-brain-contextual-memory-2026-12-05`, commit `eea0b14`. PR53 is still a draft and has not been deployed. The service variable list does not yet include `GITHUB_APP_CLIENT_ID`; variable values are redacted by Railway, so the effective values of existing owner/JWT/migration settings have not been verified. No migration has been applied by this work.
 
-When the correct Admin Preview runtime is available, set `GITHUB_APP_CLIENT_ID` as a non-secret server variable and keep `BARQ_ADMIN_JWT_SECRET` in the server's secret store. The server encrypts the device code and linked owner token before storing them. Neither token is returned to the app or written to audit logs.
+A code-path gap was found and fixed in PR53: `node_server.mjs` now forwards the public `GITHUB_APP_CLIENT_ID` into the Admin runtime. This Client ID is not a secret. Keep `BARQ_ADMIN_JWT_SECRET` in Railway's sealed/server-only secret store; the server encrypts device codes and linked owner tokens before storage. Neither token is returned to the app or written to audit logs.
+
+Do not enable automatic migrations or deploy PR53 until the owner approves the Preview deployment and the existing Preview migration state has been checked. Never point this flow at Production.
 
 ## Link from BARQ Admin (after Preview setup)
 
