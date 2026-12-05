@@ -4104,12 +4104,32 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
     const recorded = await executeGuardianSafeRecovery("record_health_observation", env, fetchImpl, {
       workspaceId: workspace.id, status, observedAt, confidence, reasonCode
     });
-    if (!recorded.verified) continue;
     await audit(env, workspace.id,
       { subject: "barq-brain-guardian", deviceId: "server-scheduler" },
       "guardian.policy.evaluated", "guardian_run", observedAt,
-      { decisions: policyDecisions.map(({ action, allowed, mode, reasonCode }) => ({ action, allowed, mode, reasonCode })) });
-    processed++;
+      {
+        decisions: policyDecisions.map(({ action, allowed, mode, reasonCode }) => ({ action, allowed, mode, reasonCode })),
+        execution: {
+          diagnostics: {
+            status: mobileResult.status,
+            reasonCode: mobileResult.reasonCode,
+            verified: mobileResult.verified === true
+          },
+          healthProbe: {
+            status: probe.status,
+            reasonCode: probe.reasonCode,
+            attempted: probe.attempted === true,
+            verified: probe.verified === true
+          },
+          observation: {
+            status: recorded.status,
+            reasonCode: recorded.reasonCode,
+            verified: recorded.verified === true,
+            mutation: recorded.mutation
+          }
+        }
+      });
+    if (recorded.verified) processed++;
   }
   return {
     processed,
