@@ -1,5 +1,6 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
+import { verifyGuardianBranchCi } from "./guardian_ci.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -1787,6 +1788,23 @@ async function handle(request, env) {
       ORDER BY created_at ASC, id ASC`).bind(diagnosisId, workspace).all();
     await audit(env, workspace, actor, "brain.diagnosis.viewed", "brain_diagnosis", diagnosisId, {});
     return response({ diagnosis, evidence: evidence.results || [] }, 200, allowedOrigin);
+  }
+
+  if (request.method === "GET" && url.pathname === "/v1/brain/guardian/ci") {
+    // CI evidence is resolved from the server-trusted Guardian branch ref. The
+    // client cannot supply a commit SHA, workflow result, or success assertion.
+    const token = typeof env.GITHUB_READONLY_TOKEN === "string" ? env.GITHUB_READONLY_TOKEN : null;
+    const verification = await verifyGuardianBranchCi(fetch, token);
+    await audit(env, workspace, actor, "brain.guardian.ci_checked", "guardian_ci",
+      verification.ok ? verification.evidence[0]?.commitSha || "unknown" : "unverified",
+      { ok: verification.ok, reasonCode: verification.reasonCode || "github_ci_verified",
+        workflowCount: verification.ok ? 3 : 0 });
+    return response({
+      ok: verification.ok,
+      branch: verification.branch || "feat/barq-brain-guardian-autonomy-2026-12-05",
+      reasonCode: verification.reasonCode || "github_ci_verified",
+      evidence: verification.ok ? verification.evidence : []
+    }, verification.ok ? 200 : 503, allowedOrigin);
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/repairs") {
