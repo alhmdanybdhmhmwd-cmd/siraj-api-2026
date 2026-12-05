@@ -2014,9 +2014,9 @@ test("Guardian scheduled run is limited to health reads and append-only audit ob
     async () => ({ ok: true, status: 200 })
   );
   assert.equal(result.processed, 1);
-  assert.equal(statements.some(sql => /\b(UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE|ATTACH|DETACH)\\b/i.test(sql)), false);
+  assert.equal(statements.some(sql => /\b(UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE|ATTACH|DETACH)\b/i.test(sql)), false);
   assert.equal(statements.some(sql => /INSERT INTO admin_platform_observations/i.test(sql)), true);
   assert.equal(statements.some(sql => /INSERT INTO admin_audit_events/i.test(sql)), true);
-  assert.equal(statements.every(sql => /^SELECT\\b/i.test(sql) ||
-    /^INSERT INTO (admin_platform_observations|admin_audit_events)\\b/i.test(sql)), true);
+  assert.equal(statements.every(sql => /^SELECT\b/i.test(sql) ||
+    /^INSERT INTO (admin_platform_observations|admin_audit_events)\b/i.test(sql)), true);
 });
