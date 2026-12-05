@@ -1302,6 +1302,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           style: TextStyle(color: Colors.white60, fontSize: 12),
         ),
         const SizedBox(height: 14),
+        if (_token.isNotEmpty) _guardianGithubSettingsCard(),
         if (_overviewLoading) const LinearProgressIndicator(),
         if (_overviewError.isNotEmpty)
           _emptyState('تعذر تحميل ملخص المنصة', _overviewError),
@@ -1412,7 +1413,6 @@ class _AdminHomePageState extends State<AdminHomePage>
         ],
         const SizedBox(height: 14),
         if (_token.isNotEmpty) _namedAiProviderSettingsCard(),
-        if (_token.isNotEmpty) _guardianGithubSettingsCard(),
         const SizedBox(height: 14),
         const Text('سجل الحوادث التشغيلية',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
