@@ -2,7 +2,7 @@ import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex,
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
 import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian_ci.js";
-import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest } from "./guardian_github_app.js";
+import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest } from "./guardian_github_app.js";
 import { generateGuardianRepairProposal } from "./guardian_repair_engine.js";
 
 const encoder = new TextEncoder();
@@ -2101,13 +2101,30 @@ async function handle(request, env) {
     const token = typeof guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN === "string"
       ? guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN : null;
     const verification = await verifyGuardianRepairBranchCi(slug, fetch, token);
+    let rollback = null;
+    if (!verification.ok &&
+        ["github_ci_workflow_failed", "github_ci_job_failed"].includes(verification.reasonCode)) {
+      rollback = await closeGuardianRepairPullRequest(guardianGitHubEnv, slug);
+      await audit(env, workspace, actor, "brain.guardian.repair_rollback_attempted",
+        "guardian_repair", "barq-brain/repair/" + slug, {
+          reasonCode: verification.reasonCode,
+          closedDraftPullRequest: rollback.ok,
+          rollbackReasonCode: rollback.reasonCode || "guardian_repair_draft_pr_closed"
+        });
+    }
     await audit(env, workspace, actor, "brain.guardian.repair_ci_checked",
       "guardian_repair", "barq-brain/repair/" + slug, {
         ok: verification.ok,
         reasonCode: verification.reasonCode,
         evidenceCount: verification.ok ? verification.evidence.length : 0
       });
-    return response(verification, verification.ok ? 200 : 409, allowedOrigin);
+    return response({
+      ...verification,
+      ...(rollback ? { rollback: {
+        ok: rollback.ok, draftPullRequestClosed: rollback.ok,
+        reasonCode: rollback.reasonCode || "guardian_repair_draft_pr_closed"
+      } } : {})
+    }, verification.ok ? 200 : 409, allowedOrigin);
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/branch") {
