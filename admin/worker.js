@@ -1669,15 +1669,19 @@ async function handle(request, env) {
       const targetFileCandidates = Array.isArray(diagnosisOutput?.targetFiles)
         ? diagnosisOutput.targetFiles.slice(0, 5).map(path => ({ path, content: "source" }))
         : [];
-      const validatedTargetFiles = validateGuardianRepairRequest({
-        slug: "diagnosis-source-context",
-        expectedHeadSha: "0".repeat(40),
-        files: targetFileCandidates
-      });
+      const validatedTargetFiles = targetFileCandidates.length
+        ? validateGuardianRepairRequest({
+          slug: "diagnosis-source-context",
+          expectedHeadSha: "0".repeat(40),
+          files: targetFileCandidates
+        })
+        : { ok: true, value: { files: [] } };
       if (!validatedTargetFiles.ok) throw new Error("assistant_invalid_diagnosis_target_files");
       const diagnosisSummary = diagnosisOutput.summary.trim().slice(0, 1900) +
-        "\nAffected source files: " +
-        validatedTargetFiles.value.files.map(file => file.path).join(", ");
+        (validatedTargetFiles.value.files.length
+          ? "\nAffected source files: " +
+            validatedTargetFiles.value.files.map(file => file.path).join(", ")
+          : "");
       const diagnosisInput = validateBrainDiagnosisInput({
         projectKey: item.projectKey,
         causeCode: diagnosisOutput?.causeCode,
