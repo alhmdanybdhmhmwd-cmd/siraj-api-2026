@@ -181,5 +181,5 @@ test("Guardian repair CI rejects a workflow run from another branch", async () =
   };
   const result = await (await import("./guardian_ci.js")).verifyGuardianRepairBranchCi("fix-safe-check", fetchImpl);
   assert.equal(result.ok, false);
-  assert.equal(result.reasonCode, "github_ci_untrusted_workflow_context");
+  assert.equal(result.reasonCode, "github_ci_workflow_missing_or_commit_mismatch");
 });
