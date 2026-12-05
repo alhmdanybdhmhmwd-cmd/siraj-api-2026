@@ -3955,6 +3955,9 @@ export function evaluateGuardianActionPolicy(action) {
   if (String(action || "") === "record_guardian_incident") {
     return { allowed: true, mode: "automatic_incident_upsert", reasonCode: "guardian_incident_action_allowed" };
   }
+  if (String(action || "") === "resolve_guardian_incidents") {
+    return { allowed: true, mode: "automatic_verified_recovery", reasonCode: "guardian_recovery_action_allowed" };
+  }
   return { allowed: false, mode: "manual_approval_required", reasonCode: "guardian_mutation_requires_approval" };
 }
 
@@ -4092,6 +4095,59 @@ export async function executeGuardianSafeRecovery(action, env, fetchImpl = fetch
         attempted: true, verified: false, mutation: "none", rollback: "not_required" };
     }
   }
+  if (action === "resolve_guardian_incidents") {
+    const workspaceId = String(context.workspaceId || "");
+    const resolvedAt = String(context.resolvedAt || "");
+    if (!env?.ADMIN_DB || !workspaceId || workspaceId.length > 128 ||
+        !Number.isFinite(Date.parse(resolvedAt))) {
+      return { status: "blocked", reasonCode: "guardian_recovery_context_invalid", confidence: "none",
+        attempted: false, verified: false, mutation: "none", rollback: "not_required", resolvedCount: 0 };
+    }
+    try {
+      const active = await env.ADMIN_DB.prepare(`
+        SELECT id FROM admin_platform_incidents
+        WHERE workspace_id = ? AND source_id = 'barq_api'
+          AND created_by = 'barq-brain-guardian' AND status IN ('open','acknowledged')
+        ORDER BY first_seen_at ASC, id ASC LIMIT 20
+      `).bind(workspaceId).all();
+      let resolvedCount = 0;
+      for (const item of active.results || []) {
+        const results = await env.ADMIN_DB.batch([
+          env.ADMIN_DB.prepare(`
+            UPDATE admin_platform_incidents
+            SET status = 'resolved', resolved_by = 'barq-brain-guardian',
+                resolved_at = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND workspace_id = ? AND created_by = 'barq-brain-guardian'
+              AND status IN ('open','acknowledged')
+          `).bind(resolvedAt, item.id, workspaceId),
+          env.ADMIN_DB.prepare(`
+            INSERT INTO admin_platform_incident_events
+              (id, workspace_id, incident_id, event_type, actor_subject, details_json)
+            SELECT ?, ?, id, 'incident.resolved', 'barq-brain-guardian', ?
+            FROM admin_platform_incidents
+            WHERE id = ? AND workspace_id = ? AND status = 'resolved'
+              AND resolved_by = 'barq-brain-guardian' AND resolved_at = ?
+              AND NOT EXISTS (
+                SELECT 1 FROM admin_platform_incident_events
+                WHERE incident_id = ? AND event_type = 'incident.resolved'
+                  AND actor_subject = 'barq-brain-guardian'
+              )
+          `).bind(crypto.randomUUID(), workspaceId,
+            JSON.stringify({ sourceId: "barq_api", reasonCode: "barq_api_health_recovered" }),
+            item.id, workspaceId, resolvedAt, item.id)
+        ]);
+        if ((Number(results?.[0]?.meta?.changes) || 0) > 0 &&
+            (Number(results?.[1]?.meta?.changes) || 0) > 0) resolvedCount++;
+      }
+      return { status: "reconciled", reasonCode: "guardian_incidents_resolved_after_health_recovery",
+        confidence: "high", attempted: true, verified: true,
+        mutation: resolvedCount ? "incident_status_update_and_event_append" : "none",
+        rollback: "not_required", resolvedCount };
+    } catch (_) {
+      return { status: "unknown", reasonCode: "guardian_incident_recovery_failed", confidence: "none",
+        attempted: true, verified: false, mutation: "none", rollback: "not_required", resolvedCount: 0 };
+    }
+  }
   return { status: "blocked", reasonCode: "guardian_safe_recovery_handler_unavailable", confidence: "none",
     attempted: false, verified: false, mutation: "none", rollback: "not_required" };
 }
@@ -4101,6 +4157,7 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
   const policyActions = [
     ...requiredActions,
     "record_guardian_incident",
+    "resolve_guardian_incidents",
     "restart_service",
     "delete_data",
     "update_credentials",
@@ -4170,6 +4227,13 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
         })
       : { status: "not_required", reasonCode: "guardian_incident_not_indicated",
           attempted: false, verified: true, mutation: "none", rollback: "not_required" };
+    const recoveryPolicy = policyDecisions.find(decision => decision.action === "resolve_guardian_incidents");
+    const recovery = status === "healthy" && recoveryPolicy?.allowed
+      ? await executeGuardianSafeRecovery("resolve_guardian_incidents", env, fetchImpl, {
+          workspaceId: workspace.id, resolvedAt: observedAt
+        })
+      : { status: "not_required", reasonCode: "guardian_recovery_not_indicated",
+          attempted: false, verified: true, mutation: "none", rollback: "not_required" };
     try {
       await audit(env, workspace.id,
         { subject: "barq-brain-guardian", deviceId: "server-scheduler" },
@@ -4200,6 +4264,14 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
               attempted: incident.attempted === true,
               verified: incident.verified === true,
               mutation: incident.mutation
+            },
+            recovery: {
+              status: recovery.status,
+              reasonCode: recovery.reasonCode,
+              attempted: recovery.attempted === true,
+              verified: recovery.verified === true,
+              mutation: recovery.mutation,
+              resolvedCount: recovery.resolvedCount || 0
             }
           }
         });
