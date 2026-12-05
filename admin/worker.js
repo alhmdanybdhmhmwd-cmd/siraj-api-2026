@@ -209,7 +209,7 @@ export function guardianRepairEvidencePolicy(eventType) {
   if (["tests.completed", "verification.passed", "verification.failed", "rollback.recorded"].includes(type)) {
     return { allowed: false, reasonCode: "brain_repair_ci_attestation_unavailable" };
   }
-  if (["tests.started", "repair.blocked"].includes(type)) {
+  if (type === "repair.blocked") {
     return { allowed: true, reasonCode: "brain_repair_event_recordable" };
   }
   return { allowed: false, reasonCode: "brain_repair_event_not_client_recordable" };
@@ -1863,6 +1863,7 @@ async function handle(request, env) {
     const parsed = validateBrainRepairBranchInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
     const planId = brainBranchMatch[1], item = parsed.value;
+    return response({ error: "brain_repair_github_integration_unavailable" }, 503, allowedOrigin);
     try {
       const changed = await env.ADMIN_DB.prepare(`UPDATE admin_brain_repair_plans
         SET status = 'branch_created', branch_name = ?, base_sha = ?, head_sha = ?,
