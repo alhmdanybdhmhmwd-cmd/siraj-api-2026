@@ -2412,11 +2412,16 @@ test("Guardian refuses client-asserted repair CI, verification, and rollback evi
       reasonCode: "brain_repair_ci_attestation_unavailable"
     });
   }
-  for (const eventType of ["tests.started", "repair.blocked"]) {
+  assert.deepEqual(guardianRepairEvidencePolicy("repair.blocked"), {
+    allowed: true,
+    reasonCode: "brain_repair_event_recordable"
+  });
+  for (const eventType of ["tests.started", "branch.created"]) {
     assert.deepEqual(guardianRepairEvidencePolicy(eventType), {
-      allowed: true,
-      reasonCode: "brain_repair_event_recordable"
+      allowed: false,
+      reasonCode: "brain_repair_event_not_client_recordable"
     });
   }
-  assert.equal(guardianRepairEvidencePolicy("branch.created").allowed, false);
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  assert.match(source, /brain_repair_github_integration_unavailable/);
 });
