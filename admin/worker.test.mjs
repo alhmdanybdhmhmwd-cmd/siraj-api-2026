@@ -320,6 +320,52 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
   assert.doesNotMatch(ordinary[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
 });
 
+test("Guardian continues checking later workspaces when one audit write fails", async () => {
+  let auditAttempts = 0;
+  const observationWrites = [];
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) {
+              return { results: [{ id: "workspace-first" }, { id: "workspace-second" }] };
+            }
+            if (sql.includes("FROM barq_mobile_diagnostics")) return { results: [] };
+            return { results: [] };
+          },
+          bind(...args) {
+            return { async run() {
+              if (sql.includes("INSERT INTO admin_platform_observations")) {
+                observationWrites.push(args[1]);
+                return { meta: { changes: 1 } };
+              }
+              if (sql.includes("INSERT INTO admin_audit_events")) {
+                auditAttempts++;
+                if (auditAttempts === 1) throw new Error("audit sink temporarily unavailable");
+                return { meta: { changes: 1 } };
+              }
+              throw new Error("unexpected Guardian SQL");
+            } };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env,
+    new Date("2026-12-05T12:45:00.000Z"),
+    async () => ({ ok: true, status: 200 })
+  );
+  assert.deepEqual(result, {
+    processed: 1, considered: 2, mobileDiagnosticsAvailable: true,
+    mobileErrorCount: 0, auditFailures: 1
+  });
+  assert.deepEqual(observationWrites, ["workspace-first", "workspace-second"]);
+  assert.equal(auditAttempts, 2);
+});
+
 test("Guardian audits failed observation writes without claiming a completed check", async () => {
   const writes = [];
   const env = {
