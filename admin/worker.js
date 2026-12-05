@@ -4100,6 +4100,7 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
   const requiredActions = ["probe_barq_api_health", "collect_mobile_diagnostics", "record_health_observation"];
   const policyActions = [
     ...requiredActions,
+    "record_guardian_incident",
     "restart_service",
     "delete_data",
     "update_credentials",
@@ -4162,6 +4163,13 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
     const recorded = await executeGuardianSafeRecovery("record_health_observation", env, fetchImpl, {
       workspaceId: workspace.id, status, observedAt, confidence, reasonCode
     });
+    const incidentPolicy = policyDecisions.find(decision => decision.action === "record_guardian_incident");
+    const incident = ["degraded", "down"].includes(status) && incidentPolicy?.allowed
+      ? await executeGuardianSafeRecovery("record_guardian_incident", env, fetchImpl, {
+          workspaceId: workspace.id, status, observedAt, reasonCode
+        })
+      : { status: "not_required", reasonCode: "guardian_incident_not_indicated",
+          attempted: false, verified: true, mutation: "none", rollback: "not_required" };
     try {
       await audit(env, workspace.id,
         { subject: "barq-brain-guardian", deviceId: "server-scheduler" },
@@ -4185,6 +4193,13 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
               reasonCode: recorded.reasonCode,
               verified: recorded.verified === true,
               mutation: recorded.mutation
+            },
+            incident: {
+              status: incident.status,
+              reasonCode: incident.reasonCode,
+              attempted: incident.attempted === true,
+              verified: incident.verified === true,
+              mutation: incident.mutation
             }
           }
         });
