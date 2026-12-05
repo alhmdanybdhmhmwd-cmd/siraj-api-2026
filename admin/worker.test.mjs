@@ -370,6 +370,57 @@ test("Guardian continues checking later workspaces when one audit write fails", 
   assert.equal(auditAttempts, 2);
 });
 
+test("Guardian scheduler opens a critical incident after repeated API probe failures", async () => {
+  const writes = [];
+  let probeCalls = 0;
+  const env = {
+    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-outage" }] };
+            if (sql.includes("FROM barq_mobile_diagnostics")) return { results: [] };
+            return { results: [] };
+          },
+          bind(...args) {
+            return {
+              async first() {
+                if (sql.includes("INSERT INTO admin_platform_incidents")) {
+                  writes.push({ sql, args });
+                  return { id: args[0], recurrence_count: 1, status: "open", severity: "critical" };
+                }
+                return null;
+              },
+              async run() {
+                writes.push({ sql, args });
+                return { meta: { changes: 1 } };
+              }
+            };
+          }
+        };
+      }
+    }
+  };
+  const result = await runScheduledGuardianChecks(
+    env, new Date("2026-12-05T13:00:00.000Z"),
+    async () => { probeCalls++; return { ok: false, status: 503 }; }
+  );
+  assert.equal(probeCalls, 2);
+  assert.equal(result.processed, 1);
+  const incident = writes.find(item => item.sql.includes("INSERT INTO admin_platform_incidents"));
+  const event = writes.find(item => item.sql.includes("INSERT INTO admin_platform_incident_events"));
+  const auditWrite = writes.find(item => item.sql.includes("INSERT INTO admin_audit_events"));
+  assert.ok(incident);
+  assert.ok(event);
+  assert.ok(auditWrite);
+  assert.equal(incident.args[4], "critical");
+  assert.equal(event.args[3], "alert.opened");
+  const auditDetails = JSON.parse(auditWrite.args[7]);
+  assert.equal(auditDetails.execution.incident.verified, true);
+  assert.equal(auditDetails.execution.incident.status, "open");
+});
+
 test("Guardian records a deduplicated incident only for a verified degraded service", async () => {
   const statements = [];
   const env = { ADMIN_DB: {
