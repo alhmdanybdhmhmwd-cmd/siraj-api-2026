@@ -1255,6 +1255,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     final ownerAccess = Map<String, dynamic>.from(
       _platformConfiguration['ownerAccess'] as Map? ?? {},
     );
+    final railwayManagement = Map<String, dynamic>.from(
+      _platformConfiguration['railwayManagement'] as Map? ?? {},
+    );
     final healthDetails = Map<String, dynamic>.from(
       _platformHealth['adminDatabase'] as Map? ?? {},
     );
@@ -1421,6 +1424,27 @@ class _AdminHomePageState extends State<AdminHomePage>
               'هوية المالك',
               configured(ownerAccess['ownerIdentityConfigured']),
               Icons.verified_user_outlined),
+          const SizedBox(height: 12),
+          const Text('إدارة Railway',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          metric(
+              'بيانات مشروع Railway',
+              railwayManagement['projectIdConfigured'] == true &&
+                      railwayManagement['environmentIdConfigured'] == true &&
+                      railwayManagement['serviceIdConfigured'] == true
+                  ? 'مهيأة'
+                  : 'غير مكتملة',
+              Icons.cloud_outlined),
+          metric(
+              'صلاحية إدارة Railway',
+              railwayManagement['apiTokenConfigured'] == true
+                  ? 'متصلة'
+                  : 'غير متصلة؛ يلزم رمز خادم',
+              Icons.admin_panel_settings_outlined),
+          metric(
+              'فحص جاهزية Railway',
+              configured(railwayManagement['readOnlyHealthProbeAvailable']),
+              Icons.health_and_safety_outlined),
           metric(
               'سر التوقيع',
               configured(ownerAccess['signingSecretConfigured']),
