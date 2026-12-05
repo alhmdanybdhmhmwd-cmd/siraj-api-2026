@@ -5893,7 +5893,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                             onPressed: _guardianRepairBusy.contains(
                                     (diagnosis['id'] ?? '').toString())
                                 ? null
-                                : () => _proposeAndReviewGuardianRepair(diagnosis),
+                                : () =>
+                                    _proposeAndReviewGuardianRepair(diagnosis),
                             icon: const Icon(Icons.auto_fix_high),
                             label: Text(_guardianRepairBusy.contains(
                                     (diagnosis['id'] ?? '').toString())
@@ -5902,8 +5903,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           ),
                         ),
                         if ((diagnosis['branch_name'] ?? '')
-                                .toString()
-                                .startsWith('barq-brain/repair/')) 
+                            .toString()
+                            .startsWith('barq-brain/repair/'))
                           TextButton.icon(
                             onPressed: _guardianRepairBusy.contains(
                                     (diagnosis['id'] ?? '').toString())
@@ -5924,7 +5925,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('بصمة المقترح: ${repairState['proposalHash']}',
+                                Text(
+                                    'بصمة المقترح: ${repairState['proposalHash']}',
                                     style: const TextStyle(
                                         color: Colors.white54, fontSize: 10)),
                                 if (execution != null)
@@ -5941,10 +5943,12 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           ?.toString();
                                       if (url != null && url.isNotEmpty) {
                                         launchUrl(Uri.parse(url),
-                                            mode: LaunchMode.externalApplication);
+                                            mode:
+                                                LaunchMode.externalApplication);
                                       }
                                     },
-                                    child: Text('فتح طلب المراجعة #${(execution?['pullRequest'] as Map)['number']}'),
+                                    child: Text(
+                                        'فتح طلب المراجعة #${(execution?['pullRequest'] as Map)['number']}'),
                                   ),
                                 if (verification != null)
                                   Text(
@@ -5959,9 +5963,11 @@ class _AdminHomePageState extends State<AdminHomePage>
                                     onPressed: _guardianRepairBusy.contains(
                                             (diagnosis['id'] ?? '').toString())
                                         ? null
-                                        : () => _verifyGuardianRepair(diagnosis),
+                                        : () =>
+                                            _verifyGuardianRepair(diagnosis),
                                     icon: const Icon(Icons.verified_outlined),
-                                    label: const Text('تحقق من CI وسجل التراجع عند الفشل'),
+                                    label: const Text(
+                                        'تحقق من CI وسجل التراجع عند الفشل'),
                                   ),
                               ],
                             );
@@ -5987,8 +5993,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       response = await send();
     }
     if (!acceptedStatuses.contains(response.statusCode)) {
-      throw Exception('تعذر تنفيذ طلب الحارس (' +
-          response.statusCode.toString() + ')');
+      throw Exception(
+          'تعذر تنفيذ طلب الحارس (' + response.statusCode.toString() + ')');
     }
     return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
   }
@@ -5996,7 +6002,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _proposeAndReviewGuardianRepair(
       Map<String, dynamic> diagnosis) async {
     final diagnosisId = (diagnosis['id'] ?? '').toString();
-    if (diagnosisId.isEmpty || _token.isEmpty ||
+    if (diagnosisId.isEmpty ||
+        _token.isEmpty ||
         _guardianRepairBusy.contains(diagnosisId)) return;
     setState(() => _guardianRepairBusy.add(diagnosisId));
     try {
@@ -6014,7 +6021,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           .whereType<Map>()
           .map((file) => Map<String, dynamic>.from(file))
           .toList(growable: false);
-      if (files.isEmpty) throw Exception('المقترح لا يحتوي ملفات قابلة للمراجعة');
+      if (files.isEmpty)
+        throw Exception('المقترح لا يحتوي ملفات قابلة للمراجعة');
       final hash = generated['proposalHash'].toString();
       final approved = await showDialog<bool>(
         context: context,
@@ -6092,14 +6100,16 @@ class _AdminHomePageState extends State<AdminHomePage>
       await _loadBrainDiagnoses();
       final pullRequest = execution['pullRequest'];
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(pullRequest is Map
-            ? 'أُنشئ طلب مراجعة Draft رقم ${pullRequest['number']}؛ ينتظر فحوص CI'
-            : 'أُنشئ الفرع والCommit؛ طلب المراجعة ما زال قيد التجهيز')),
+        SnackBar(
+            content: Text(pullRequest is Map
+                ? 'أُنشئ طلب مراجعة Draft رقم ${pullRequest['number']}؛ ينتظر فحوص CI'
+                : 'أُنشئ الفرع والCommit؛ طلب المراجعة ما زال قيد التجهيز')),
       );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', ''))),
       );
     } finally {
       if (mounted) setState(() => _guardianRepairBusy.remove(diagnosisId));
@@ -6111,10 +6121,12 @@ class _AdminHomePageState extends State<AdminHomePage>
     final state = _guardianRepairStates[diagnosisId];
     final storedBranch = (diagnosis['branch_name'] ?? '').toString();
     final slug = (state?['slug'] ??
-        (storedBranch.startsWith('barq-brain/repair/')
-            ? storedBranch.substring('barq-brain/repair/'.length)
-            : '')).toString();
-    if (diagnosisId.isEmpty || slug.isEmpty ||
+            (storedBranch.startsWith('barq-brain/repair/')
+                ? storedBranch.substring('barq-brain/repair/'.length)
+                : ''))
+        .toString();
+    if (diagnosisId.isEmpty ||
+        slug.isEmpty ||
         _guardianRepairBusy.contains(diagnosisId)) return;
     setState(() => _guardianRepairBusy.add(diagnosisId));
     try {
