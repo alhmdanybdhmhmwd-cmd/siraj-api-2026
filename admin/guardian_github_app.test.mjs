@@ -4,7 +4,8 @@ import {
   createGuardianGitHubAppJwt,
   validateGuardianRepairRequest,
   createGuardianRepairBranch,
-  commitGuardianRepair
+  commitGuardianRepair,
+  openGuardianRepairPullRequest
 } from "./guardian_github_app.js";
 
 const NOW = Date.parse("2026-12-05T20:00:00.000Z");
@@ -121,4 +122,87 @@ test("Guardian rejects out-of-scope paths before requesting an installation toke
     ok: false, reasonCode: "guardian_repair_path_or_content_not_allowed"
   });
   assert.equal(calls, 0);
+});
+
+
+test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without exposing credentials", async () => {
+  const env = await appEnv();
+  const calls = [];
+  const expectedHead = SHA;
+  const commitSha = "c".repeat(40);
+  const fetchImpl = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, method: options.method || "GET", authorization: options.headers?.Authorization });
+    if (target.includes("/access_tokens")) {
+      return jsonResponse({
+        token: "ghs_" + "z".repeat(40),
+        expires_at: new Date(NOW + 3600000).toISOString()
+      }, 201);
+    }
+    if (target.endsWith("/git/ref/heads/fix%2Fbarq-brain-contextual-memory-2026-12-05")) {
+      return jsonResponse({
+        ref: "refs/heads/fix/barq-brain-contextual-memory-2026-12-05",
+        object: { type: "commit", sha: SHA }
+      });
+    }
+    if (target.endsWith("/git/ref/heads/barq-brain%2Frepair%2Ffix-chat-sync")) {
+      return jsonResponse({
+        ref: "refs/heads/barq-brain/repair/fix-chat-sync",
+        object: { type: "commit", sha: expectedHead }
+      });
+    }
+    if (target.endsWith("/git/commits/" + expectedHead)) {
+      return jsonResponse({ tree: { sha: "d".repeat(40) } });
+    }
+    if (target.endsWith("/git/blobs")) return jsonResponse({ sha: "e".repeat(40) }, 201);
+    if (target.endsWith("/git/trees")) return jsonResponse({ sha: "f".repeat(40) }, 201);
+    if (target.endsWith("/git/commits")) return jsonResponse({ sha: commitSha }, 201);
+    if (target.endsWith("/git/ref/heads/barq-brain%2Frepair%2Ffix-chat-sync") && options.method === "PATCH") {
+      return jsonResponse({ object: { sha: commitSha } });
+    }
+    if (target.endsWith("/pulls")) return jsonResponse({
+      number: 53, html_url: "https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/53"
+    }, 201);
+    throw new Error("unexpected_github_request");
+  };
+
+  const branchResult = await createGuardianRepairBranch(env, "fix-chat-sync", fetchImpl, NOW);
+  assert.equal(branchResult.ok, true);
+  const commitResult = await commitGuardianRepair(env, {
+    slug: "fix-chat-sync", expectedHeadSha: expectedHead,
+    files: [{ path: "admin/guardian_recovery.js", content: "export const recovered = true;" }]
+  }, fetchImpl, NOW);
+  assert.deepEqual(commitResult, {
+    ok: true, branch: "barq-brain/repair/fix-chat-sync", commitSha
+  });
+  const prResult = await openGuardianRepairPullRequest(env, "fix-chat-sync", fetchImpl, NOW);
+  assert.deepEqual(prResult, {
+    ok: true, number: 53,
+    url: "https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/53",
+    draft: true
+  });
+  assert.ok(calls.every(call => call.authorization === undefined ||
+    call.authorization.startsWith("Bearer ")));
+  assert.equal(calls.filter(call => call.target.includes("/access_tokens")).length, 3);
+  assert.ok(calls.some(call => call.target.endsWith("/pulls") && call.method === "POST"));
+});
+
+test("Guardian rejects an expired installation token response and sanitizes GitHub errors", async () => {
+  const env = await appEnv();
+  const expired = await createGuardianRepairBranch(env, "expired-token", async () =>
+    jsonResponse({
+      token: "ghs_" + "x".repeat(40),
+      expires_at: new Date(NOW - 1000).toISOString()
+    }, 201), NOW);
+  assert.deepEqual(expired, { ok: false, reasonCode: "github_app_invalid_response" });
+
+  const denied = await createGuardianRepairBranch(env, "permission-denied", async url => {
+    if (String(url).includes("/access_tokens")) return jsonResponse({
+      token: "ghs_" + "x".repeat(40),
+      expires_at: new Date(NOW + 3600000).toISOString()
+    }, 201);
+    return jsonResponse({ message: "private server detail must not escape" }, 403);
+  }, NOW);
+  assert.deepEqual(denied, { ok: false, reasonCode: "github_app_permission_denied" });
+  assert.equal(JSON.stringify(denied).includes("private server detail"), false);
 });
