@@ -264,3 +264,34 @@ export async function openGuardianRepairPullRequest(env, slug, fetchImpl = fetch
   }
   return { ok: true, number: result.value.number, url: result.value.html_url, draft: true };
 }
+
+
+export async function closeGuardianRepairPullRequest(env, slug, fetchImpl = fetch, now = Date.now()) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
+    return fail("guardian_repair_invalid_branch");
+  }
+  const auth = await getInstallationToken(env, fetchImpl, now);
+  if (!auth.ok) return auth;
+  const branch = REPAIR_PREFIX + slug;
+  const query = "/repos/" + REPOSITORY + "/pulls?state=open&head=" +
+    encodeURIComponent(REPOSITORY.split("/")[0] + ":" + branch) +
+    "&base=" + encodeURIComponent(BASE_BRANCH);
+  const listed = await apiRequest(fetchImpl, auth.token, query);
+  if (!listed.ok) return listed;
+  if (!Array.isArray(listed.value)) return fail("github_app_invalid_response");
+  const draft = listed.value.find(item =>
+    item?.state === "open" && item?.draft === true &&
+    item?.head?.ref === branch &&
+    item?.head?.repo?.full_name === REPOSITORY &&
+    item?.base?.ref === BASE_BRANCH &&
+    Number.isSafeInteger(item?.number) && item.number > 0
+  );
+  if (!draft) return fail("guardian_repair_draft_pr_not_found");
+  const closed = await apiRequest(fetchImpl, auth.token,
+    "/repos/" + REPOSITORY + "/pulls/" + draft.number, "PATCH", { state: "closed" });
+  if (!closed.ok) return closed;
+  if (closed.value?.state !== "closed" || closed.value?.merged === true) {
+    return fail("guardian_repair_pr_close_unconfirmed");
+  }
+  return { ok: true, number: draft.number, branch, closed: true, merged: false };
+}
