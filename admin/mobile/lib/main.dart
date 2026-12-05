@@ -102,6 +102,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _guardianGithubBusy = false;
   String _guardianGithubLogin = '';
   String _guardianGithubError = '';
+  final Map<String, Map<String, dynamic>> _guardianRepairStates = {};
+  final Set<String> _guardianRepairBusy = <String>{};
 
   bool _masterLoginBusy = false;
   Future<bool>? _refreshFuture;
@@ -5884,6 +5886,76 @@ class _AdminHomePageState extends State<AdminHomePage>
                             style: const TextStyle(
                                 color: Colors.white54, fontSize: 11),
                           ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _guardianRepairBusy.contains(
+                                    (diagnosis['id'] ?? '').toString())
+                                ? null
+                                : () => _proposeAndReviewGuardianRepair(diagnosis),
+                            icon: const Icon(Icons.auto_fix_high),
+                            label: Text(_guardianRepairBusy.contains(
+                                    (diagnosis['id'] ?? '').toString())
+                                ? 'الحارس يعمل…'
+                                : 'اقترح إصلاحًا آمنًا للمراجعة'),
+                          ),
+                        ),
+                        if (_guardianRepairStates[
+                                (diagnosis['id'] ?? '').toString()] !=
+                            null) ...[
+                          Builder(builder: (context) {
+                            final repairState = _guardianRepairStates[
+                                (diagnosis['id'] ?? '').toString()]!;
+                            final execution = repairState['execution'] as Map?;
+                            final verification =
+                                repairState['verification'] as Map?;
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('بصمة المقترح: ${repairState['proposalHash']}',
+                                    style: const TextStyle(
+                                        color: Colors.white54, fontSize: 10)),
+                                if (execution != null)
+                                  Text(
+                                    'Commit: ${execution['commitSha'] ?? '—'} • الفرع: ${execution['branch'] ?? '—'}',
+                                    style: const TextStyle(
+                                        color: Colors.white70, fontSize: 11),
+                                  ),
+                                if (execution?['pullRequest'] is Map)
+                                  TextButton(
+                                    onPressed: () {
+                                      final url = (execution?['pullRequest']
+                                              as Map)['url']
+                                          ?.toString();
+                                      if (url != null && url.isNotEmpty) {
+                                        launchUrl(Uri.parse(url),
+                                            mode: LaunchMode.externalApplication);
+                                      }
+                                    },
+                                    child: Text('فتح طلب المراجعة #${(execution?['pullRequest'] as Map)['number']}'),
+                                  ),
+                                if (verification != null)
+                                  Text(
+                                    verification['ok'] == true
+                                        ? 'نتيجة CI: ناجح على Commit الإصلاح'
+                                        : 'نتيجة CI: ${verification['reasonCode'] ?? 'قيد الانتظار'}',
+                                    style: const TextStyle(
+                                        color: Colors.white70, fontSize: 11),
+                                  ),
+                                if (execution != null)
+                                  TextButton.icon(
+                                    onPressed: _guardianRepairBusy.contains(
+                                            (diagnosis['id'] ?? '').toString())
+                                        ? null
+                                        : () => _verifyGuardianRepair(diagnosis),
+                                    icon: const Icon(Icons.verified_outlined),
+                                    label: const Text('تحقق من CI وسجل التراجع عند الفشل'),
+                                  ),
+                              ],
+                            );
+                          }),
+                        ],
                       ],
                     ),
                   ),
@@ -5891,6 +5963,173 @@ class _AdminHomePageState extends State<AdminHomePage>
           ],
         ],
       );
+
+  Future<Map<String, dynamic>> _guardianPostJson(
+      String path, Map<String, dynamic> body,
+      {Set<int> acceptedStatuses = const <int>{200}}) async {
+    Future<http.Response> send() => http
+        .post(Uri.parse(_base + path),
+            headers: _headers, body: jsonEncode(body))
+        .timeout(const Duration(seconds: 45));
+    var response = await send();
+    if (response.statusCode == 401 && await _refreshSession()) {
+      response = await send();
+    }
+    if (!acceptedStatuses.contains(response.statusCode)) {
+      throw Exception('تعذر تنفيذ طلب الحارس (' +
+          response.statusCode.toString() + ')');
+    }
+    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
+  Future<void> _proposeAndReviewGuardianRepair(
+      Map<String, dynamic> diagnosis) async {
+    final diagnosisId = (diagnosis['id'] ?? '').toString();
+    if (diagnosisId.isEmpty || _token.isEmpty ||
+        _guardianRepairBusy.contains(diagnosisId)) return;
+    setState(() => _guardianRepairBusy.add(diagnosisId));
+    try {
+      final generated = await _guardianPostJson(
+        '/v1/brain/guardian/repairs/propose',
+        {'diagnosisId': diagnosisId},
+      );
+      if (generated['ok'] != true ||
+          generated['proposal'] is! Map ||
+          (generated['proposalHash'] ?? '').toString().length != 64) {
+        throw Exception('لم ينتج الحارس مقترح إصلاح صالحًا للمراجعة');
+      }
+      final proposal = Map<String, dynamic>.from(generated['proposal'] as Map);
+      final files = (proposal['files'] as List? ?? [])
+          .whereType<Map>()
+          .map((file) => Map<String, dynamic>.from(file))
+          .toList(growable: false);
+      if (files.isEmpty) throw Exception('المقترح لا يحتوي ملفات قابلة للمراجعة');
+      final hash = generated['proposalHash'].toString();
+      final approved = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('مراجعة إصلاح BARQ Guardian'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('الفرع المقترح: ${proposal['slug'] ?? '—'}'),
+                  const SizedBox(height: 8),
+                  const Text('بصمة SHA-256 للمقترح المعروض:'),
+                  SelectableText(hash,
+                      style: const TextStyle(fontSize: 11, color: _gold)),
+                  const SizedBox(height: 12),
+                  ...files.map((file) => Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text((file['path'] ?? '').toString(),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 5),
+                            SelectableText(
+                              (file['content'] ?? '').toString(),
+                              textDirection: TextDirection.ltr,
+                              style: const TextStyle(
+                                  fontFamily: 'monospace', fontSize: 10),
+                            ),
+                          ],
+                        ),
+                      )),
+                  const Text(
+                    'لن ينفذ أي شيء قبل موافقتك. الموافقة تنشئ فرعًا وCommit وطلب مراجعة Draft فقط؛ لا دمج ولا نشر.',
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('رفض المقترح')),
+            FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('أوافق على هذا الإصلاح')),
+          ],
+        ),
+      );
+      if (approved != true || !mounted) return;
+      final execution = await _guardianPostJson(
+        '/v1/brain/guardian/repairs/execute',
+        {
+          'diagnosisId': diagnosisId,
+          'approved': true,
+          'proposalHash': hash,
+          'proposal': proposal,
+        },
+        acceptedStatuses: const <int>{201},
+      );
+      if (!mounted) return;
+      setState(() {
+        _guardianRepairStates[diagnosisId] = {
+          'slug': proposal['slug'],
+          'proposalHash': hash,
+          'execution': execution,
+        };
+      });
+      final pullRequest = execution['pullRequest'];
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(pullRequest is Map
+            ? 'أُنشئ طلب مراجعة Draft رقم ${pullRequest['number']}؛ ينتظر فحوص CI'
+            : 'أُنشئ الفرع والCommit؛ طلب المراجعة ما زال قيد التجهيز')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    } finally {
+      if (mounted) setState(() => _guardianRepairBusy.remove(diagnosisId));
+    }
+  }
+
+  Future<void> _verifyGuardianRepair(Map<String, dynamic> diagnosis) async {
+    final diagnosisId = (diagnosis['id'] ?? '').toString();
+    final state = _guardianRepairStates[diagnosisId];
+    final slug = (state?['slug'] ?? '').toString();
+    if (diagnosisId.isEmpty || slug.isEmpty ||
+        _guardianRepairBusy.contains(diagnosisId)) return;
+    setState(() => _guardianRepairBusy.add(diagnosisId));
+    try {
+      final verification = await _guardianPostJson(
+        '/v1/brain/guardian/repairs/verify',
+        {'slug': slug},
+      );
+      if (!mounted) return;
+      setState(() {
+        _guardianRepairStates[diagnosisId] = {
+          ...?state,
+          'verification': verification,
+        };
+      });
+      final rollback = verification['rollback'];
+      final message = verification['ok'] == true
+          ? 'نجحت فحوص CI على Commit الإصلاح نفسه؛ لا دمج ولا نشر.'
+          : rollback is Map && rollback['ok'] == true
+              ? 'فشل CI؛ أُغلق طلب المراجعة Draft واحتُفظ بالفرع للتدقيق.'
+              : 'لم يكتمل التحقق بعد: ${verification['reasonCode'] ?? 'غير معروف'}';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    } finally {
+      if (mounted) setState(() => _guardianRepairBusy.remove(diagnosisId));
+    }
+  }
 
   Future<void> _loadAudit({int page = 1}) async {
     if (_token.isEmpty) return;
