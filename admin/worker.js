@@ -4,6 +4,7 @@ import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGua
 import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest, validateGuardianRepairRequest } from "./guardian_github_app.js";
 import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "./guardian_repair_engine.js";
+import { probeRailwayReadiness } from "./railway_ops.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -4825,7 +4826,7 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
   };
 }
 
-export async function runScheduledPlatformChecks(env, now = new Date()) {
+export async function runScheduledPlatformChecks(env, now = new Date(), fetchImpl = fetch) {
   if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
   const due = await env.ADMIN_DB.prepare(`
     SELECT workspace_id, interval_minutes, next_run_at, failure_count
@@ -4856,8 +4857,10 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
       await env.ADMIN_DB.prepare("SELECT 1 AS ok").first();
       const observedAt = now.toISOString();
       const aiConfigured = await hasConfiguredAdminAi(env, item.workspace_id);
+      const railwayReadiness = await probeRailwayReadiness(env, fetchImpl);
       const observations = [
         { source: "admin_database", status: "healthy", reason: "scheduled_database_probe_ok", confidence: "high" },
+        { source: "barq_api", status: railwayReadiness.status, reason: railwayReadiness.reasonCode, confidence: railwayReadiness.confidence },
         { source: "task_queue", status: "unknown", reason: env.ADMIN_TASK_QUEUE ? "queue_binding_configured_unverified" : "queue_binding_not_configured", confidence: "none" },
         { source: "ai_binding", status: "unknown", reason: aiConfigured ? "ai_binding_configured_unverified" : "ai_binding_not_configured", confidence: "none" }
       ];
