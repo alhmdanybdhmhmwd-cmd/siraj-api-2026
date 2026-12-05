@@ -2471,7 +2471,7 @@ test("Guardian GitHub device linking is owner-authenticated, repository-fixed, a
   const disconnect = source.indexOf('url.pathname === "/v1/brain/guardian/github/connect"');
   assert.ok(authGate >= 0 && start > authGate && poll > authGate && status > authGate && disconnect > authGate);
   assert.match(source, /encryptAdminAiProviderSecret\(flow\.deviceCode/);
-  assert.match(source, /encryptAdminAiProviderSecret\(polled\.accessToken/);
+  assert.match(source, /const credential = \{[\s\S]*accessToken: polled\.accessToken/);\n  assert.match(source, /encryptAdminAiProviderSecret\(JSON\.stringify\(credential\)/);\n  assert.match(source, /refreshGuardianGitHubAccessToken/);
   assert.match(source, /verifyGuardianGitHubRepositoryAccess\(polled\.accessToken\)/);
   assert.match(source, /guardian_github_device_sessions/);
   assert.match(source, /guardian_github_credentials/);
