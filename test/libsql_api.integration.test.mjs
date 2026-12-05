@@ -81,6 +81,40 @@ test("BARQ account registration, contact creation, and idempotent chat work thro
     assert.equal(loggedIn.user.id, first.user.id);
     assert.ok(loggedIn.token);
 
+    const diagnosticEvent = {
+      eventId: "guardian-test-20261206-001",
+      category: "flutter_error",
+      area: "runtime",
+      errorType: "SyntheticGuardianTest",
+      appVersion: "1.3.7+22",
+      occurredAt: new Date().toISOString()
+    };
+    const unauthenticatedDiagnostics = await request("/api/diagnostics/mobile", "POST", {
+      events: [diagnosticEvent]
+    });
+    assert.equal(unauthenticatedDiagnostics.status, 401);
+
+    const diagnosticsResponse = await request(
+      "/api/diagnostics/mobile", "POST", { events: [diagnosticEvent] }, first.token
+    );
+    assert.equal(diagnosticsResponse.status, 200);
+    assert.deepEqual(await diagnosticsResponse.json(), { accepted: 1 });
+
+    const duplicateDiagnosticsResponse = await request(
+      "/api/diagnostics/mobile", "POST", { events: [diagnosticEvent] }, first.token
+    );
+    assert.equal(duplicateDiagnosticsResponse.status, 200);
+    assert.deepEqual(await duplicateDiagnosticsResponse.json(), { accepted: 0 });
+
+    const storedDiagnostic = await db.prepare(
+      "SELECT user_id, event_id, category, area, error_type, app_version FROM barq_mobile_diagnostics WHERE user_id = ? AND event_id = ?"
+    ).bind(first.user.id, diagnosticEvent.eventId).first();
+    assert.equal(storedDiagnostic.user_id, first.user.id);
+    assert.equal(storedDiagnostic.category, "flutter_error");
+    assert.equal(storedDiagnostic.area, "runtime");
+    assert.equal(storedDiagnostic.error_type, "SyntheticGuardianTest");
+    assert.equal(storedDiagnostic.app_version, "1.3.7+22");
+
     const searchResponse = await request(
       "/api/users/search?q=api_barq_two",
       "GET",

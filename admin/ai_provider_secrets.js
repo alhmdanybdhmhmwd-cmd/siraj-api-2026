@@ -40,7 +40,7 @@ async function encryptionKey(rootSecret) {
 }
 
 export async function encryptAdminAiProviderSecret(plaintext, rootSecret) {
-  if (typeof plaintext !== "string" || plaintext.length < 12 || plaintext.length > 512) {
+  if (typeof plaintext !== "string" || plaintext.length < 12 || plaintext.length > 4096) {
     throw new TypeError("invalid_ai_provider_key");
   }
   const key = await encryptionKey(rootSecret);

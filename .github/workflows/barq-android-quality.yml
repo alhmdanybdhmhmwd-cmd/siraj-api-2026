@@ -9,15 +9,17 @@ on:
         default: false
         type: boolean
   push:
-    branches: ["barq/**"]
+    branches: ["barq/**", "feat/barq-brain-guardian-autonomy-2026-12-05"]
     paths:
       - "android/**"
+      - "admin/**"
       - "BARQ_PHASE_2_ANDROID_GITHUB_READY.zip"
       - ".github/workflows/barq-android-quality.yml"
   pull_request:
-    branches: ["main"]
+    branches: ["main", "fix/barq-brain-contextual-memory-2026-12-05"]
     paths:
       - "android/**"
+      - "admin/**"
       - "BARQ_PHASE_2_ANDROID_GITHUB_READY.zip"
       - ".github/workflows/barq-android-quality.yml"
 
@@ -92,5 +94,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-# Pushes and pull requests run analysis/tests only. Beta APKs require an explicit
-# workflow_dispatch input and HTTPS Preview endpoints; no production endpoint is hard-coded.
+# Pushes and pull requests run analysis/tests only, including Admin-only Guardian repair PRs.
+# Beta APKs require an explicit workflow_dispatch input and HTTPS Preview endpoints.
+# No production endpoint is hard-coded; this workflow never deploys.
