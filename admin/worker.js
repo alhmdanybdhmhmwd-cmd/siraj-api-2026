@@ -2740,12 +2740,20 @@ async function handle(request, env) {
         allowedOriginConfigured: Boolean(env.BARQ_ADMIN_ALLOWED_ORIGIN),
         ownerIdentityConfigured: Boolean(env.BARQ_ADMIN_OWNER_EMAIL || env.BARQ_ADMIN_OWNER_SUBJECT),
         signingSecretConfigured: Boolean(env.BARQ_ADMIN_JWT_SECRET)
+      },
+      railwayManagement: {
+        projectIdConfigured: Boolean(env.RAILWAY_PROJECT_ID),
+        environmentIdConfigured: Boolean(env.RAILWAY_ENVIRONMENT_ID),
+        serviceIdConfigured: Boolean(env.RAILWAY_SERVICE_ID),
+        apiTokenConfigured: Boolean(env.RAILWAY_API_TOKEN),
+        readOnlyHealthProbeAvailable: Boolean(env.RAILWAY_PUBLIC_DOMAIN)
       }
     };
     await audit(env, workspace, actor, "platform.configuration.viewed", "platform", "configuration", {
       runtimeMode: configuration.runtimeMode,
       bindings: configuration.bindings,
-      ownerAccess: configuration.ownerAccess
+      ownerAccess: configuration.ownerAccess,
+      railwayManagement: configuration.railwayManagement
     });
     return response({ configuration, collectedAt: new Date().toISOString() }, 200, allowedOrigin);
   }
