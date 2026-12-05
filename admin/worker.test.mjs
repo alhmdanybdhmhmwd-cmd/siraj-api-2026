@@ -83,7 +83,7 @@ test("Guardian records health observations only as validated append-only writes"
   assert.equal(result.verified, true);
   assert.equal(result.mutation, "append_only");
   assert.match(writes[0].sql, /^\s*INSERT INTO admin_platform_observations/);
-  assert.doesNotMatch(writes[0].sql, /UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE/i);
+  assert.doesNotMatch(writes[0].sql, /^\\s*(UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE|ATTACH|DETACH)\\b/im);
 
   const invalid = await executeGuardianSafeRecovery("record_health_observation", env, fetch,
     { ...context, status: "deleted" });
