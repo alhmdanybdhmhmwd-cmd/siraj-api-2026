@@ -1264,6 +1264,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     final queueHealth = Map<String, dynamic>.from(
       _platformHealth['taskQueue'] as Map? ?? {},
     );
+    final railwayHealth = Map<String, dynamic>.from(
+      _platformHealth['railway'] as Map? ?? {},
+    );
     final deploymentHealth = Map<String, dynamic>.from(
       _platformHealth['deployment'] as Map? ?? {},
     );
@@ -1363,6 +1366,8 @@ class _AdminHomePageState extends State<AdminHomePage>
               Icons.psychology_outlined),
           metric('طابور المهام', healthLabel(queueHealth['status']),
               Icons.queue_outlined),
+          metric('اتصال Railway', healthLabel(railwayHealth['status']),
+              Icons.cloud_done_outlined),
           metric('حالة النشر', healthLabel(deploymentHealth['status']),
               Icons.cloud_outlined),
           Text(
@@ -1375,7 +1380,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             style: const TextStyle(color: Colors.white54, fontSize: 10),
           ),
           const Text(
-            'يتم فحص قاعدة البيانات فعليًا فقط. إعداد الذكاء الاصطناعي والطابور لا يثبت استجابتهما، وحالة النشر تبقى غير معروفة حتى ربط مصدر موثوق.',
+            'يُفحص اتصال Railway عبر طلب قراءة فقط إلى مسار الجاهزية. لا يتم تعديل النشر أو إعادة تشغيل الخدمة تلقائيًا.',
             style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
           ),
         ],
