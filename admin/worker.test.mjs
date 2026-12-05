@@ -267,7 +267,10 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
     ADMIN_DB: {
       prepare(sql) {
         return {
-          async all() { return { results: [{ id: "workspace-guardian" }] }; },
+          async all() {
+            if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-guardian" }] };
+            return { results: [] };
+          },
           bind(...args) {
             return {
               async run() { writes.push({ sql, args }); return { meta: { changes: 1 } }; }
@@ -294,8 +297,8 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
   assert.match(writes[1].sql, /INSERT INTO admin_audit_events/);
   assert.equal(writes[1].args[4], "guardian.policy.evaluated");
   const policyAudit = JSON.parse(writes[1].args[7]);
-  assert.equal(policyAudit.decisions.length, 9);
-  assert.equal(policyAudit.decisions.filter(decision => decision.allowed).length, 4);
+  assert.equal(policyAudit.decisions.length, 10);
+  assert.equal(policyAudit.decisions.filter(decision => decision.allowed).length, 5);
   assert.equal(policyAudit.decisions.filter(decision => !decision.allowed).length, 5);
   assert.equal(policyAudit.decisions.every(decision => decision.reasonCode), true);
   assert.equal(policyAudit.decisions.some(decision => /secret|token|url/i.test(JSON.stringify(decision))), false);
@@ -312,6 +315,10 @@ test("Guardian records a successful BARQ API readiness probe without affecting c
   assert.deepEqual(policyAudit.execution.incident, {
     status: "not_required", reasonCode: "guardian_incident_not_indicated",
     attempted: false, verified: true, mutation: "none"
+  });
+  assert.deepEqual(policyAudit.execution.recovery, {
+    status: "reconciled", reasonCode: "guardian_incidents_resolved_after_health_recovery",
+    attempted: true, verified: true, mutation: "none", resolvedCount: 0
   });
 
   const ordinary = buildAssistantMessages(
@@ -419,6 +426,56 @@ test("Guardian scheduler opens a critical incident after repeated API probe fail
   const auditDetails = JSON.parse(auditWrite.args[7]);
   assert.equal(auditDetails.execution.incident.verified, true);
   assert.equal(auditDetails.execution.incident.status, "open");
+});
+
+test("Guardian resolves only its own active incidents after a verified recovery", async () => {
+  const statements = [];
+  const env = { ADMIN_DB: {
+    async batch(items) {
+      statements.push(...items);
+      return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
+    },
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async all() {
+              statements.push({ sql, args });
+              return { results: [{ id: "guardian-incident-1" }] };
+            }
+          };
+        }
+      };
+    }
+  } };
+  assert.deepEqual(evaluateGuardianActionPolicy("resolve_guardian_incidents"), {
+    allowed: true, mode: "automatic_verified_recovery",
+    reasonCode: "guardian_recovery_action_allowed"
+  });
+  const result = await executeGuardianSafeRecovery("resolve_guardian_incidents", env, fetch,
+    { workspaceId: "workspace-guardian", resolvedAt: "2026-12-05T13:30:00.000Z" });
+  assert.equal(result.status, "reconciled");
+  assert.equal(result.verified, true);
+  assert.equal(result.resolvedCount, 1);
+  const select = statements[0];
+  assert.match(select.sql, /created_by = 'barq-brain-guardian'/);
+  assert.match(select.sql, /status IN \('open','acknowledged'\)/);
+  const update = statements[1];
+  const event = statements[2];
+  assert.match(update.sql, /SET status = 'resolved'/);
+  assert.match(update.sql, /resolved_by = 'barq-brain-guardian'/);
+  assert.match(event.sql, /INSERT INTO admin_platform_incident_events/);
+  assert.match(event.sql, /'incident.resolved'/);
+});
+
+test("Guardian refuses incident recovery without a valid workspace and timestamp", async () => {
+  let calls = 0;
+  const env = { ADMIN_DB: { prepare() { calls++; throw new Error("must not query"); } } };
+  const result = await executeGuardianSafeRecovery("resolve_guardian_incidents", env, fetch,
+    { workspaceId: "../other", resolvedAt: "not-a-date" });
+  assert.equal(result.status, "blocked");
+  assert.equal(result.attempted, false);
+  assert.equal(calls, 0);
 });
 
 test("Guardian records a deduplicated incident only for a verified degraded service", async () => {
