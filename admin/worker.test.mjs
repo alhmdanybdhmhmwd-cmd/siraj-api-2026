@@ -2451,7 +2451,7 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
   ]) {
     const start = source.indexOf('url.pathname === "' + route + '"');
     assert.notEqual(start, -1, route);
-    const end = source.indexOf("\\n  }", start);
+    const end = source.indexOf("\n  }", start);
     const block = source.slice(start, end < 0 ? start + 1400 : end);
     assert.match(block, /guardianAppEnabled/);
     assert.match(block, /await audit\(/);
