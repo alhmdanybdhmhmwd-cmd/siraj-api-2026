@@ -227,3 +227,26 @@ test("Railway Node API exposes the isolated BARQ Admin route namespace", async (
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview database", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-admin-full-migrations-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    const first = await applyAdminPreviewMigrations(client);
+    const second = await applyAdminPreviewMigrations(client);
+    assert.equal(first, 22);
+    assert.equal(second, 22);
+    const applied = await client.execute("SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name");
+    assert.equal(applied.rows.length, 22);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0022_guardian_github_device_authorization.sql");
+    const credentials = await client.execute("PRAGMA table_info(admin_guardian_github_credentials)");
+    const sessions = await client.execute("PRAGMA table_info(admin_guardian_github_device_sessions)");
+    assert.ok(credentials.rows.some(row => row.name === "ciphertext"));
+    assert.ok(credentials.rows.some(row => row.name === "github_user_id"));
+    assert.ok(sessions.rows.some(row => row.name === "user_code"));
+    assert.ok(sessions.rows.some(row => row.name === "expires_at"));
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
