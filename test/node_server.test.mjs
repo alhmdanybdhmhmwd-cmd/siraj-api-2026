@@ -4,9 +4,41 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
+
+test("standalone startup Guardian probe runs only in Preview and emits a privacy-minimal result", async () => {
+  let calls = 0;
+  const logs = [];
+  const runCheck = async (controller, env) => {
+    calls++;
+    assert.equal(controller.scheduledTime > 0, true);
+    assert.equal(env.RAILWAY_ENVIRONMENT_NAME, "preview");
+    return [{
+      status: "fulfilled",
+      value: { processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 0 }
+    }];
+  };
+  const skipped = await runPreviewStartupGuardianCheck(
+    { RAILWAY_ENVIRONMENT_NAME: "production" }, runCheck, { log: (...args) => logs.push(args) }
+  );
+  assert.deepEqual(skipped, { skipped: "not_preview" });
+  assert.equal(calls, 0);
+
+  const results = await runPreviewStartupGuardianCheck(
+    { RAILWAY_ENVIRONMENT_NAME: "preview" }, runCheck, { log: (...args) => logs.push(args) }
+  );
+  assert.equal(calls, 1);
+  assert.equal(results[0].status, "fulfilled");
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0][0], "BARQ Preview Guardian startup check:");
+  assert.deepEqual(logs[0][1], [{
+    status: "ok", processed: 1, considered: 1,
+    mobileDiagnosticsAvailable: true, mobileErrorCount: 0
+  }]);
+});
+
 
 async function withServer(fetchHandler, run) {
   const server = createNodeApiServer({
