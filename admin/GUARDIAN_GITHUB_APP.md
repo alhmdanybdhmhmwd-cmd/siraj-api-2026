@@ -16,11 +16,15 @@ Install it on **only** `alhmdanybdhmhmwd-cmd/siraj-api-2026`. Do not grant organ
 
 The codebase retains a legacy GitHub App installation-token path for compatibility. Do not configure `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY`, or enable `BARQ_GUARDIAN_GITHUB_APP_ENABLED` for the Device Flow setup. Do not create a second credential path. Private keys must never be pasted into chat, issues, pull requests, mobile clients, or source control.
 
-## Runtime gate
+## Railway Preview runtime
 
-PR53's current Device Flow implementation uses the Admin Worker's `ADMIN_DB` binding and `BARQ_ADMIN_JWT_SECRET`; migration 0022 must be applied only to a dedicated BARQ Admin Preview database. The verified Railway Preview project currently has a BARQ API service only, not a BARQ Admin service/database, while the existing Admin Preview deployment workflow is Cloudflare Worker/D1 based.
+The selected host is the existing Railway `BARQ Preview` project's `BARQ API` Node service. It already mounts BARQ Admin routes under `/admin/*` and shares the isolated Preview libSQL database through the D1-compatible adapter; a second Admin service or database is not required. The Node server runs the shared platform/Guardian scheduled checks every 15 minutes.
 
-Do not put the Client ID on the BARQ API service or apply the migration to the API database, shared D1, or production. Complete the hosting/runtime decision and provision the dedicated Admin Preview resources first. See [GUARDIAN_GITHUB_DEVICE_LINK.md](./GUARDIAN_GITHUB_DEVICE_LINK.md).
+PR53 fixes a missing environment pass-through: `node_server.mjs` now forwards `GITHUB_APP_CLIENT_ID` into the Admin Worker. Configure that public Client ID on the Railway Preview BARQ API service after the GitHub App is created. Keep `BARQ_ADMIN_JWT_SECRET` sealed/server-side.
+
+Migration 0022 depends on the Admin workspace schema. The current Node Preview migration runner applies the complete ordered Admin migration chain (22 migrations) when `BARQ_ADMIN_AUTO_MIGRATE=true`, and refuses to run unless `RAILWAY_ENVIRONMENT_NAME=preview`. Because migration 0021 removes a legacy Admin-only credential table, first inspect the existing Preview migration state; do not enable the runner blindly. The effective values of Railway's current variables are redacted and have not been verified.
+
+The live Railway Preview service still runs base commit `eea0b14`; PR53 remains an unmerged draft. No Preview deployment, migration, secret change, or production action has been performed. See [GUARDIAN_GITHUB_DEVICE_LINK.md](./GUARDIAN_GITHUB_DEVICE_LINK.md).
 
 ## Repair boundaries
 
