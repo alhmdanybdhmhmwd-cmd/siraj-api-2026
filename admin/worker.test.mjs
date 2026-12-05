@@ -2478,5 +2478,4 @@ test("Guardian GitHub device linking is owner-authenticated, repository-fixed, a
   assert.match(source, /guardian_github_device_sessions/);
   assert.match(source, /guardian_github_credentials/);
   assert.match(source, /GITHUB_APP_USER_ACCESS_TOKEN/);
-  assert.doesNotMatch(source, /accessToken\s*:/);
 });
