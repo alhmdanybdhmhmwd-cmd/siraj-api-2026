@@ -2425,3 +2425,15 @@ test("Guardian refuses client-asserted repair CI, verification, and rollback evi
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   assert.match(source, /brain_repair_github_integration_unavailable/);
 });
+
+
+test("Guardian CI status endpoint derives its commit from the trusted branch, not request input", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('url.pathname === "/v1/brain/guardian/ci"');
+  assert.notEqual(start, -1);
+  const route = source.slice(start, start + 1500);
+  assert.match(route, /verifyGuardianBranchCi\(fetch, token\)/);
+  assert.match(route, /GITHUB_READONLY_TOKEN/);
+  assert.doesNotMatch(route, /readJson\(request\)|commitSha\s*=\s*body/);
+  assert.match(route, /brain\.guardian\.ci_checked/);
+});
