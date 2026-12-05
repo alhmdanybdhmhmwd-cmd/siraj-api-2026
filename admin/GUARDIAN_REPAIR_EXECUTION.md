@@ -2,7 +2,7 @@
 
 ## Owner-approved execution
 
-\`POST /v1/brain/guardian/repairs/execute\` accepts a diagnosis ID and an explicit \`approved: true\` flag. The route is behind the existing owner-token and workspace checks.
+\`POST /v1/brain/guardian/repairs/execute\` accepts a diagnosis ID, an explicit \`approved: true\` flag, and the SHA-256 \`proposalHash\` returned by the proposal endpoint. The route is behind the existing owner-token and workspace checks. Execution regenerates the proposal and compares its canonical hash with the reviewed hash; if any file or content differs, execution stops with a reapproval conflict and no branch is created.
 
 The server:
 1. Loads the diagnosis from the authenticated workspace and requires status \`diagnosed\`.
