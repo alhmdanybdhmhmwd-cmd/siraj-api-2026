@@ -213,3 +213,24 @@ test("Guardian rejects an expired installation token response and sanitizes GitH
   assert.deepEqual(denied, { ok: false, reasonCode: "github_app_permission_denied" });
   assert.equal(JSON.stringify(denied).includes("private server detail"), false);
 });
+
+
+test("Guardian uses the securely linked owner token without requiring a private App key", async () => {
+  const env = { GITHUB_APP_USER_ACCESS_TOKEN: "ghu_" + "x".repeat(36) };
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).includes("/git/ref/heads/")) return jsonResponse({
+      ref: "refs/heads/fix/barq-brain-contextual-memory-2026-12-05",
+      object: { type: "commit", sha: SHA }
+    });
+    return jsonResponse({ ref: "refs/heads/barq-brain/repair/device-flow", object: { sha: SHA } }, 201);
+  };
+  const result = await createGuardianRepairBranch(env, "device-flow", fetchImpl, NOW);
+  assert.deepEqual(result, {
+    ok: true, branch: "barq-brain/repair/device-flow", baseSha: SHA
+  });
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(call => call.options.headers.Authorization === "Bearer " + env.GITHUB_APP_USER_ACCESS_TOKEN));
+  assert.equal(calls.some(call => call.url.includes("/access_tokens")), false);
+});
