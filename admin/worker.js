@@ -17,6 +17,12 @@ const TRANSITIONS = {
   cancelled: new Set()
 };
 const MAX_JSON_BYTES = 32 * 1024;
+
+async function guardianRepairProposalHash(diagnosisId, proposal) {
+  const canonical = JSON.stringify({ diagnosisId, proposal });
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(canonical));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
 const PLATFORM_OBSERVATION_SOURCES = new Set([
   "admin_database", "ai_binding", "task_queue", "deployment", "media_storage", "barq_api"
 ]);
@@ -2010,11 +2016,15 @@ async function handle(request, env) {
         model,
         diagnosis
       });
+      const proposalHash = result.ok
+        ? await guardianRepairProposalHash(diagnosisId, result.proposal) : null;
       await audit(env, workspace, actor, "brain.guardian.repair_proposal_generated",
         "brain_diagnosis", diagnosisId,
         { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_proposal_ready",
-          fileCount: result.ok ? result.proposal.files.length : 0, model });
-      return response(result, result.ok ? 200 : 502, allowedOrigin);
+          fileCount: result.ok ? result.proposal.files.length : 0, model,
+          proposalHash: proposalHash || undefined });
+      return response(result.ok ? { ...result, proposalHash } : result,
+        result.ok ? 200 : 502, allowedOrigin);
     } catch (error) {
       console.error("BARQ Guardian repair proposal failed");
       return response({ error: "guardian_repair_proposal_unavailable" }, 503, allowedOrigin);
@@ -2025,6 +2035,9 @@ async function handle(request, env) {
     const body = await readJson(request);
     if (body?.approved !== true) {
       return response({ error: "guardian_repair_owner_approval_required" }, 403, allowedOrigin);
+    }
+    if (typeof body?.proposalHash !== "string" || !/^[a-f0-9]{64}$/.test(body.proposalHash)) {
+      return response({ error: "guardian_repair_proposal_approval_hash_required" }, 400, allowedOrigin);
     }
     if (!guardianAppEnabled) {
       return response({ error: "guardian_github_app_not_enabled" }, 503, allowedOrigin);
@@ -2048,6 +2061,12 @@ async function handle(request, env) {
         await audit(env, workspace, actor, "brain.guardian.repair_generation_blocked",
           "brain_diagnosis", diagnosisId, { reasonCode: proposal.reasonCode, model });
         return response({ error: proposal.reasonCode }, 422, allowedOrigin);
+      }
+      const generatedProposalHash = await guardianRepairProposalHash(diagnosisId, proposal.proposal);
+      if (generatedProposalHash !== body.proposalHash) {
+        await audit(env, workspace, actor, "brain.guardian.repair_approval_mismatch",
+          "brain_diagnosis", diagnosisId, { reasonCode: "guardian_repair_proposal_changed", model });
+        return response({ error: "guardian_repair_proposal_changed_reapprove" }, 409, allowedOrigin);
       }
 
       const branch = await createGuardianRepairBranch(guardianGitHubEnv, proposal.proposal.slug);
