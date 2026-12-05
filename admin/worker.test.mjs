@@ -2460,3 +2460,21 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
   assert.ok(authGate >= 0);
   assert.ok(authGate < source.indexOf('url.pathname === "/v1/brain/guardian/repairs/branch"'));
 });
+
+
+test("Guardian GitHub device linking is owner-authenticated, repository-fixed, and disconnectable", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const authGate = source.indexOf("const actor = await verifyOwnerToken(request, env)");
+  const start = source.indexOf('url.pathname === "/v1/brain/guardian/github/connect/start"');
+  const poll = source.indexOf('url.pathname === "/v1/brain/guardian/github/connect/poll"');
+  const status = source.indexOf('url.pathname === "/v1/brain/guardian/github/status"');
+  const disconnect = source.indexOf('url.pathname === "/v1/brain/guardian/github/connect"');
+  assert.ok(authGate >= 0 && start > authGate && poll > authGate && status > authGate && disconnect > authGate);
+  assert.match(source, /encryptAdminAiProviderSecret\(flow\.deviceCode/);
+  assert.match(source, /encryptAdminAiProviderSecret\(polled\.accessToken/);
+  assert.match(source, /verifyGuardianGitHubRepositoryAccess\(polled\.accessToken\)/);
+  assert.match(source, /guardian_github_device_sessions/);
+  assert.match(source, /guardian_github_credentials/);
+  assert.match(source, /GITHUB_APP_USER_ACCESS_TOKEN/);
+  assert.doesNotMatch(source, /return response\(\{[^}]*accessToken/);
+});
