@@ -1992,7 +1992,7 @@ test("Guardian scheduled run is limited to health reads and append-only audit ob
     BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
     ADMIN_DB: {
       prepare(sql) {
-        statements.push(String(sql).replace(/\\s+/g, " ").trim());
+        statements.push(String(sql).replace(/\s+/g, " ").trim());
         return {
           async all() {
             if (sql.includes("FROM admin_workspaces")) return { results: [{ id: "workspace-guardian-safe" }] };
@@ -2014,7 +2014,7 @@ test("Guardian scheduled run is limited to health reads and append-only audit ob
     async () => ({ ok: true, status: 200 })
   );
   assert.equal(result.processed, 1);
-  assert.equal(statements.some(sql => /\\b(UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE|ATTACH|DETACH)\\b/i.test(sql)), false);
+  assert.equal(statements.some(sql => /\b(UPDATE|DELETE|REPLACE|ALTER|DROP|CREATE|ATTACH|DETACH)\\b/i.test(sql)), false);
   assert.equal(statements.some(sql => /INSERT INTO admin_platform_observations/i.test(sql)), true);
   assert.equal(statements.some(sql => /INSERT INTO admin_audit_events/i.test(sql)), true);
   assert.equal(statements.every(sql => /^SELECT\\b/i.test(sql) ||
