@@ -134,3 +134,52 @@ test("Guardian CI fails closed when the approved branch ref cannot be trusted", 
     new Response(JSON.stringify({ ref: "refs/heads/untrusted", object: { type: "commit", sha: "not-a-commit" } }), { status: 200 }));
   assert.deepEqual(result, { ok: false, reasonCode: "github_ci_invalid_branch_ref", evidence: [] });
 });
+
+test("Guardian repair CI resolves its own branch SHA and requires every workflow on that exact branch", async () => {
+  const { fetchImpl: workflowFetch } = makeFetch();
+  const branch = "barq-brain/repair/fix-safe-check";
+  const seen = [];
+  const fetchImpl = async (url, options) => {
+    seen.push(String(url));
+    if (String(url).includes("/git/ref/heads/")) {
+      return new Response(JSON.stringify({
+        ref: "refs/heads/" + branch,
+        object: { type: "commit", sha: SHA }
+      }), { status: 200 });
+    }
+    const response = await workflowFetch(url, options);
+    if (String(url).includes("/actions/runs?")) {
+      const payload = await response.json();
+      for (const run of payload.workflow_runs) run.head_branch = branch;
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }
+    return response;
+  };
+  const result = await (await import("./guardian_ci.js")).verifyGuardianRepairBranchCi("fix-safe-check", fetchImpl);
+  assert.equal(result.ok, true);
+  assert.equal(result.branch, branch);
+  assert.equal(result.evidence.length, 4);
+  assert.match(seen[0], /git\/ref\/heads\/barq-brain%2Frepair%2Ffix-safe-check$/);
+});
+
+test("Guardian repair CI rejects a workflow run from another branch", async () => {
+  const { fetchImpl: workflowFetch } = makeFetch();
+  const fetchImpl = async (url, options) => {
+    if (String(url).includes("/git/ref/heads/")) {
+      return new Response(JSON.stringify({
+        ref: "refs/heads/barq-brain/repair/fix-safe-check",
+        object: { type: "commit", sha: SHA }
+      }), { status: 200 });
+    }
+    const response = await workflowFetch(url, options);
+    if (String(url).includes("/actions/runs?")) {
+      const payload = await response.json();
+      payload.workflow_runs[0].head_branch = "untrusted-branch";
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }
+    return response;
+  };
+  const result = await (await import("./guardian_ci.js")).verifyGuardianRepairBranchCi("fix-safe-check", fetchImpl);
+  assert.equal(result.ok, false);
+  assert.equal(result.reasonCode, "github_ci_untrusted_workflow_context");
+});
