@@ -4,7 +4,7 @@ import { runSharedAdminScheduled } from "./shared_runtime.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -2402,4 +2402,21 @@ test("Guardian scheduled run is limited to health reads and append-only audit ob
   assert.equal(statements.some(sql => /INSERT INTO admin_audit_events/i.test(sql)), true);
   assert.equal(statements.every(sql => /^SELECT\b/i.test(sql) ||
     /^INSERT INTO (admin_platform_observations|admin_audit_events)\b/i.test(sql)), true);
+});
+
+
+test("Guardian refuses client-asserted repair CI, verification, and rollback evidence", () => {
+  for (const eventType of ["tests.completed", "verification.passed", "verification.failed", "rollback.recorded"]) {
+    assert.deepEqual(guardianRepairEvidencePolicy(eventType), {
+      allowed: false,
+      reasonCode: "brain_repair_ci_attestation_unavailable"
+    });
+  }
+  for (const eventType of ["tests.started", "repair.blocked"]) {
+    assert.deepEqual(guardianRepairEvidencePolicy(eventType), {
+      allowed: true,
+      reasonCode: "brain_repair_event_recordable"
+    });
+  }
+  assert.equal(guardianRepairEvidencePolicy("branch.created").allowed, false);
 });
