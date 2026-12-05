@@ -53,9 +53,7 @@ function extractTargetPaths(summary) {
 }
 
 async function loadTrustedSourceFiles(paths, fetchImpl) {
-  const files = [];
-  let totalBytes = 0;
-  for (const path of paths) {
+  const loaded = await Promise.all(paths.map(async path => {
     const url = "https://raw.githubusercontent.com/" + REPOSITORY + "/" + BASE_BRANCH + "/" +
       path.split("/").map(encodeURIComponent).join("/");
     let response;
@@ -69,13 +67,19 @@ async function loadTrustedSourceFiles(paths, fetchImpl) {
       return fail("guardian_repair_source_file_unavailable");
     }
     if (!response?.ok) return fail("guardian_repair_source_file_unavailable");
-    let content;
-    try { content = await response.text(); }
-    catch { return fail("guardian_repair_source_file_unavailable"); }
-    totalBytes += new TextEncoder().encode(content).byteLength;
-    if (totalBytes > MAX_PROPOSAL_BYTES) return fail("guardian_repair_source_context_too_large");
-    files.push({ path, content });
-  }
+    try {
+      return { ok: true, file: { path, content: await response.text() } };
+    } catch {
+      return fail("guardian_repair_source_file_unavailable");
+    }
+  }));
+  const failed = loaded.find(item => !item.ok);
+  if (failed) return failed;
+  const files = loaded.map(item => item.file);
+  const totalBytes = files.reduce(
+    (total, file) => total + new TextEncoder().encode(file.content).byteLength, 0
+  );
+  if (totalBytes > MAX_PROPOSAL_BYTES) return fail("guardian_repair_source_context_too_large");
   return { ok: true, files };
 }
 
