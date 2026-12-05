@@ -33,16 +33,21 @@ function failure(reasonCode) {
 }
 
 async function githubJson(fetchImpl, url) {
-  const response = await fetchImpl(url, {
-    method: "GET",
-    headers: {
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "BARQ-Guardian-CI-Verifier"
-    },
-    redirect: "error",
-    signal: AbortSignal.timeout(8000)
-  });
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "BARQ-Guardian-CI-Verifier"
+      },
+      redirect: "error",
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch {
+    return { ok: false, reasonCode: "github_ci_unavailable" };
+  }
   if (!response || response.status !== 200) {
     return { ok: false, reasonCode: response?.status === 403 || response?.status === 429
       ? "github_ci_rate_limited" : "github_ci_unavailable" };
