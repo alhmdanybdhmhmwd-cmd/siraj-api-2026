@@ -139,13 +139,13 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
         expires_at: new Date(NOW + 3600000).toISOString()
       }, 201);
     }
-    if (target.endsWith("/git/ref/heads/fix%2Fbarq-brain-contextual-memory-2026-12-05")) {
+    if (target.includes("/git/ref/heads/") && target.includes("contextual-memory-2026-12-05")) {
       return jsonResponse({
         ref: "refs/heads/fix/barq-brain-contextual-memory-2026-12-05",
         object: { type: "commit", sha: SHA }
       });
     }
-    if (target.endsWith("/git/ref/heads/barq-brain%2Frepair%2Ffix-chat-sync") && (options.method || "GET") === "GET") {
+    if (target.includes("/git/ref/heads/") && target.includes("fix-chat-sync") && (options.method || "GET") === "GET") {
       return jsonResponse({
         ref: "refs/heads/barq-brain/repair/fix-chat-sync",
         object: { type: "commit", sha: expectedHead }
@@ -157,7 +157,7 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
     if (target.endsWith("/git/blobs")) return jsonResponse({ sha: "e".repeat(40) }, 201);
     if (target.endsWith("/git/trees")) return jsonResponse({ sha: "f".repeat(40) }, 201);
     if (target.endsWith("/git/commits")) return jsonResponse({ sha: commitSha }, 201);
-    if (target.endsWith("/git/ref/heads/barq-brain%2Frepair%2Ffix-chat-sync") && options.method === "PATCH") {
+    if (target.includes("/git/ref/heads/") && target.includes("fix-chat-sync") && options.method === "PATCH") {
       return jsonResponse({ object: { sha: commitSha } });
     }
     if (target.endsWith("/pulls")) return jsonResponse({
