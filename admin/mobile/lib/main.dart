@@ -6105,6 +6105,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       final verification = await _guardianPostJson(
         '/v1/brain/guardian/repairs/verify',
         {'slug': slug},
+        acceptedStatuses: const <int>{200, 409},
       );
       if (!mounted) return;
       setState(() {
