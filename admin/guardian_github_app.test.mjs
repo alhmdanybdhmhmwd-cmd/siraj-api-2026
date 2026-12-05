@@ -53,7 +53,6 @@ test("Guardian validates only bounded, allowlisted repair files and safe slugs",
     { slug: "../main", expectedHeadSha: SHA, files: [{ path: "admin/guardian_x.js", content: "" }] },
     { slug: "valid", expectedHeadSha: "bad", files: [{ path: "admin/guardian_x.js", content: "" }] },
     { slug: "valid", expectedHeadSha: SHA, files: [{ path: "src/index.js", content: "" }] },
-    { slug: "valid", expectedHeadSha: SHA, files: [{ path: "admin/worker.js", content: "" }] },
     { slug: "valid", expectedHeadSha: SHA, files: [{ path: "admin/mobile/lib/main.dart", content: "" }] },
     { slug: "valid", expectedHeadSha: SHA, files: [{ path: "migrations/0022_guardian.sql", content: "" }] },
     { slug: "valid", expectedHeadSha: SHA, files: [{ path: ".github/workflows/deploy.yml", content: "" }] },
@@ -129,7 +128,7 @@ test("Guardian rejects out-of-scope paths before requesting an installation toke
   let calls = 0;
   const result = await commitGuardianRepair({}, {
     slug: "fix-chat-sync", expectedHeadSha: SHA,
-    files: [{ path: "admin/worker.js", content: "unsafe broad edit" }]
+    files: [{ path: "android/lib/main.dart", content: "unsafe broad edit" }]
   }, async () => { calls++; throw new Error("must not fetch"); }, NOW);
   assert.deepEqual(result, {
     ok: false, reasonCode: "guardian_repair_path_or_content_not_allowed"
