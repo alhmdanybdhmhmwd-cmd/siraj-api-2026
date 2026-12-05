@@ -102,7 +102,9 @@ export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch, token
         run.head_repository?.full_name !== GITHUB_REPOSITORY) {
       return failure("github_ci_untrusted_workflow_context");
     }
-    if (run.status !== "completed" || run.conclusion !== "success" ||
+    if (run.status !== "completed") return failure("github_ci_workflow_in_progress");
+    if (run.conclusion === "failure") return failure("github_ci_workflow_failed");
+    if (run.conclusion !== "success" ||
         !Number.isSafeInteger(Number(run.id)) || Number(run.id) <= 0) {
       return failure("github_ci_workflow_not_successful");
     }
@@ -114,8 +116,14 @@ export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch, token
     const successfulJobs = new Set(jobs.filter(job =>
       job && job.status === "completed" && job.conclusion === "success"
     ).map(job => job.name));
+    if (jobs.some(job => job && job.status === "completed" && job.conclusion === "failure")) {
+      return failure("github_ci_job_failed");
+    }
+    if (jobs.some(job => !job || job.status !== "completed")) {
+      return failure("github_ci_jobs_in_progress");
+    }
     if (workflow.requiredJobs.some(name => !successfulJobs.has(name)) ||
-        jobs.some(job => !job || job.status !== "completed" || job.conclusion !== "success")) {
+        jobs.some(job => !job || job.conclusion !== "success")) {
       return failure("github_ci_required_job_not_successful");
     }
     for (const key of workflow.keys) {
