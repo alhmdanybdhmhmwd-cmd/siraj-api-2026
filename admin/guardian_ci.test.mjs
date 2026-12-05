@@ -14,7 +14,8 @@ const workflows = [
 ];
 
 function makeFetch({ failedJob = null, wrongSha = null, missingWorkflow = null,
-  incompleteJob = null, failedRun = null } = {}) {
+  incompleteJob = null, failedRun = null, wrongBranch = null, wrongRepository = null,
+  wrongEvent = null } = {}) {
   const calls = [];
   const fetchImpl = async (url, options) => {
     calls.push({ url: String(url), options });
@@ -22,7 +23,11 @@ function makeFetch({ failedJob = null, wrongSha = null, missingWorkflow = null,
       return new Response(JSON.stringify({
         workflow_runs: workflows.filter(w => w.name !== missingWorkflow).map(w => ({
           id: w.id, name: w.name, path: w.path, head_sha: w.name === wrongSha
-            ? "0".repeat(40) : SHA, event: "pull_request", status: "completed",
+            ? "0".repeat(40) : SHA,
+          head_branch: w.name === wrongBranch ? "untrusted-branch" : "feat/barq-brain-guardian-autonomy-2026-12-05",
+          head_repository: { full_name: w.name === wrongRepository
+            ? "someone-else/untrusted-fork" : "alhmdanybdhmhmwd-cmd/siraj-api-2026" },
+          event: w.name === wrongEvent ? "push" : "pull_request", status: "completed",
           conclusion: w.name === failedRun ? "failure" : "success",
           run_number: 1, run_attempt: 1, created_at: "2026-12-05T00:00:00Z"
         }))
@@ -56,6 +61,9 @@ test("Guardian fails closed when a workflow or job is missing, stale, incomplete
   for (const options of [
     { missingWorkflow: "Backend tests" },
     { wrongSha: "Backend tests" },
+    { wrongBranch: "Backend tests" },
+    { wrongRepository: "Backend tests" },
+    { wrongEvent: "Backend tests" },
     { failedRun: "BARQ Admin Quality" },
     { failedJob: "admin-mobile-quality" },
     { incompleteJob: "android-quality" }
