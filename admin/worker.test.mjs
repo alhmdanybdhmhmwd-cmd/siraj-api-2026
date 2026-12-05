@@ -366,6 +366,52 @@ test("Guardian continues checking later workspaces when one audit write fails", 
   assert.equal(auditAttempts, 2);
 });
 
+test("Guardian records a deduplicated incident only for a verified degraded service", async () => {
+  const statements = [];
+  const env = { ADMIN_DB: {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          statements.push({ sql, args });
+          if (sql.includes("INSERT INTO admin_platform_incidents")) {
+            return { async first() {
+              return { id: args[0], recurrence_count: 1, status: "open", severity: "warning" };
+            } };
+          }
+          return { async run() { return { meta: { changes: 1 } }; } };
+        }
+      };
+    }
+  } };
+  assert.deepEqual(evaluateGuardianActionPolicy("record_guardian_incident"), {
+    allowed: true, mode: "automatic_incident_upsert", reasonCode: "guardian_incident_action_allowed"
+  });
+  const result = await executeGuardianSafeRecovery("record_guardian_incident", env, fetch,
+    { workspaceId: "workspace-guardian", status: "degraded", reasonCode: "barq_api_5xx",
+      observedAt: "2026-12-05T12:00:00.000Z" });
+  assert.equal(result.status, "open");
+  assert.equal(result.verified, true);
+  assert.equal(result.mutation, "incident_upsert_and_event_append");
+  assert.equal(statements.length, 2);
+  assert.match(statements[0].sql, /ON CONFLICT\(workspace_id, fingerprint\)/);
+  assert.match(statements[1].sql, /INSERT INTO admin_platform_incident_events/);
+  assert.equal(statements[0].args[1], "workspace-guardian");
+  assert.equal(statements[0].args[3], "barq_api");
+  assert.equal(statements[0].args[4], "warning");
+  assert.equal(statements[1].args[3], "alert.opened");
+});
+
+test("Guardian refuses to create incidents for healthy or invalid states", async () => {
+  let calls = 0;
+  const env = { ADMIN_DB: { prepare() { calls++; throw new Error("must not access DB"); } } };
+  const healthy = await executeGuardianSafeRecovery("record_guardian_incident", env, fetch,
+    { workspaceId: "workspace-guardian", status: "healthy", reasonCode: "ok",
+      observedAt: "2026-12-05T12:00:00.000Z" });
+  assert.equal(healthy.attempted, false);
+  assert.equal(healthy.reasonCode, "guardian_incident_context_invalid");
+  assert.equal(calls, 0);
+});
+
 test("Guardian audits failed observation writes without claiming a completed check", async () => {
   const writes = [];
   const env = {
