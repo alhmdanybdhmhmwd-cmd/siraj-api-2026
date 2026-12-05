@@ -190,7 +190,7 @@ test("the deployed BARQ Worker cron delegates background checks to BARQ Admin wi
   assert.ok(start >= 0 && end > start);
   const scheduled = source.slice(start, end);
   assert.match(scheduled, /BARQ Admin background monitoring/);
-  assert.match(scheduled, /runSharedAdminScheduled\(_controller, env\)/);
+  assert.match(scheduled, /return await runSharedAdminScheduled\(_controller, env\)/);
   assert.match(source, /if \(requestPath === "\/admin" \|\| requestPath\.startsWith\("\/admin\/"\)\)/);
 });
 
