@@ -2431,7 +2431,8 @@ test("Guardian CI status endpoint derives its commit from the trusted branch, no
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('url.pathname === "/v1/brain/guardian/ci"');
   assert.notEqual(start, -1);
-  const route = source.slice(start, start + 1500);
+  const routeEnd = source.indexOf("\\n  }", start);
+  const route = source.slice(start, routeEnd === -1 ? start + 1200 : routeEnd);
   assert.match(route, /verifyGuardianBranchCi\(fetch, token\)/);
   assert.match(route, /GITHUB_READONLY_TOKEN/);
   assert.doesNotMatch(route, /readJson\(request\)|commitSha\s*=\s*body/);
