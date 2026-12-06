@@ -33,10 +33,13 @@ export function buildCloudflareOperation(action, args = {}, connection = {}) {
       return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts", mutating: false };
     case "worker_details":
       if (!workerName) throw new TypeError("invalid_worker_name");
-      return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName), mutating: false };
+      return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/settings", mutating: false };
     case "worker_deployments":
       if (!workerName) throw new TypeError("invalid_worker_name");
       return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/deployments", mutating: false };
+    case "worker_versions":
+      if (!workerName) throw new TypeError("invalid_worker_name");
+      return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/versions", mutating: false };
     case "worker_logs":
       if (!workerName) throw new TypeError("invalid_worker_name");
       return { method: "GET", path: "/accounts/" + accountId + "/workers/observability/telemetry?scriptName=" + encodeURIComponent(workerName), mutating: false };
