@@ -955,7 +955,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           ]),
           const SizedBox(height: 12),
           TextField(controller: _railwayDeploymentIdController,
-            decoration: const InputDecoration(labelText: 'معرّف النشر للسجلات أو إعادة التشغيل', border: OutlineInputBorder())),
+            decoration: const InputDecoration(labelText: 'معرّف النشر للسجلات أو إعادة التشغيل أو التراجع', border: OutlineInputBorder())),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
@@ -974,7 +974,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           ]),
           const Divider(height: 24),
           TextField(controller: _railwayProjectNameController,
-            decoration: const InputDecoration(labelText: 'اسم المشروع الجديد', border: OutlineInputBorder())),
+            decoration: const InputDecoration(labelText: 'اسم المشروع', border: OutlineInputBorder())),
           OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
             'rename_project', extra: {'name': _railwayProjectNameController.text.trim()}, requiresApproval: true),
             child: const Text('تغيير اسم المشروع')),
@@ -1130,7 +1130,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               label: const Text('فصل الرمز من التطبيق'),
             ),
           const Text(
-            'الربط الحالي يثبت صلاحية الوصول للمشروع فقط. سنفعّل أوامر الإدارة بعد إكمال واجهات العمليات واختبارها؛ لا تُنفّذ تغييرات على موارد Railway في هذه المرحلة.',
+            'الربط مشفر على الخادم. يمكنك قراءة إعدادات المشروع والخدمات والسجلات والموارد، وإجراء التعديلات بعد تأكيدك. لا تظهر قيم المتغيرات السرية في التطبيق.',
             style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
           ),
         ]),
