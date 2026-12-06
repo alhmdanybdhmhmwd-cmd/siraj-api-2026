@@ -2842,7 +2842,7 @@ async function handle(request, env) {
         aiBindingConfigured: await hasConfiguredAdminAi(env, workspace),
         taskQueueConfigured: Boolean(env.ADMIN_TASK_QUEUE),
         deadLetterQueueNameConfigured: Boolean(env.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME),
-        mediaBucketVariableConfigured: Boolean(env.TIGRIS_BUCKET)
+        mediaBucketVariableConfigured: Boolean(env.MEDIA_BUCKET)
       },
       ownerAccess: {
         allowedOriginConfigured: Boolean(env.BARQ_ADMIN_ALLOWED_ORIGIN),
@@ -4550,7 +4550,7 @@ export function validateGuardianHealthUrl(value) {
   try { parsed = new URL(raw); } catch { return { ok: false, error: "invalid_guardian_health_url" }; }
   if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password ||
       parsed.search || parsed.hash || parsed.pathname !== "/health/ready" ||
-      (parsed.port && parsed.port !== "443") || parsed.hostname.toLowerCase().endsWith(".railway.app")) {
+      (parsed.port && parsed.port !== "443")) {
     return { ok: false, error: "invalid_guardian_health_url" };
   }
   return { ok: true, url: parsed.toString() };
