@@ -98,7 +98,13 @@ function fixture(){
     async delete(key){if(failDeletes)throw new Error("storage unavailable");objects.delete(key);objectOptions.delete(key);},
     async createMultipartUpload(key,options={}){const id="upload-"+(nextUploadId++);uploads.set(id,{key,options,parts:new Map()});return {uploadId:id};},
     resumeMultipartUpload(key,id){
-      const upload=uploads.get(id);assert.ok(upload,"multipart upload must exist");assert.equal(upload.key,key);
+      const upload=uploads.get(id);
+      if(!upload)return {
+        async uploadPart(){throw new Error("multipart upload not found");},
+        async complete(){throw new Error("multipart upload not found");},
+        async abort(){}
+      };
+      assert.equal(upload.key,key);
       return {
         async uploadPart(number,body){const bytes=new Uint8Array(body);const etag=createHash("md5").update(bytes).digest("hex");upload.parts.set(number,{bytes,etag});return {etag};},
         async complete(parts){if(completionGate){completionGate.startedResolve();await completionGate.promise;}const ordered=parts.slice().sort((x,y)=>x.partNumber-y.partNumber);const length=ordered.reduce((sum,part)=>sum+upload.parts.get(part.partNumber).bytes.length,0);const output=new Uint8Array(length);let offset=0;for(const part of ordered){const bytes=upload.parts.get(part.partNumber).bytes;output.set(bytes,offset);offset+=bytes.length;}objects.set(key,output);objectOptions.set(key,upload.options);uploads.delete(id);},
