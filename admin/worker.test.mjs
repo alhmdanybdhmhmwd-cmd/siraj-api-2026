@@ -710,7 +710,7 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /completed SUCCESS/);
   assert.doesNotMatch(system, /configured \/health\/ready check succeeded/);
   assert.match(system, /PR51 deployment .* completed SUCCESS/);
-  assert.match(system, /BARQ API Preview is Online with one running replica/);
+  assert.match(system, /BARQ API Preview was Online with one running replica/);
   assert.match(system, /zero active warning\/critical notifications/);
   assert.match(system, /transcription_rate_limits/);
   assert.match(system, /storage credentials/i);
@@ -2560,6 +2560,6 @@ test("Cloudflare infrastructure mutations are routed through owner-approved oper
   assert.match(route, /decryptCloudflareToken/);
   assert.match(route, /runCloudflareOperation/);
   assert.match(route, /approved: body\?\.approved === true/);
-  assert.match(route, /owner_approval_required/);
+  assert.match(route, /result\.requiresApproval/);
   assert.match(route, /platform\.cloudflare\.operation/);
 });
