@@ -144,7 +144,7 @@ test("Railway variable redaction also handles JSON-encoded scalar responses", as
 test("Railway Project Token uses the documented Project-Access-Token header", async () => {
   let capturedHeaders;
   const result = await runRailwayOperation({
-    token: "railway-project-token-value", connection, action: "project",
+    token: "railway-project-token-value", tokenType: "project", connection, action: "deployments",
     fetchImpl: async (_url, options) => {
       capturedHeaders = options.headers;
       return new Response(JSON.stringify({ data: { project: { id: connection.project_id, name: "BARQ Preview" } } }),
@@ -190,4 +190,30 @@ test("Railway domains and deployment stop/cancel use documented GraphQL operatio
   assert.equal(buildRailwayOperation("create_service_domain", { targetPort: 8080 }, connection).variables.input.targetPort, 8080);
   assert.equal(buildRailwayOperation("stop_deployment", { deploymentId: "deployment_123456" }, connection).destructive, true);
   assert.match(buildRailwayOperation("cancel_deployment", { deploymentId: "deployment_123456" }, connection).query, /deploymentCancel/);
+});
+
+test("Project token cannot invoke workspace-wide mutations", async () => {
+  let calls = 0;
+  const result = await runRailwayOperation({
+    token: "railway-project-token-value", tokenType: "project", connection,
+    action: "delete_service", approved: true,
+    fetchImpl: async () => { calls++; return new Response("{}"); }
+  });
+  assert.equal(result.error, "operation_not_supported_by_project_token");
+  assert.equal(calls, 0);
+});
+
+test("Workspace token uses Bearer authentication", async () => {
+  let capturedHeaders;
+  const result = await runRailwayOperation({
+    token: "railway-workspace-token-value", tokenType: "workspace", connection, action: "project",
+    fetchImpl: async (_url, options) => {
+      capturedHeaders = options.headers;
+      return new Response(JSON.stringify({ data: { project: { id: connection.project_id, name: "BARQ Preview" } } }),
+        { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(capturedHeaders.Authorization, "Bearer railway-workspace-token-value");
+  assert.equal("Project-Access-Token" in capturedHeaders, false);
 });
