@@ -245,6 +245,14 @@ export async function runRailwayOperation({
   token, tokenType = "workspace", connection, action, args = {}, approved = false, fetchImpl = fetch
 }) {
   const operation = buildRailwayOperation(action, args, connection);
+  if (tokenType === "project" && !new Set([
+    "deploy", "redeploy", "deployments", "deployment_logs", "restart_deployment"
+  ]).has(action)) {
+    return { ok: false, error: "operation_not_supported_by_project_token" };
+  }
+  if (operation.mutating && approved !== true) {
+    return { ok: false, error: "owner_approval_required", requiresApproval: true };
+  }
   if (tokenType === "project") {
     const requestedEnvironment = args.environmentId || connection.environment_id || connection.environmentId;
     if (requestedEnvironment && requestedEnvironment !== (connection.environment_id || connection.environmentId)) {
@@ -298,14 +306,6 @@ export async function runRailwayOperation({
         return { ok: false, error: "railway_deployment_outside_project" };
       }
     }
-  }
-  if (tokenType === "project" && !new Set([
-    "deploy", "redeploy", "deployments", "deployment_logs", "restart_deployment"
-  ]).has(action)) {
-    return { ok: false, error: "operation_not_supported_by_project_token" };
-  }
-  if (operation.mutating && approved !== true) {
-    return { ok: false, error: "owner_approval_required", requiresApproval: true };
   }
   const upstream = await fetchImpl("https://backboard.railway.com/graphql/v2", {
     method: "POST",
