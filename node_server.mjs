@@ -78,6 +78,35 @@ export async function applyAdminGuardianGithubMigration(client, directory = join
 
 
 /**
+ * Apply only the additive Railway credential table on Railway Preview.
+ * This avoids enabling the historical Admin migration chain.
+ */
+export async function applyAdminRailwayCredentialsMigration(
+  client, directory = join(SERVER_DIRECTORY, "admin", "migrations")
+) {
+  if (!client || typeof client.execute !== "function" ||
+      typeof client.executeMultiple !== "function") {
+    throw new TypeError("A libSQL client with execute and executeMultiple is required");
+  }
+  const workspaceTable = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_workspaces' LIMIT 1"
+  );
+  if (!workspaceTable.rows?.length) {
+    throw new Error("BARQ Admin workspace schema must exist before Railway credential migration");
+  }
+  const sql = await readFile(join(directory, "0023_railway_project_credentials.sql"), "utf8");
+  if (!sql.trim()) throw new Error("Railway credential migration is empty");
+  await client.executeMultiple(sql);
+  const table = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_railway_credentials' LIMIT 1"
+  );
+  if (!table.rows?.length) {
+    throw new Error("Railway credential migration verification failed");
+  }
+  return { applied: true, migration: "0023_railway_project_credentials.sql" };
+}
+
+/**
  * Apply only BARQ mobile diagnostics storage on an explicitly opted-in
  * Railway Preview database. This is additive and does not run the general
  * migration chain or touch production.
@@ -162,6 +191,7 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
     BARQ_ADMIN_AUTO_MIGRATE: source.BARQ_ADMIN_AUTO_MIGRATE === "true",
     BARQ_ADMIN_GITHUB_DEVICE_MIGRATE: source.BARQ_ADMIN_GITHUB_DEVICE_MIGRATE === "true",
+    BARQ_ADMIN_RAILWAY_MIGRATE: source.BARQ_ADMIN_RAILWAY_MIGRATE === "true",
     BARQ_MOBILE_DIAGNOSTICS_MIGRATE: source.BARQ_MOBILE_DIAGNOSTICS_MIGRATE === "true",
     RAILWAY_ENVIRONMENT_NAME: source.RAILWAY_ENVIRONMENT_NAME || "",
     // Guardian probes this same Railway service through its public health endpoint.
@@ -280,6 +310,12 @@ export async function startNodeApiServer(options = {}) {
       throw new Error("BARQ Guardian GitHub migration is restricted to Railway Preview");
     }
     await applyAdminGuardianGithubMigration(env.__databaseClient);
+  }
+  if (env.BARQ_ADMIN_RAILWAY_MIGRATE) {
+    if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
+      throw new Error("BARQ Admin Railway credential migration is restricted to Railway Preview");
+    }
+    await applyAdminRailwayCredentialsMigration(env.__databaseClient);
   }
   if (env.BARQ_MOBILE_DIAGNOSTICS_MIGRATE) {
     if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
