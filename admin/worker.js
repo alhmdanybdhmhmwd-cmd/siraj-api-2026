@@ -1,12 +1,12 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
-import { encryptRailwayProjectToken, decryptRailwayProjectToken } from "./railway_token_secrets.js";
+import { encryptCloudflareToken, decryptCloudflareToken } from "./cloudflare_token_secrets.js";
 import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest, validateGuardianRepairRequest } from "./guardian_github_app.js";
 import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "./guardian_repair_engine.js";
-import { probeRailwayReadiness } from "./railway_ops.js";
-import { runRailwayOperation } from "./railway_management.js";
+import { probeBarqApiReadiness } from "./cloudflare_ops.js";
+import { runCloudflareOperation } from "./cloudflare_management.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -2728,168 +2728,112 @@ async function handle(request, env) {
     }
   }
 
-  if (url.pathname === "/v1/platform/railway/connection" && request.method === "GET") {
+  if (url.pathname === "/v1/platform/cloudflare/connection" && request.method === "GET") {
     try {
       const saved = await env.ADMIN_DB.prepare(
-        "SELECT project_id, environment_id, service_id, token_type, railway_project_name, connected_at, updated_at FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
+        "SELECT account_id, account_name, connected_at, updated_at FROM admin_cloudflare_credentials WHERE workspace_id = ? LIMIT 1"
       ).bind(workspace).first();
       return response({ connection: {
-        connected: Boolean(saved),
-        projectId: saved?.project_id || "",
-        environmentId: saved?.environment_id || "",
-        tokenType: saved?.token_type || "workspace",
-        serviceId: saved?.service_id || "",
-        projectName: saved?.railway_project_name || "",
-        connectedAt: saved?.connected_at || null,
+        connected: Boolean(saved), accountId: saved?.account_id || "",
+        accountName: saved?.account_name || "", connectedAt: saved?.connected_at || null,
         updatedAt: saved?.updated_at || null
       } }, 200, allowedOrigin);
     } catch {
-      return response({ error: "railway_connection_unavailable" }, 503, allowedOrigin);
+      return response({ error: "cloudflare_connection_unavailable" }, 503, allowedOrigin);
     }
   }
 
-  if (url.pathname === "/v1/platform/railway/connection" && request.method === "PUT") {
+  if (url.pathname === "/v1/platform/cloudflare/connection" && request.method === "PUT") {
     if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
-      return response({ error: "railway_encryption_unavailable" }, 503, allowedOrigin);
+      return response({ error: "cloudflare_encryption_unavailable" }, 503, allowedOrigin);
     }
     const body = await readJson(request);
-    const railwayToken = typeof body?.projectToken === "string" ? body.projectToken.trim() : "";
-    const tokenType = body?.tokenType === "project" ? "project" : body?.tokenType === "workspace" ? "workspace" : "";
-    const requestedProjectId = typeof body?.projectId === "string" ? body.projectId.trim() : "";
-    const requestedEnvironmentId = typeof body?.environmentId === "string" ? body.environmentId.trim() : "";
-    const serviceId = typeof body?.serviceId === "string" ? body.serviceId.trim() : "";
-    if (railwayToken.length < 12 || railwayToken.length > 4096 || /\s/.test(railwayToken) ||
-        !tokenType || (tokenType === "workspace" && !/^[A-Za-z0-9_-]{8,128}$/.test(requestedProjectId)) ||
-        (requestedProjectId && !/^[A-Za-z0-9_-]{8,128}$/.test(requestedProjectId)) ||
-        (requestedEnvironmentId && !/^[A-Za-z0-9_-]{8,128}$/.test(requestedEnvironmentId)) ||
-        (serviceId && !/^[A-Za-z0-9_-]{8,128}$/.test(serviceId))) {
-      return response({ error: "invalid_railway_connection" }, 400, allowedOrigin);
+    const token = typeof body?.apiToken === "string" ? body.apiToken.trim() : "";
+    const accountId = typeof body?.accountId === "string" ? body.accountId.trim().toLowerCase() : "";
+    if (token.length < 20 || token.length > 4096 || /\\s/.test(token) ||
+        !/^[a-f0-9]{32}$/.test(accountId)) {
+      return response({ error: "invalid_cloudflare_connection" }, 400, allowedOrigin);
     }
     try {
-      const headers = tokenType === "project"
-        ? { "Project-Access-Token": railwayToken, "Content-Type": "application/json" }
-        : { "Authorization": "Bearer " + railwayToken, "Content-Type": "application/json" };
-      const query = tokenType === "project"
-        ? "query BarqProjectTokenScope { projectToken { projectId environmentId } }"
-        : "query BarqWorkspaceProjectCheck($id: String!) { project(id: $id) { id name environments { edges { node { id name } } } services { edges { node { id name } } } } }";
-      const variables = tokenType === "project" ? {} : { id: requestedProjectId };
-      const upstream = await fetch("https://backboard.railway.com/graphql/v2", {
-        method: "POST", headers,
-        body: JSON.stringify({ query, variables }),
-        signal: AbortSignal.timeout(10000), redirect: "error"
+      const upstream = await fetch("https://api.cloudflare.com/client/v4/accounts/" + accountId, {
+        headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+        redirect: "error", signal: AbortSignal.timeout(10000)
       });
-      if (!upstream.ok) return response({ error: upstream.status === 401 || upstream.status === 403
-        ? "railway_token_rejected" : "railway_api_unavailable" }, 502, allowedOrigin);
       const payload = await upstream.json();
-      if (Array.isArray(payload?.errors) && payload.errors.length) {
-        return response({ error: "railway_project_access_denied" }, 403, allowedOrigin);
+      if (!upstream.ok || payload?.success !== true || payload?.result?.id !== accountId) {
+        return response({ error: upstream.status === 401 || upstream.status === 403
+          ? "cloudflare_token_rejected" : "cloudflare_account_verification_failed" }, 502, allowedOrigin);
       }
-      let projectId = requestedProjectId;
-      let environmentId = requestedEnvironmentId || null;
-      let projectName = tokenType === "project" ? "Railway" : "";
-      if (tokenType === "project") {
-        const scope = payload?.data?.projectToken;
-        if (!scope?.projectId || !scope?.environmentId || (requestedProjectId && scope.projectId !== requestedProjectId) ||
-            (requestedEnvironmentId && requestedEnvironmentId !== scope.environmentId)) {
-          return response({ error: "railway_project_token_scope_mismatch" }, 403, allowedOrigin);
-        }
-        projectId = scope.projectId;
-        environmentId = scope.environmentId;
-      } else {
-        const project = payload?.data?.project;
-        if (!project?.id || project.id !== requestedProjectId) {
-          return response({ error: "railway_project_not_found" }, 404, allowedOrigin);
-        }
-        projectName = String(project.name || "").slice(0, 160);
-        if (environmentId && !(project.environments?.edges || []).some(edge => edge?.node?.id === environmentId)) {
-          return response({ error: "railway_environment_outside_project" }, 400, allowedOrigin);
-        }
-        if (serviceId && !(project.services?.edges || []).some(edge => edge?.node?.id === serviceId)) {
-          return response({ error: "railway_service_outside_project" }, 400, allowedOrigin);
-        }
-      }
-      const encrypted = await encryptRailwayProjectToken(railwayToken, env.BARQ_ADMIN_JWT_SECRET);
-      await env.ADMIN_DB.prepare("INSERT INTO admin_railway_credentials (workspace_id, ciphertext, nonce, key_version, token_type, project_id, environment_id, service_id, railway_project_name, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(workspace_id) DO UPDATE SET ciphertext = excluded.ciphertext, nonce = excluded.nonce, key_version = excluded.key_version, token_type = excluded.token_type, project_id = excluded.project_id, environment_id = excluded.environment_id, service_id = excluded.service_id, railway_project_name = excluded.railway_project_name, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP")
+      const encrypted = await encryptCloudflareToken(token, env.BARQ_ADMIN_JWT_SECRET);
+      await env.ADMIN_DB.prepare("INSERT INTO admin_cloudflare_credentials (workspace_id, ciphertext, nonce, key_version, account_id, account_name, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(workspace_id) DO UPDATE SET ciphertext = excluded.ciphertext, nonce = excluded.nonce, key_version = excluded.key_version, account_id = excluded.account_id, account_name = excluded.account_name, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP")
         .bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
-          tokenType, projectId, environmentId, serviceId || null, projectName, actor.subject, actor.subject).run();
-      await audit(env, workspace, actor, "platform.railway.connected", "platform", projectId, {
-        projectId, tokenType, environmentConfigured: Boolean(environmentId), serviceConfigured: Boolean(serviceId)
+          accountId, String(payload.result.name || "").slice(0, 160), actor.subject, actor.subject).run();
+      await audit(env, workspace, actor, "platform.cloudflare.connected", "platform", accountId, {
+        accountId, accountName: String(payload.result.name || "").slice(0, 120)
       });
-      return response({ ok: true, connected: true, project: { id: projectId, name: projectName },
-        environmentId, tokenType }, 200, allowedOrigin);
+      return response({ ok: true, connected: true, account: {
+        id: accountId, name: String(payload.result.name || "").slice(0, 160)
+      } }, 200, allowedOrigin);
     } catch (error) {
-      console.error("BARQ Admin Railway connection failed:", error?.name || "unknown");
-      return response({ error: "railway_connection_failed" }, 503, allowedOrigin);
+      console.error("BARQ Admin Cloudflare connection failed:", error?.name || "unknown");
+      return response({ error: "cloudflare_connection_failed" }, 503, allowedOrigin);
     }
   }
 
-  if (url.pathname === "/v1/platform/railway/connection" && request.method === "DELETE") {
+  if (url.pathname === "/v1/platform/cloudflare/connection" && request.method === "DELETE") {
     try {
-      await env.ADMIN_DB.prepare(
-        "DELETE FROM admin_railway_credentials WHERE workspace_id = ?"
-      ).bind(workspace).run();
-      await audit(env, workspace, actor, "platform.railway.disconnected", "platform", "railway", {});
+      await env.ADMIN_DB.prepare("DELETE FROM admin_cloudflare_credentials WHERE workspace_id = ?")
+        .bind(workspace).run();
+      await audit(env, workspace, actor, "platform.cloudflare.disconnected", "platform", "cloudflare", {});
       return response({ ok: true, connected: false }, 200, allowedOrigin);
     } catch {
-      return response({ error: "railway_disconnect_failed" }, 503, allowedOrigin);
+      return response({ error: "cloudflare_disconnect_failed" }, 503, allowedOrigin);
     }
   }
 
-  if (url.pathname === "/v1/platform/railway/operation" && request.method === "POST") {
+  if (url.pathname === "/v1/platform/cloudflare/operation" && request.method === "POST") {
     const body = await readJson(request);
     const action = typeof body?.action === "string" ? body.action : "";
     const args = body?.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
-    const approved = body?.approved === true;
     try {
       const saved = await env.ADMIN_DB.prepare(
-        "SELECT ciphertext, nonce, key_version, token_type, project_id, environment_id, service_id FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
+        "SELECT ciphertext, nonce, key_version, account_id FROM admin_cloudflare_credentials WHERE workspace_id = ? LIMIT 1"
       ).bind(workspace).first();
-      if (!saved) return response({ error: "railway_not_connected" }, 409, allowedOrigin);
-      const token = await decryptRailwayProjectToken(saved, env.BARQ_ADMIN_JWT_SECRET);
-      const result = await runRailwayOperation({
-        token,
-        tokenType: saved.token_type || "workspace",
-        connection: saved,
-        action,
-        args,
-        approved,
-        fetchImpl: fetch
+      if (!saved) return response({ error: "cloudflare_not_connected" }, 409, allowedOrigin);
+      const token = await decryptCloudflareToken(saved, env.BARQ_ADMIN_JWT_SECRET);
+      const result = await runCloudflareOperation({
+        token, connection: saved, action, args, approved: body?.approved === true, fetchImpl: fetch
       });
       if (!result.ok) {
-        if (result.error === "owner_approval_required") {
-          return response({ error: result.error, requiresApproval: true }, 409, allowedOrigin);
-        }
-        await audit(env, workspace, actor, "platform.railway.operation_failed", "platform",
+        if (result.requiresApproval) return response({ error: result.error, requiresApproval: true }, 409, allowedOrigin);
+        await audit(env, workspace, actor, "platform.cloudflare.operation_failed", "platform",
           action || "unknown", { action, error: result.error });
-        return response({ error: result.error, details: result.details || undefined }, result.status === 401 ? 502 : 400, allowedOrigin);
+        return response({ error: result.error, details: result.details || undefined },
+          result.status === 401 ? 502 : result.status || 400, allowedOrigin);
       }
-      const details = {
-        action,
-        mutating: result.mutating === true,
-        destructive: result.destructive === true
-      };
-      await audit(env, workspace, actor, "platform.railway.operation", "platform",
-        action, details);
+      await audit(env, workspace, actor, "platform.cloudflare.operation", "platform", action, {
+        action, mutating: result.mutating === true, destructive: result.destructive === true
+      });
       return response({ ok: true, action, data: result.data, mutating: result.mutating,
         destructive: result.destructive }, 200, allowedOrigin);
     } catch (error) {
-      const code = typeof error?.message === "string" &&
-        /^[a-z0-9_]{1,80}$/.test(error.message) ? error.message : "railway_operation_failed";
-      await audit(env, workspace, actor, "platform.railway.operation_failed", "platform",
+      const code = typeof error?.message === "string" && /^[a-z0-9_]{1,80}$/.test(error.message)
+        ? error.message : "cloudflare_operation_failed";
+      await audit(env, workspace, actor, "platform.cloudflare.operation_failed", "platform",
         action || "unknown", { action, error: code });
       return response({ error: code }, 400, allowedOrigin);
     }
   }
 
   if (request.method === "GET" && url.pathname === "/v1/platform/configuration") {
-    let railwayCredentialConfigured = false;
+    let cloudflareAccountConfigured = false;
     try {
-      const railwayCredential = await env.ADMIN_DB.prepare(
-        "SELECT project_id, environment_id, service_id FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
+      const cloudflareCredential = await env.ADMIN_DB.prepare(
+        "SELECT account_id FROM admin_cloudflare_credentials WHERE workspace_id = ? LIMIT 1"
       ).bind(workspace).first();
-      railwayCredentialConfigured = Boolean(railwayCredential?.project_id);
+      cloudflareAccountConfigured = Boolean(cloudflareCredential?.account_id);
     } catch {
-      railwayCredentialConfigured = false;
+      cloudflareAccountConfigured = false;
     }
     const configuration = {
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview",
@@ -2905,19 +2849,19 @@ async function handle(request, env) {
         ownerIdentityConfigured: Boolean(env.BARQ_ADMIN_OWNER_EMAIL || env.BARQ_ADMIN_OWNER_SUBJECT),
         signingSecretConfigured: Boolean(env.BARQ_ADMIN_JWT_SECRET)
       },
-      railwayManagement: {
-        projectIdConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_PROJECT_ID),
-        environmentIdConfigured: Boolean(railwayCredential?.environment_id || env.RAILWAY_ENVIRONMENT_ID),
-        serviceIdConfigured: Boolean(railwayCredential?.service_id || env.RAILWAY_SERVICE_ID),
-        apiTokenConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_API_TOKEN),
-        readOnlyHealthProbeAvailable: Boolean(env.RAILWAY_PUBLIC_DOMAIN)
+      cloudflareManagement: {
+        accountConfigured: cloudflareAccountConfigured,
+        apiTokenConfigured: cloudflareAccountConfigured,
+        workersBindingConfigured: Boolean(env.AI),
+        databaseBindingConfigured: Boolean(env.DB),
+        mediaBucketConfigured: Boolean(env.BARQ_MEDIA_BUCKET || env.R2)
       }
     };
     await audit(env, workspace, actor, "platform.configuration.viewed", "platform", "configuration", {
       runtimeMode: configuration.runtimeMode,
       bindings: configuration.bindings,
       ownerAccess: configuration.ownerAccess,
-      railwayManagement: configuration.railwayManagement
+      cloudflareManagement: configuration.cloudflareManagement
     });
     return response({ configuration, collectedAt: new Date().toISOString() }, 200, allowedOrigin);
   }
@@ -3039,7 +2983,7 @@ async function handle(request, env) {
       }
     }
 
-    const railwayReadiness = await probeRailwayReadiness(env);
+    const barqApiReadiness = await probeBarqApiReadiness(env);
     const health = {
       adminDatabase: { status: databaseStatus, checkedAt },
       aiBinding: {
@@ -3050,8 +2994,8 @@ async function handle(request, env) {
         checkedAt
       },
       taskQueue: { status: env.ADMIN_TASK_QUEUE ? "configured_unverified" : "not_configured" },
-      railway: { status: railwayReadiness.status, reason: railwayReadiness.reasonCode,
-        confidence: railwayReadiness.confidence, checkedAt },
+      barqApi: { status: barqApiReadiness.status, reason: barqApiReadiness.reasonCode,
+        confidence: barqApiReadiness.confidence, checkedAt },
       deployment: { status: "unknown", reason: "deployment_provider_not_connected" },
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
     };
@@ -3059,7 +3003,7 @@ async function handle(request, env) {
       await audit(env, workspace, actor, "platform.health.checked", "platform", "health", {
         correlationId, databaseStatus, aiBindingStatus: health.aiBinding.status,
         aiReason, aiDurationMs,
-        taskQueueStatus: health.taskQueue.status, railwayStatus: health.railway.status, deploymentStatus: health.deployment.status
+        taskQueueStatus: health.taskQueue.status, barqApiStatus: health.barqApi.status, deploymentStatus: health.deployment.status
       });
     } catch {
       console.error("BARQ Admin health audit write failed:", correlationId);
@@ -5032,10 +4976,10 @@ export async function runScheduledPlatformChecks(env, now = new Date(), fetchImp
       await env.ADMIN_DB.prepare("SELECT 1 AS ok").first();
       const observedAt = now.toISOString();
       const aiConfigured = await hasConfiguredAdminAi(env, item.workspace_id);
-      const railwayReadiness = await probeRailwayReadiness(env, fetchImpl);
+      const barqApiReadiness = await probeBarqApiReadiness(env, fetchImpl);
       const observations = [
         { source: "admin_database", status: "healthy", reason: "scheduled_database_probe_ok", confidence: "high" },
-        { source: "barq_api", status: railwayReadiness.status, reason: railwayReadiness.reasonCode, confidence: railwayReadiness.confidence },
+        { source: "barq_api", status: barqApiReadiness.status, reason: barqApiReadiness.reasonCode, confidence: barqApiReadiness.confidence },
         { source: "task_queue", status: "unknown", reason: env.ADMIN_TASK_QUEUE ? "queue_binding_configured_unverified" : "queue_binding_not_configured", confidence: "none" },
         { source: "ai_binding", status: "unknown", reason: aiConfigured ? "ai_binding_configured_unverified" : "ai_binding_not_configured", confidence: "none" }
       ];
