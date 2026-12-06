@@ -200,7 +200,7 @@ test("the deployed BARQ Worker cron delegates background checks to BARQ Admin wi
 test("Guardian accepts only an HTTPS readiness endpoint without credentials or query strings", () => {
   assert.equal(validateGuardianHealthUrl("https://siraj-api.example.workers.dev/health/ready").ok, true);
   for (const value of [
-    "http://barq-api-preview.up.railway.app/health/ready",
+    "http://siraj-api.example.workers.dev/health/ready",
     "https://user:pass@example.com/health/ready",
     "https://example.com/health/ready?token=secret",
     "https://example.com/",
@@ -788,7 +788,7 @@ test("BARQ Brain treats owner recap and next-step wording as explicit progress i
     []
   );
   assert.match(recap[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
-  assert.match(recap[0].content, /Latest verified Railway Preview checkpoint dated 2026-12-05: PR51 deployment/);
+  assert.match(recap[0].content, /Latest verified isolated Preview checkpoint dated 2026-12-05: PR51 deployment/);
   assert.match(recap[0].content, /one actual post-PR51 Brain conversation test/i);
   assert.match(recap[0].content, /did not pass accuracy acceptance/);
 
@@ -865,7 +865,7 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /BARQ ROADMAP STATUS SNAPSHOT/);
   assert.match(system, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
-  assert.match(system, /Latest verified Railway Preview checkpoint dated 2026-12-05: PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5/);
+  assert.match(system, /Latest verified isolated Preview checkpoint dated 2026-12-05: PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5/);
   assert.match(system, /commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434/);
   assert.match(system, /Historical checkpoints: PR50 deployment dc64dc2d-31ac-4605-881a-37d9604f9e1d/);
   assert.match(system, /commit 8e2c8984542cf9b490e1535d16fb16724eb9f116 preceded PR51/);
