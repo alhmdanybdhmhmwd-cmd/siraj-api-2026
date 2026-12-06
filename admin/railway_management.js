@@ -94,7 +94,7 @@ export function buildRailwayOperation(action, args = {}, connection = {}) {
     case "redeploy": {
       const eid = requireId(environmentId, "environment_id");
       const sid = requireId(serviceId, "service_id");
-      const field = action === "deploy" ? "serviceInstanceDeploy" : "serviceInstanceRedeploy";
+      const field = action === "deploy" ? "serviceInstanceDeployV2" : "serviceInstanceRedeploy";
       return { query: "mutation BarqServiceAction($serviceId: String!, $environmentId: String!) { " +
           field + "(serviceId: $serviceId, environmentId: $environmentId) }",
         variables: { serviceId: sid, environmentId: eid }, mutating: true,
@@ -192,7 +192,7 @@ export async function runRailwayOperation({
   }
   const upstream = await fetchImpl("https://backboard.railway.com/graphql/v2", {
     method: "POST",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    headers: { "Project-Access-Token": token, "Content-Type": "application/json" },
     body: JSON.stringify({ query: operation.query, variables: operation.variables }),
     redirect: "error",
     signal: AbortSignal.timeout(15000)
