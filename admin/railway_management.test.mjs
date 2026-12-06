@@ -166,6 +166,8 @@ test("Railway project token encryption is domain-separated and round-trips", asy
   const token = "railway-project-token-for-encryption-test";
   const encrypted = await encryptRailwayProjectToken(token, secret);
   assert.notEqual(encrypted.ciphertext, token);
+  assert.match(encrypted.ciphertext, /^[A-Za-z0-9_-]+$/);
+  assert.match(encrypted.nonce, /^[A-Za-z0-9_-]+$/);
   assert.equal(await decryptRailwayProjectToken(encrypted, secret), token);
   await assert.rejects(() => decryptRailwayProjectToken(encrypted, secret + "-wrong"));
   await assert.rejects(() => decryptRailwayProjectToken({ ...encrypted, keyVersion: 2 }, secret),
