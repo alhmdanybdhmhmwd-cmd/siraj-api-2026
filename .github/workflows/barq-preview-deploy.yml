@@ -105,6 +105,9 @@ jobs:
           PY
           npx --yes wrangler@4 d1 migrations apply barq-phase2-test-2026-11-20 --remote --config wrangler.test.toml
 
+      - name: Apply BARQ Admin schema to isolated Preview D1
+        shell: bash
+        run: bash scripts/apply-admin-d1-migrations.sh barq-phase2-test-2026-11-20 wrangler.test.toml
       - name: Deploy isolated Preview Worker
         shell: bash
         run: |
