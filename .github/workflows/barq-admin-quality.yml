@@ -1,5 +1,5 @@
 name: BARQ Admin Quality
-# Run Admin worker and mobile quality checks on the BARQ Brain provider branch.
+# Run Admin worker and mobile quality checks on the BARQ Railway management branch.
 # Keep formatting, analyzer, widget, and Android wiring checks on every branch update.
 # The quality workflow remains non-deploying and does not package an APK.
 # Mobile analyzer warnings are treated as failures until corrected.
@@ -584,6 +584,8 @@ jobs:
 
   admin-mobile-quality:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: admin/mobile
@@ -601,14 +603,16 @@ jobs:
       - name: Prepare formatted Railway screen source for review
         if: github.event_name == 'push' && github.ref_name == 'feat/barq-railway-ops-2026-12-06'
         run: dart format lib/main.dart
-      - name: Upload formatted Railway screen source for review
+      - name: Commit Dart formatting on the Railway branch
         if: github.event_name == 'push' && github.ref_name == 'feat/barq-railway-ops-2026-12-06'
-        uses: actions/upload-artifact@v4
-        with:
-          name: barq-admin-railway-formatted-source
-          path: admin/mobile/lib/main.dart
-          if-no-files-found: error
-          retention-days: 1
+        run: |
+          if ! git diff --quiet -- lib/main.dart; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add lib/main.dart
+            git commit -m "style(admin): format Railway management screen"
+            git push
+          fi
       - name: Diagnose exact Dart formatter diff
         run: |
           for file in lib/main.dart lib/models.dart test/launch_readiness_test.dart test/platform_pages_widget_test.dart; do
