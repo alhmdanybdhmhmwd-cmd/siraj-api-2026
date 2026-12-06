@@ -35,8 +35,6 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.BARQ_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.BARQ_CLOUDFLARE_ACCOUNT_ID }}
       BARQ_PREVIEW_JWT_SECRET: ${{ secrets.BARQ_PREVIEW_JWT_SECRET }}
-      BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID: ${{ secrets.BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID }}
-      BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY: ${{ secrets.BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,8 +49,6 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           test -n "$BARQ_PREVIEW_JWT_SECRET"
-          test -n "$BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID"
-          test -n "$BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY"
           python3 - <<'PY'
           import tomllib
           from pathlib import Path
@@ -66,8 +62,9 @@ jobs:
           assert fallback["d1_databases"][0]["database_id"] == "5bfada32-4f9b-4edb-85dd-3b3b30ab73b0"
           assert fallback["d1_databases"][0]["database_id"] == preview["d1_databases"][0]["database_id"]
           assert fallback["d1_databases"][0]["database_id"] != production["d1_databases"][0]["database_id"]
-          assert fallback["vars"]["TIGRIS_BUCKET"] == "barq-preview-media"
-          assert fallback["vars"]["TIGRIS_BUCKET"] != production["vars"]["TIGRIS_BUCKET"]
+          assert fallback["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+          assert fallback["r2_buckets"][0]["bucket_name"] == "barq-preview-media"
+          assert fallback["r2_buckets"][0]["bucket_name"] != production["r2_buckets"][0]["bucket_name"]
           assert fallback["name"] != preview["name"] and fallback["name"] != production["name"]
           print("Fallback guard passed: distinct Preview Worker; shared isolated Preview D1/media only; no production route, database, bucket, or cron.")
           PY
@@ -99,13 +96,6 @@ jobs:
           test -n "$URL"
           echo "BARQ_FALLBACK_PREVIEW_URL=$URL" >> "$GITHUB_ENV"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
-      - name: Install fallback Preview-only secrets
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf '%s' "$BARQ_PREVIEW_JWT_SECRET" | npx --yes wrangler@4 secret put JWT_SECRET --config wrangler.fallback.test.toml
-          printf '%s' "$BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID" | npx --yes wrangler@4 secret put TIGRIS_ACCESS_KEY_ID --config wrangler.fallback.test.toml
-          printf '%s' "$BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY" | npx --yes wrangler@4 secret put TIGRIS_SECRET_ACCESS_KEY --config wrangler.fallback.test.toml
       - name: Verify fallback liveness and readiness
         shell: bash
         run: |
