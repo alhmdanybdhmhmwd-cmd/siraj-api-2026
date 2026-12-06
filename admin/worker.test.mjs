@@ -1063,7 +1063,7 @@ test("platform configuration inventory exposes presence flags only and is owner-
   assert.match(route, /adminDatabaseConfigured: Boolean\(env\.ADMIN_DB\)/);
   assert.match(route, /aiBindingConfigured: await hasConfiguredAdminAi\(env, workspace\)/);
   assert.match(route, /taskQueueConfigured: Boolean\(env\.ADMIN_TASK_QUEUE\)/);
-  assert.match(route, /mediaBucketVariableConfigured: Boolean\(env\.TIGRIS_BUCKET\)/);
+  assert.match(route, /mediaBucketVariableConfigured: Boolean\(env\.MEDIA_BUCKET\)/);
   assert.match(route, /ownerIdentityConfigured: Boolean\(env\.BARQ_ADMIN_OWNER_EMAIL \|\| env\.BARQ_ADMIN_OWNER_SUBJECT\)/);
   assert.match(route, /signingSecretConfigured: Boolean\(env\.BARQ_ADMIN_JWT_SECRET\)/);
   assert.match(route, /cloudflareAccountConfigured/);
