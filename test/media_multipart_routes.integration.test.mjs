@@ -81,26 +81,27 @@ class FakeD1 {
   async batch(statements){const out=[];for(const s of statements)out.push(await s.run());return out;}
 }
 function fixture(){
-  const DB=new FakeD1(),objects=new Map(),uploads=new Map(); let failDeletes=false,completionGate=null;
+  const DB=new FakeD1(),objects=new Map(),objectOptions=new Map(),uploads=new Map();
+  let failDeletes=false,completionGate=null,nextUploadId=1;
   const bucket={
-    async put(key,value,options={}){objects.set(key,{bytes:new Uint8Array(value),options});},
-    async get(key){const item=objects.get(key);if(!item)return null;return {
-      body:item.bytes,size:item.bytes.byteLength,httpEtag:'"'+createHash("md5").update(item.bytes).digest("hex")+'"',
-      customMetadata:item.options?.customMetadata||{},
-      writeHttpMetadata(headers){if(item.options?.httpMetadata?.contentType)headers.set("Content-Type",item.options.httpMetadata.contentType);}
+    async put(key,value,options={}){objects.set(key,new Uint8Array(value));objectOptions.set(key,options);},
+    async get(key){const bytes=objects.get(key);if(!bytes)return null;const options=objectOptions.get(key)||{};return {
+      body:bytes,size:bytes.byteLength,httpEtag:'"'+createHash("md5").update(bytes).digest("hex")+'"',
+      customMetadata:options.customMetadata||{},
+      writeHttpMetadata(headers){if(options.httpMetadata?.contentType)headers.set("Content-Type",options.httpMetadata.contentType);}
     };},
-    async head(key){const item=objects.get(key);if(!item)return null;return {
-      size:item.bytes.byteLength,httpEtag:'"'+createHash("md5").update(item.bytes).digest("hex")+'"',
-      customMetadata:item.options?.customMetadata||{},
-      writeHttpMetadata(headers){if(item.options?.httpMetadata?.contentType)headers.set("Content-Type",item.options.httpMetadata.contentType);}
+    async head(key){const bytes=objects.get(key);if(!bytes)return null;const options=objectOptions.get(key)||{};return {
+      size:bytes.byteLength,httpEtag:'"'+createHash("md5").update(bytes).digest("hex")+'"',
+      customMetadata:options.customMetadata||{},
+      writeHttpMetadata(headers){if(options.httpMetadata?.contentType)headers.set("Content-Type",options.httpMetadata.contentType);}
     };},
-    async delete(key){if(failDeletes)throw new Error("storage unavailable");objects.delete(key);},
-    async createMultipartUpload(key,options={}){const id="upload-"+(uploads.size+1);uploads.set(id,{key,options,parts:new Map()});return {uploadId:id};},
+    async delete(key){if(failDeletes)throw new Error("storage unavailable");objects.delete(key);objectOptions.delete(key);},
+    async createMultipartUpload(key,options={}){const id="upload-"+(nextUploadId++);uploads.set(id,{key,options,parts:new Map()});return {uploadId:id};},
     resumeMultipartUpload(key,id){
-      const upload=uploads.get(id);assert.equal(upload.key,key);
+      const upload=uploads.get(id);assert.ok(upload,"multipart upload must exist");assert.equal(upload.key,key);
       return {
         async uploadPart(number,body){const bytes=new Uint8Array(body);const etag=createHash("md5").update(bytes).digest("hex");upload.parts.set(number,{bytes,etag});return {etag};},
-        async complete(parts){if(completionGate){completionGate.startedResolve();await completionGate.promise;}const ordered=parts.slice().sort((x,y)=>x.partNumber-y.partNumber);const length=ordered.reduce((sum,part)=>sum+upload.parts.get(part.partNumber).bytes.length,0);const output=new Uint8Array(length);let offset=0;for(const part of ordered){const bytes=upload.parts.get(part.partNumber).bytes;output.set(bytes,offset);offset+=bytes.length;}objects.set(key,{bytes:output,options:upload.options});uploads.delete(id);},
+        async complete(parts){if(completionGate){completionGate.startedResolve();await completionGate.promise;}const ordered=parts.slice().sort((x,y)=>x.partNumber-y.partNumber);const length=ordered.reduce((sum,part)=>sum+upload.parts.get(part.partNumber).bytes.length,0);const output=new Uint8Array(length);let offset=0;for(const part of ordered){const bytes=upload.parts.get(part.partNumber).bytes;output.set(bytes,offset);offset+=bytes.length;}objects.set(key,output);objectOptions.set(key,upload.options);uploads.delete(id);},
         async abort(){uploads.delete(id);}
       };
     }
