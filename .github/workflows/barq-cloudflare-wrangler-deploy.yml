@@ -2,7 +2,7 @@ name: BARQ Cloudflare Wrangler deploy (guarded preview and production)
 
 on:
   pull_request:
-    branches: ["main", "barq-admin-foundation-2026-11-23", "barq-admin-phase11-pilot-optimization-2026-12-01"]
+    branches: ["main", "fix/barq-brain-contextual-memory-2026-12-05", "barq-admin-foundation-2026-11-23", "barq-admin-phase11-pilot-optimization-2026-12-01"]
     paths:
       - "src/**"
       - "wrangler.toml"
