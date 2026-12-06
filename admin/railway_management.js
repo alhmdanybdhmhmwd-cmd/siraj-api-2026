@@ -242,15 +242,22 @@ export function buildRailwayOperation(action, args = {}, connection = {}) {
 }
 
 export async function runRailwayOperation({
-  token, connection, action, args = {}, approved = false, fetchImpl = fetch
+  token, tokenType = "workspace", connection, action, args = {}, approved = false, fetchImpl = fetch
 }) {
   const operation = buildRailwayOperation(action, args, connection);
+  if (tokenType === "project" && !new Set([
+    "deploy", "redeploy", "deployments", "deployment_logs", "restart_deployment"
+  ]).has(action)) {
+    return { ok: false, error: "operation_not_supported_by_project_token" };
+  }
   if (operation.mutating && approved !== true) {
     return { ok: false, error: "owner_approval_required", requiresApproval: true };
   }
   const upstream = await fetchImpl("https://backboard.railway.com/graphql/v2", {
     method: "POST",
-    headers: { "Project-Access-Token": token, "Content-Type": "application/json" },
+    headers: tokenType === "project"
+      ? { "Project-Access-Token": token, "Content-Type": "application/json" }
+      : { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify({ query: operation.query, variables: operation.variables }),
     redirect: "error",
     signal: AbortSignal.timeout(15000)
