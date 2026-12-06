@@ -421,7 +421,14 @@ export function createObjectStorageUrl(env, objectKey, query = {}) {
       objectKey.includes("\\") || objectKey.split("/").some(part => !part || part === "." || part === "..")) {
     throw new TypeError("A safe relative object key is required");
   }
-  const bucket = String(env?.OBJECT_STORAGE_BUCKET || env?.TIGRIS_BUCKET || "siraj-media");
+  if (env?.MEDIA_BUCKET) {
+    const url = new URL("https://r2.internal/" + objectKey.split("/").map(encodeURIComponent).join("/"));
+    for (const [name, value] of Object.entries(query || {})) {
+      if (value !== undefined && value !== null) url.searchParams.set(name, String(value));
+    }
+    return url.toString();
+  }
+  const bucket = String(env?.OBJECT_STORAGE_BUCKET || "siraj-media");
   const encodedKey = objectKey.split("/").map(encodeURIComponent).join("/");
   const configuredEndpoint = String(env?.OBJECT_STORAGE_ENDPOINT || "").trim();
   let base;
@@ -477,8 +484,8 @@ export function createS3ObjectStorageProvider(env, Client) {
 
 export function createObjectStorageClient(env, Client) {
   if (typeof Client !== "function") throw new TypeError("Storage client implementation is required");
-  const accessKeyId = env?.OBJECT_STORAGE_ACCESS_KEY_ID || env?.TIGRIS_ACCESS_KEY_ID;
-  const secretAccessKey = env?.OBJECT_STORAGE_SECRET_ACCESS_KEY || env?.TIGRIS_SECRET_ACCESS_KEY;
+  const accessKeyId = env?.OBJECT_STORAGE_ACCESS_KEY_ID;
+  const secretAccessKey = env?.OBJECT_STORAGE_SECRET_ACCESS_KEY;
   if (!accessKeyId || !secretAccessKey) {
     throw new Error("Object storage credentials are not configured");
   }
