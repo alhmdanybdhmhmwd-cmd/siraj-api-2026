@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildRailwayOperation, runRailwayOperation } from "./railway_management.js";
+
+const connection = {
+  project_id: "project_123456",
+  environment_id: "environment_123",
+  service_id: "service_123456"
+};
+
+test("Railway read operations are scoped to the stored project", () => {
+  const operation = buildRailwayOperation("services", {}, connection);
+  assert.equal(operation.mutating, false);
+  assert.deepEqual(operation.variables, { id: connection.project_id });
+  assert.match(operation.query, /project\(id: \$id\)/);
+});
+
+test("Railway writes require explicit owner approval", async () => {
+  let calls = 0;
+  const result = await runRailwayOperation({
+    token: "railway-project-token-value",
+    connection,
+    action: "deploy",
+    approved: false,
+    fetchImpl: async () => { calls++; return new Response("{}"); }
+  });
+  assert.equal(result.error, "owner_approval_required");
+  assert.equal(result.requiresApproval, true);
+  assert.equal(calls, 0);
+});
+
+test("Railway variables are never returned to the mobile client", async () => {
+  const result = await runRailwayOperation({
+    token: "railway-project-token-value",
+    connection,
+    action: "variables",
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      assert.match(request.query, /variables\(/);
+      return new Response(JSON.stringify({
+        data: { variables: { DATABASE_URL: "postgres://secret", API_KEY: "sensitive" } }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data.variables, [
+    { name: "API_KEY", valueHidden: true },
+    { name: "DATABASE_URL", valueHidden: true }
+  ]);
+  assert.equal(JSON.stringify(result).includes("postgres://secret"), false);
+});
+
+test("Railway variable mutation validates names and values", () => {
+  assert.throws(() => buildRailwayOperation("upsert_variable", {
+    name: "BAD NAME", value: "abc"
+  }, connection), /invalid_variable_name/);
+  assert.throws(() => buildRailwayOperation("upsert_variable", {
+    name: "GOOD_NAME", value: ""
+  }, connection), /invalid_variable_value/);
+});
+
+test("Railway destructive operations are marked as destructive and gated", async () => {
+  const operation = buildRailwayOperation("delete_service", {}, connection);
+  assert.equal(operation.destructive, true);
+  const result = await runRailwayOperation({
+    token: "railway-project-token-value", connection,
+    action: "delete_service", approved: false,
+    fetchImpl: async () => { throw new Error("must_not_run"); }
+  });
+  assert.equal(result.error, "owner_approval_required");
+});
+
+test("Railway GraphQL errors are sanitized", async () => {
+  const result = await runRailwayOperation({
+    token: "railway-project-token-value", connection,
+    action: "project",
+    fetchImpl: async () => new Response(JSON.stringify({
+      errors: [{ message: "contains internal details", extensions: { code: "FORBIDDEN" } }]
+    }), { status: 200, headers: { "content-type": "application/json" } })
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "railway_operation_rejected");
+  assert.equal(JSON.stringify(result).includes("internal details"), false);
+});
