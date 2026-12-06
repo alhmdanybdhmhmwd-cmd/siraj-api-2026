@@ -81,5 +81,5 @@ test("native R2 adapter aborts incomplete multipart uploads and rejects unsafe k
   const aborted = await storage.request("user-a/chat/file-3", { method: "DELETE" }, { uploadId: "upload-123" });
   assert.equal(aborted.status, 204);
   assert.equal(bucket.uploads.size, 0);
-  await assert.rejects(() => storage.put("../outside", new Uint8Array([1])), /safe relative object key/);
+  assert.throws(() => storage.put("../outside", new Uint8Array([1])), /safe relative object key/);
 });
