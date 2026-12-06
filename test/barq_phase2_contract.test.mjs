@@ -213,8 +213,8 @@ test("isolated test D1 is not the production database", () => {
   assert.ok(testConfig.includes('database_name = "barq-phase2-test-'));
   assert.ok(testConfig.includes('name = "barq-api-phase2-test"'));
   assert.ok(testConfig.includes("workers_dev = true"));
-  assert.ok(testConfig.includes('TIGRIS_BUCKET = "barq-preview-media"'));
-  assert.ok(!testConfig.includes('TIGRIS_BUCKET = "siraj-media"'));
+  assert.ok(testConfig.includes('bucket_name = "barq-preview-media"'));
+  assert.ok(!testConfig.includes('bucket_name = "barq-media"'));
   assert.ok(!testConfig.includes("[[routes]]"));
 });
 
@@ -1060,13 +1060,13 @@ test("fallback Worker is isolated from production and shares only Preview data r
   assert.match(fallbackTestConfig, /^name = "barq-api-phase2-fallback-test"$/m);
   assert.match(fallbackTestConfig, /^workers_dev = true$/m);
   assert.match(fallbackTestConfig, /database_id = "5bfada32-4f9b-4edb-85dd-3b3b30ab73b0"/);
-  assert.match(fallbackTestConfig, /TIGRIS_BUCKET = "barq-preview-media"/);
+  assert.match(fallbackTestConfig, /bucket_name = "barq-preview-media"/);
   assert.doesNotMatch(fallbackTestConfig, /^routes\s*=/m);
   assert.doesNotMatch(fallbackTestConfig, /^crons\s*=/m);
   assert.match(testConfig, /database_id = "5bfada32-4f9b-4edb-85dd-3b3b30ab73b0"/);
   assert.match(productionConfig, /database_id = "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"/);
   assert.doesNotMatch(fallbackTestConfig, /0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0/);
-  assert.doesNotMatch(fallbackTestConfig, /siraj-media/);
+  assert.doesNotMatch(fallbackTestConfig, /bucket_name = "barq-media"/);
 });
 
 test("fallback Worker deployment requires explicit manual Preview approval", async () => {
