@@ -142,9 +142,6 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     OBJECT_STORAGE_REGION: source.OBJECT_STORAGE_REGION,
     OBJECT_STORAGE_ACCESS_KEY_ID: source.OBJECT_STORAGE_ACCESS_KEY_ID,
     OBJECT_STORAGE_SECRET_ACCESS_KEY: source.OBJECT_STORAGE_SECRET_ACCESS_KEY,
-    TIGRIS_BUCKET: source.TIGRIS_BUCKET,
-    TIGRIS_ACCESS_KEY_ID: source.TIGRIS_ACCESS_KEY_ID,
-    TIGRIS_SECRET_ACCESS_KEY: source.TIGRIS_SECRET_ACCESS_KEY,
     // BARQ Admin runs inside the shared BARQ API process. Pass only server-side
     // configuration through the runtime environment; never embed owner secrets
     // in the mobile app or repository.
