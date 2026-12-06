@@ -240,8 +240,12 @@ test("Workspace token uses Bearer authentication", async () => {
     token: "railway-workspace-token-value", tokenType: "workspace", connection, action: "project",
     fetchImpl: async (_url, options) => {
       capturedHeaders = options.headers;
-      return new Response(JSON.stringify({ data: { project: { id: connection.project_id, name: "BARQ Preview" } } }),
-        { status: 200, headers: { "content-type": "application/json" } });
+      const request = JSON.parse(options.body);
+      const payload = request.query.includes("BarqOperationScope")
+        ? workspaceScopePayload()
+        : { data: { project: { id: connection.project_id, name: "BARQ Preview" } } };
+      return new Response(JSON.stringify(payload), { status: 200,
+        headers: { "content-type": "application/json" } });
     }
   });
   assert.equal(result.ok, true);
