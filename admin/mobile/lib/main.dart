@@ -108,6 +108,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   final TextEditingController _railwayServiceNameController = TextEditingController();
   final TextEditingController _railwayServiceImageController = TextEditingController();
   final TextEditingController _railwayProjectNameController = TextEditingController();
+  final TextEditingController _railwayEnvironmentNameController = TextEditingController();
+  final TextEditingController _railwayDomainPortController = TextEditingController();
   final TextEditingController _railwayRepoController = TextEditingController();
   final TextEditingController _railwayBranchController = TextEditingController(text: 'main');
   final TextEditingController _railwayServiceStartCommandController = TextEditingController();
@@ -252,6 +254,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     _railwayServiceNameController.dispose();
     _railwayServiceImageController.dispose();
     _railwayProjectNameController.dispose();
+    _railwayEnvironmentNameController.dispose();
+    _railwayDomainPortController.dispose();
     _railwayRepoController.dispose();
     _railwayBranchController.dispose();
     _railwayServiceStartCommandController.dispose();
@@ -971,6 +975,28 @@ class _AdminHomePageState extends State<AdminHomePage>
             FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
               'rollback_deployment', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}, requiresApproval: true),
               child: const Text('تراجع للنشر المحدد')),
+            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'stop_deployment', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}, requiresApproval: true),
+              child: const Text('إيقاف النشر')),
+            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'cancel_deployment', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}, requiresApproval: true),
+              child: const Text('إلغاء النشر الجاري')),
+          ]),
+          const Divider(height: 24),
+          TextField(controller: _railwayEnvironmentNameController,
+            decoration: const InputDecoration(labelText: 'اسم البيئة', border: OutlineInputBorder())),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'create_environment', extra: {'name': _railwayEnvironmentNameController.text.trim()}, requiresApproval: true),
+              child: const Text('إنشاء بيئة')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'rename_environment', extra: {'name': _railwayEnvironmentNameController.text.trim()}, requiresApproval: true),
+              child: const Text('تغيير اسم البيئة')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'delete_environment', requiresApproval: true),
+              child: const Text('حذف البيئة المحددة')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('environment_logs'),
+              child: const Text('سجلات البيئة')),
           ]),
           const Divider(height: 24),
           TextField(controller: _railwayProjectNameController,
@@ -1021,6 +1047,17 @@ class _AdminHomePageState extends State<AdminHomePage>
             }
             _runRailwayOperation('update_service_settings', extra: {'settings': settings}, requiresApproval: true);
           }, child: const Text('تعديل إعدادات الخدمة')),
+          const Divider(height: 24),
+          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('service_instance_limits'),
+            child: const Text('حدود موارد الخدمة')),
+          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('domains'),
+            child: const Text('عرض نطاقات الخدمة')),
+          TextField(controller: _railwayDomainPortController, keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'منفذ النطاق (اختياري)', border: OutlineInputBorder())),
+          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+            'create_service_domain',
+            extra: {'targetPort': int.tryParse(_railwayDomainPortController.text.trim())},
+            requiresApproval: true), child: const Text('إنشاء نطاق Railway')),
           const Divider(height: 24),
           TextField(controller: _railwayVariableNameController,
             decoration: const InputDecoration(labelText: 'اسم المتغير', border: OutlineInputBorder)),
