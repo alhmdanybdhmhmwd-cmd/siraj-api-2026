@@ -102,6 +102,13 @@ class _AdminHomePageState extends State<AdminHomePage>
   final TextEditingController _railwayProjectIdController = TextEditingController();
   final TextEditingController _railwayEnvironmentIdController = TextEditingController();
   final TextEditingController _railwayServiceIdController = TextEditingController();
+  final TextEditingController _railwayVariableNameController = TextEditingController();
+  final TextEditingController _railwayVariableValueController = TextEditingController();
+  final TextEditingController _railwayDeploymentIdController = TextEditingController();
+  final TextEditingController _railwayServiceNameController = TextEditingController();
+  Map<String, dynamic> _railwayOperationResult = {};
+  bool _railwayOperationBusy = false;
+  String _railwayOperationError = '';
   Map<String, dynamic> _railwayConnection = {};
   bool _railwayConnectionLoading = false;
   bool _railwayConnectionSaving = false;
@@ -233,6 +240,10 @@ class _AdminHomePageState extends State<AdminHomePage>
     _railwayProjectIdController.dispose();
     _railwayEnvironmentIdController.dispose();
     _railwayServiceIdController.dispose();
+    _railwayVariableNameController.dispose();
+    _railwayVariableValueController.dispose();
+    _railwayDeploymentIdController.dispose();
+    _railwayServiceNameController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     _brainChatController.dispose();
@@ -845,6 +856,131 @@ class _AdminHomePageState extends State<AdminHomePage>
     } finally {
       if (mounted) setState(() => _railwayConnectionSaving = false);
     }
+  }
+
+  Future<void> _runRailwayOperation(
+    String action, {
+    Map<String, dynamic> extra = const {},
+    bool requiresApproval = false,
+  }) async {
+    if (_railwayOperationBusy) return;
+    var approved = false;
+    if (requiresApproval) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('تأكيد تنفيذ عملية Railway'),
+          content: Text('سيُنفّذ BARQ Brain العملية: ' + action +
+              '. راجع المشروع والبيئة والخدمة قبل الموافقة.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('أوافق على التنفيذ')),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      approved = true;
+    }
+    setState(() {
+      _railwayOperationBusy = true;
+      _railwayOperationError = '';
+    });
+    try {
+      final args = <String, dynamic>{
+        'environmentId': _railwayEnvironmentIdController.text.trim(),
+        'serviceId': _railwayServiceIdController.text.trim(),
+        ...extra,
+      };
+      Future<http.Response> submit() => http.post(
+        Uri.parse(_base + '/v1/platform/railway/operation'),
+        headers: _headers,
+        body: jsonEncode({'action': action, 'args': args, 'approved': approved}),
+      ).timeout(const Duration(seconds: 30));
+      var result = await submit();
+      if (result.statusCode == 401 && await _refreshSession()) result = await submit();
+      final payload = result.body.isNotEmpty
+          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map)
+          : <String, dynamic>{};
+      if (result.statusCode != 200 || payload['ok'] != true) {
+        throw Exception('تعذر تنفيذ العملية: ' +
+            (payload['error']?.toString() ?? result.statusCode.toString()));
+      }
+      if (mounted) setState(() => _railwayOperationResult = payload);
+    } catch (error) {
+      if (mounted) setState(() => _railwayOperationError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _railwayOperationBusy = false);
+    }
+  }
+
+  Widget _railwayOperationsCard() {
+    final connected = _railwayConnection['connected'] == true;
+    final output = const JsonEncoder.withIndent('  ').convert(_railwayOperationResult['data'] ?? {});
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('عمليات Railway', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const Text('عمليات القراءة لا تغيّر الموارد. كل تعديل يطلب موافقة صريحة قبل إرساله إلى Railway.',
+              style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('project'),
+              child: const Text('بيانات المشروع')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('environments'),
+              child: const Text('البيئات')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('services'),
+              child: const Text('الخدمات')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('deployments'),
+              child: const Text('النشرات')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('variables'),
+              child: const Text('أسماء المتغيرات')),
+          ]),
+          const SizedBox(height: 12),
+          TextField(controller: _railwayDeploymentIdController,
+            decoration: const InputDecoration(labelText: 'معرّف النشر للسجلات أو إعادة التشغيل', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'deployment_logs', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}),
+              child: const Text('عرض السجلات')),
+            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'restart_deployment', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}, requiresApproval: true),
+              child: const Text('إعادة تشغيل النشر')),
+            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('deploy', requiresApproval: true),
+              child: const Text('نشر الخدمة')),
+            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('redeploy', requiresApproval: true),
+              child: const Text('إعادة النشر')),
+          ]),
+          const Divider(height: 24),
+          TextField(controller: _railwayVariableNameController,
+            decoration: const InputDecoration(labelText: 'اسم المتغير', border: OutlineInputBorder)),
+          const SizedBox(height: 8),
+          TextField(controller: _railwayVariableValueController, obscureText: true,
+            decoration: const InputDecoration(labelText: 'قيمة المتغير (سرية)', border: OutlineInputBorder)),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'upsert_variable', extra: {'name': _railwayVariableNameController.text.trim(), 'value': _railwayVariableValueController.text},
+              requiresApproval: true), child: const Text('حفظ المتغير'))),
+            const SizedBox(width: 8),
+            Expanded(child: OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'delete_variable', extra: {'name': _railwayVariableNameController.text.trim()}, requiresApproval: true),
+              child: const Text('حذف المتغير'))),
+          ]),
+          if (_railwayOperationBusy) const LinearProgressIndicator(),
+          if (_railwayOperationError.isNotEmpty)
+            Text(_railwayOperationError, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+          if (_railwayOperationResult.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text('نتيجة العملية: ${_railwayOperationResult['action'] ?? ''}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            SelectableText(output, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+          ],
+        ]),
+      ),
+    );
   }
 
   Future<void> _disconnectRailway() async {
@@ -1628,6 +1764,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         ],
         const SizedBox(height: 14),
         if (_token.isNotEmpty) _railwayConnectionCard(),
+        if (_token.isNotEmpty) _railwayOperationsCard(),
         if (_token.isNotEmpty) _namedAiProviderSettingsCard(),
         const SizedBox(height: 14),
         const Text('سجل الحوادث التشغيلية',
