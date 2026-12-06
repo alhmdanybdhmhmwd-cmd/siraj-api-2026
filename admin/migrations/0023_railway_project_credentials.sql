@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS admin_railway_credentials (
   ciphertext TEXT NOT NULL,
   nonce TEXT NOT NULL,
   key_version INTEGER NOT NULL,
+  token_type TEXT NOT NULL DEFAULT 'workspace' CHECK (token_type IN ('project', 'workspace')),
   project_id TEXT NOT NULL,
   environment_id TEXT,
   service_id TEXT,
