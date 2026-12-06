@@ -473,7 +473,9 @@ export function validateApprovalInput(value) {
         Object.values(args).some(item => typeof item !== "string" || !item || item.length > 128)) {
       return { ok: false, error: "invalid_cloudflare_approval" };
     }
-    if (action === "delete_d1_database" && !/^[a-f0-9]{32}$/i.test(args.databaseId)) {
+    if ((action === "delete_worker" && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.workerName)) ||
+        (action === "delete_r2_bucket" && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.bucketName)) ||
+        (action === "delete_d1_database" && !/^[a-f0-9]{32}$/i.test(args.databaseId))) {
       return { ok: false, error: "invalid_cloudflare_approval" };
     }
     normalizedPreview.provider = provider;
