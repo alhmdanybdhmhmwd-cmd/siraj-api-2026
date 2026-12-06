@@ -82,3 +82,27 @@ test("Railway GraphQL errors are sanitized", async () => {
   assert.equal(result.error, "railway_operation_rejected");
   assert.equal(JSON.stringify(result).includes("internal details"), false);
 });
+
+test("Railway service creation is project-scoped and approval-gated", async () => {
+  const operation = buildRailwayOperation("create_service", {
+    name: "worker", image: "node:22"
+  }, connection);
+  assert.equal(operation.mutating, true);
+  assert.deepEqual(operation.variables.input, {
+    projectId: connection.project_id,
+    name: "worker",
+    source: { image: "node:22" }
+  });
+  const result = await runRailwayOperation({
+    token: "railway-project-token-value", connection,
+    action: "create_service", args: { name: "worker", image: "node:22" },
+    approved: false, fetchImpl: async () => { throw new Error("must_not_run"); }
+  });
+  assert.equal(result.error, "owner_approval_required");
+});
+
+test("unsupported Railway actions cannot submit arbitrary GraphQL", () => {
+  assert.throws(() => buildRailwayOperation("raw_graphql", {
+    query: "mutation { projectDelete(id: \"all\") }"
+  }, connection), /unsupported_railway_operation/);
+});
