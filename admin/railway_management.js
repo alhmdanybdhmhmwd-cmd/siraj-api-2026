@@ -38,6 +38,26 @@ export function buildRailwayOperation(action, args = {}, connection = {}) {
       return { query: "query BarqDeployments($input: DeploymentListInput!) { deployments(input: $input, first: 20) { edges { node { id status createdAt } } } }",
         variables: { input: { projectId: project, serviceId: sid } }, mutating: false };
     }
+    case "service_instance": {
+      const sid = requireId(serviceId, "service_id");
+      const eid = requireId(environmentId, "environment_id");
+      return { query: "query BarqServiceInstance($serviceId: String!, $environmentId: String!) { serviceInstance(serviceId: $serviceId, environmentId: $environmentId) { id serviceName startCommand buildCommand rootDirectory healthcheckPath region numReplicas restartPolicyType restartPolicyMaxRetries latestDeployment { id status createdAt } } }",
+        variables: { serviceId: sid, environmentId: eid }, mutating: false };
+    }
+    case "metrics": {
+      const eid = requireId(environmentId, "environment_id");
+      const sid = requireId(serviceId, "service_id");
+      const startDate = typeof args.startDate === "string" && !Number.isNaN(Date.parse(args.startDate))
+        ? new Date(args.startDate).toISOString() : new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const allowed = new Set(["CPU_USAGE", "CPU_LIMIT", "MEMORY_USAGE_GB", "MEMORY_LIMIT_GB",
+        "NETWORK_RX_GB", "NETWORK_TX_GB", "DISK_USAGE_GB", "EPHEMERAL_DISK_USAGE_GB"]);
+      const measurements = Array.isArray(args.measurements)
+        ? args.measurements.filter(item => allowed.has(item)).slice(0, 8)
+        : ["CPU_USAGE", "MEMORY_USAGE_GB"];
+      if (!measurements.length) throw new TypeError("invalid_metric_measurements");
+      return { query: "query BarqMetrics($environmentId: String!, $serviceId: String, $startDate: DateTime!, $measurements: [MetricMeasurement!]!) { metrics(environmentId: $environmentId, serviceId: $serviceId, startDate: $startDate, measurements: $measurements) { measurement tags { serviceId deploymentId region } values { ts value } } }",
+        variables: { environmentId: eid, serviceId: sid, startDate, measurements }, mutating: false };
+    }
     case "deployment_logs": {
       const did = requireId(deploymentId, "deployment_id");
       const limit = Number.isSafeInteger(args.limit) ? Math.max(1, Math.min(200, args.limit)) : 100;
@@ -79,6 +99,33 @@ export function buildRailwayOperation(action, args = {}, connection = {}) {
           field + "(serviceId: $serviceId, environmentId: $environmentId) }",
         variables: { serviceId: sid, environmentId: eid }, mutating: true,
         actionDetails: { serviceId: sid, environmentId: eid } };
+    }
+    case "rollback_deployment": {
+      const did = requireId(deploymentId, "deployment_id");
+      return { query: "mutation BarqDeploymentRollback($id: String!) { deploymentRollback(id: $id) { id } }",
+        variables: { id: did }, mutating: true, destructive: true,
+        actionDetails: { deploymentId: did } };
+    }
+    case "rename_project": {
+      const name = requireText(args.name, "project_name", 120);
+      return { query: "mutation BarqProjectUpdate($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { id name } }",
+        variables: { id: project, input: { name } }, mutating: true,
+        actionDetails: { projectId: project, name } };
+    }
+    case "connect_service": {
+      const sid = requireId(serviceId, "service_id");
+      const repoName = requireText(args.repo, "repository", 240);
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repoName)) throw new TypeError("invalid_repository");
+      const branch = requireText(args.branch || "main", "branch", 120);
+      return { query: "mutation BarqServiceConnect($id: String!, $input: ServiceConnectInput!) { serviceConnect(id: $id, input: $input) { id } }",
+        variables: { id: sid, input: { repo: repoName, branch } }, mutating: true,
+        actionDetails: { serviceId: sid, repository: repoName, branch } };
+    }
+    case "disconnect_service": {
+      const sid = requireId(serviceId, "service_id");
+      return { query: "mutation BarqServiceDisconnect($id: String!) { serviceDisconnect(id: $id) { id } }",
+        variables: { id: sid }, mutating: true, destructive: true,
+        actionDetails: { serviceId: sid } };
     }
     case "restart_deployment": {
       const did = requireId(deploymentId, "deployment_id");
