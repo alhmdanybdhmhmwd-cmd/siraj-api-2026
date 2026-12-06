@@ -173,3 +173,22 @@ test("Railway project token encryption is domain-separated and round-trips", asy
   await assert.rejects(() => decryptRailwayProjectToken({ ...encrypted, keyVersion: 2 }, secret),
     /unsupported_railway_token_key_version/);
 });
+
+test("Railway environment operations are project-scoped and destructive actions are gated", () => {
+  const create = buildRailwayOperation("create_environment", { name: "test-preview" }, connection);
+  assert.equal(create.variables.input.projectId, connection.project_id);
+  assert.equal(create.variables.input.skipInitialDeploys, true);
+  assert.equal(create.mutating, true);
+  const rename = buildRailwayOperation("rename_environment", { name: "renamed" }, connection);
+  assert.equal(rename.variables.id, connection.environment_id);
+  assert.throws(() => buildRailwayOperation("delete_environment", {}, connection).destructive, () => false);
+  assert.equal(buildRailwayOperation("delete_environment", {}, connection).destructive, true);
+});
+
+test("Railway domains and deployment stop/cancel use documented GraphQL operations", () => {
+  assert.match(buildRailwayOperation("domains", {}, connection).query, /domains\(/);
+  assert.match(buildRailwayOperation("create_service_domain", { targetPort: 8080 }, connection).query, /serviceDomainCreate/);
+  assert.equal(buildRailwayOperation("create_service_domain", { targetPort: 8080 }, connection).variables.input.targetPort, 8080);
+  assert.equal(buildRailwayOperation("stop_deployment", { deploymentId: "deployment_123456" }, connection).destructive, true);
+  assert.match(buildRailwayOperation("cancel_deployment", { deploymentId: "deployment_123456" }, connection).query, /deploymentCancel/);
+});
