@@ -1,6 +1,7 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
+import { encryptRailwayProjectToken, decryptRailwayProjectToken } from "./railway_token_secrets.js";
 import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest, validateGuardianRepairRequest } from "./guardian_github_app.js";
 import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "./guardian_repair_engine.js";
@@ -2778,7 +2779,7 @@ async function handle(request, env) {
       if (!project?.id || project.id !== projectId) {
         return response({ error: "railway_project_not_found" }, 404, allowedOrigin);
       }
-      const encrypted = await encryptAdminAiProviderSecret(projectToken, env.BARQ_ADMIN_JWT_SECRET);
+      const encrypted = await encryptRailwayProjectToken(projectToken, env.BARQ_ADMIN_JWT_SECRET);
       await env.ADMIN_DB.prepare(`
         INSERT INTO admin_railway_credentials
           (workspace_id, ciphertext, nonce, key_version, project_id, environment_id,
@@ -2825,7 +2826,7 @@ async function handle(request, env) {
         "SELECT ciphertext, nonce, key_version, project_id, environment_id, service_id FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
       ).bind(workspace).first();
       if (!saved) return response({ error: "railway_not_connected" }, 409, allowedOrigin);
-      const token = await decryptAdminAiProviderSecret(saved, env.BARQ_ADMIN_JWT_SECRET);
+      const token = await decryptRailwayProjectToken(saved, env.BARQ_ADMIN_JWT_SECRET);
       const result = await runRailwayOperation({
         token,
         connection: saved,
