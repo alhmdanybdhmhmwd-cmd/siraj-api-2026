@@ -81,7 +81,7 @@ class FakeD1 {
   async batch(statements){const out=[];for(const s of statements)out.push(await s.run());return out;}
 }
 function fixture(){
-  const DB=new FakeD1(),objects=new Map(),uploads=new Map();
+  const DB=new FakeD1(),objects=new Map(),uploads=new Map(); let failDeletes=false,completionGate=null;
   const bucket={
     async put(key,value,options={}){objects.set(key,{bytes:new Uint8Array(value),options});},
     async get(key){const item=objects.get(key);if(!item)return null;return {
@@ -94,13 +94,13 @@ function fixture(){
       customMetadata:item.options?.customMetadata||{},
       writeHttpMetadata(headers){if(item.options?.httpMetadata?.contentType)headers.set("Content-Type",item.options.httpMetadata.contentType);}
     };},
-    async delete(key){objects.delete(key);},
+    async delete(key){if(failDeletes)throw new Error("storage unavailable");objects.delete(key);},
     async createMultipartUpload(key,options={}){const id="upload-"+(uploads.size+1);uploads.set(id,{key,options,parts:new Map()});return {uploadId:id};},
     resumeMultipartUpload(key,id){
       const upload=uploads.get(id);assert.equal(upload.key,key);
       return {
         async uploadPart(number,body){const bytes=new Uint8Array(body);const etag=createHash("md5").update(bytes).digest("hex");upload.parts.set(number,{bytes,etag});return {etag};},
-        async complete(parts){const ordered=parts.slice().sort((x,y)=>x.partNumber-y.partNumber);const length=ordered.reduce((sum,part)=>sum+upload.parts.get(part.partNumber).bytes.length,0);const output=new Uint8Array(length);let offset=0;for(const part of ordered){const bytes=upload.parts.get(part.partNumber).bytes;output.set(bytes,offset);offset+=bytes.length;}objects.set(key,{bytes:output,options:upload.options});uploads.delete(id);},
+        async complete(parts){if(completionGate){completionGate.startedResolve();await completionGate.promise;}const ordered=parts.slice().sort((x,y)=>x.partNumber-y.partNumber);const length=ordered.reduce((sum,part)=>sum+upload.parts.get(part.partNumber).bytes.length,0);const output=new Uint8Array(length);let offset=0;for(const part of ordered){const bytes=upload.parts.get(part.partNumber).bytes;output.set(bytes,offset);offset+=bytes.length;}objects.set(key,{bytes:output,options:upload.options});uploads.delete(id);},
         async abort(){uploads.delete(id);}
       };
     }
@@ -110,7 +110,11 @@ function fixture(){
     const request=new Request("https://preview.invalid"+path,{method,headers:{"Content-Type":"application/json"},body:body===null?undefined:(body instanceof Uint8Array?body:JSON.stringify(body))});
     return handleResumableMediaUpload(request,env,user,new URL(request.url),path,method);
   }
-  return {DB,objects,uploads,bucket,call,setFailDeletes(){},holdCompletion(){throw new Error("completion gate not supported by R2 fixture");},restore(){}};
+  return {DB,objects,uploads,bucket,call,
+    setFailDeletes(value){failDeletes=value;},
+    holdCompletion(){let release,startedResolve;const promise=new Promise(resolve=>{release=resolve;});const started=new Promise(resolve=>{startedResolve=resolve;});completionGate={promise,startedResolve};return {started,release(){completionGate=null;release();}};},
+    restore(){}
+  };
 }
 const declaration=(size,key="idem-key-0001",extra={})=>({size,contentType:"application/octet-stream",fileName:"payload.bin",caption:"",recipientId:"friend-1",idempotencyKey:key,...extra});
 const chunk=(data,n)=>data.slice((n-1)*MiB,Math.min(n*MiB,data.length));
