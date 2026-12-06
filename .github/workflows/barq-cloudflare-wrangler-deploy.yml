@@ -55,7 +55,8 @@ jobs:
           assert cfg["d1_databases"][0]["database_name"] == "siraj-db"
           assert cfg["d1_databases"][0]["database_id"] == "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
           assert cfg["d1_databases"][0]["migrations_dir"] == "migrations/production"
-          assert cfg["vars"]["TIGRIS_BUCKET"] == "siraj-media"
+          assert cfg["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+          assert cfg["r2_buckets"][0]["bucket_name"] == "barq-media"
           assert cfg["ai"]["binding"] == "AI"
           assert cfg["triggers"]["crons"] == ["*/15 * * * *"]
           print("Production config identity verified. No database migrations or deployment are performed by this job.")
@@ -88,8 +89,9 @@ jobs:
           assert db["database_id"] == "5bfada32-4f9b-4edb-85dd-3b3b30ab73b0"
           assert db["database_id"] != "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
           assert db["migrations_dir"] == "migrations"
-          assert cfg["vars"]["TIGRIS_BUCKET"] == "barq-preview-media"
-          assert cfg["vars"]["TIGRIS_BUCKET"] != "siraj-media"
+          assert cfg["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+          assert cfg["r2_buckets"][0]["bucket_name"] == "barq-preview-media"
+          assert cfg["r2_buckets"][0]["bucket_name"] != "barq-media"
           assert cfg["ai"]["binding"] == "AI"
           print("Isolated Preview identity verified. No D1 migrations or deployment are performed by this job.")
           PY
@@ -127,7 +129,8 @@ jobs:
           assert db["database_id"] == "5bfada32-4f9b-4edb-85dd-3b3b30ab73b0"
           assert db["database_id"] != "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
           assert db["migrations_dir"] == "migrations"
-          assert cfg["vars"]["TIGRIS_BUCKET"] == "barq-preview-media"
+          assert cfg["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+          assert cfg["r2_buckets"][0]["bucket_name"] == "barq-preview-media"
           print("Preview target guard passed. No migrations are run.")
           PY
       - name: Install Worker dependencies
@@ -182,7 +185,7 @@ jobs:
           cfg = tomllib.loads(Path("wrangler.toml").read_text())
           assert cfg["name"] == "siraj-api"
           assert cfg["d1_databases"][0]["database_id"] == "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
-          assert cfg["vars"]["TIGRIS_BUCKET"] == "siraj-media"
+          assert cfg["r2_buckets"][0]["bucket_name"] == "siraj-media"
           assert cfg["d1_databases"][0]["migrations_dir"] == "migrations/production"
           print("Production target guard passed. Existing production D1 schema will not be migrated.")
           PY
