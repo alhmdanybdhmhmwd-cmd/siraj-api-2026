@@ -185,7 +185,7 @@ jobs:
           cfg = tomllib.loads(Path("wrangler.toml").read_text())
           assert cfg["name"] == "siraj-api"
           assert cfg["d1_databases"][0]["database_id"] == "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
-          assert cfg["r2_buckets"][0]["bucket_name"] == "siraj-media"
+          assert cfg["r2_buckets"][0]["bucket_name"] == "barq-media"
           assert cfg["d1_databases"][0]["migrations_dir"] == "migrations/production"
           print("Production target guard passed. Existing production D1 schema will not be migrated.")
           PY
@@ -193,6 +193,18 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Authenticate Wrangler
         run: npx --yes wrangler@4 whoami
+      - name: Verify production Cloudflare R2 bucket exists before deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets")"
+          echo "$BUCKETS" | jq -e '.success == true' >/dev/null
+          echo "$BUCKETS" | jq -e '.result | any(.name == "barq-media")' >/dev/null || {
+            echo "::error::Production R2 bucket barq-media is missing. Do not create or migrate production storage automatically."
+            exit 1
+          }
       - name: Deploy Worker through GitHub Actions (bypasses Cloudflare Builds)
         run: npx --yes wrangler@4 deploy --config wrangler.toml
       - name: Verify deployed Worker health
