@@ -832,8 +832,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _saveRailwayConnection() async {
     final token = _railwayProjectTokenController.text.trim();
     final projectId = _railwayProjectIdController.text.trim();
-    if (token.length < 12 || projectId.isEmpty) {
-      setState(() => _railwayConnectionError = 'أدخل رمز Railway ومعرّف المشروع');
+    if (token.length < 12 || (_railwayTokenType == 'workspace' && projectId.isEmpty)) {
+      setState(() => _railwayConnectionError = _railwayTokenType == 'workspace' ? 'أدخل رمز مساحة العمل ومعرّف المشروع' : 'أدخل رمز المشروع');
       return;
     }
     setState(() {
