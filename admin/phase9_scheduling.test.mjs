@@ -100,7 +100,7 @@ test("scheduled checks execute once per workspace and scheduled slot", async () 
   assert.equal(observations[0][2], "admin_database");
   assert.equal(observations[1][2], "barq_api");
   assert.equal(observations[1][3], "unknown",
-    "the Railway probe stays unknown when no Railway public domain is configured");
+    "the Cloudflare-hosted BARQ API probe stays unknown when no health URL is configured");
   assert.equal(observations[2][3], "unknown");
   assert.equal(observations[3][3], "unknown");
 });
