@@ -11,8 +11,19 @@ function internalUrlFor(key, query = {}) {
 }
 function objectKeyFromUrl(value) {
   const url = new URL(value);
-  if (url.protocol !== "https:" || url.hostname !== "r2.internal") throw new TypeError("invalid_r2_internal_url");
-  return url.pathname.slice(1).split("/").map(decodeURIComponent).join("/");
+  if (url.protocol !== "https:" || url.hostname !== "r2.internal" || url.username || url.password || url.port) {
+    throw new TypeError("invalid_r2_internal_url");
+  }
+  const segments = url.pathname.slice(1).split("/").map(segment => {
+    let decoded;
+    try { decoded = decodeURIComponent(segment); }
+    catch { throw new TypeError("invalid_r2_internal_url"); }
+    if (!decoded || decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\")) {
+      throw new TypeError("invalid_r2_internal_url");
+    }
+    return decoded;
+  });
+  return segments.join("/");
 }
 function metadataFromHeaders(headers) {
   const customMetadata = {};
