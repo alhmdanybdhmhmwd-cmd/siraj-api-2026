@@ -209,8 +209,14 @@ export async function runRailwayOperation({
       })) };
   }
   let data = payload?.data ?? null;
-  if (operation.redactVariables && data?.variables && typeof data.variables === "object") {
-    data = { variables: Object.keys(data.variables).sort().map(name => ({ name, valueHidden: true })) };
+  if (operation.redactVariables) {
+    let rawVariables = data?.variables;
+    if (typeof rawVariables === "string") {
+      try { rawVariables = JSON.parse(rawVariables); } catch { rawVariables = null; }
+    }
+    const names = rawVariables && typeof rawVariables === "object" && !Array.isArray(rawVariables)
+      ? Object.keys(rawVariables).sort() : [];
+    data = { variables: names.map(name => ({ name, valueHidden: true })), valuesRedacted: true };
   }
   return { ok: true, action, data, mutating: operation.mutating,
     destructive: operation.destructive === true };
