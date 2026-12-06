@@ -36,7 +36,7 @@ export function buildRailwayOperation(action, args = {}, connection = {}) {
     case "deployments": {
       const sid = requireId(serviceId, "service_id");
       return { query: "query BarqDeployments($input: DeploymentListInput!) { deployments(input: $input, first: 20) { edges { node { id status createdAt } } } }",
-        variables: { input: { projectId: project, serviceId: sid } }, mutating: false };
+        variables: { input: { projectId: project, serviceId: sid, ...(environmentId ? { environmentId } : {}) } }, mutating: false };
     }
     case "service_instance": {
       const sid = requireId(serviceId, "service_id");
