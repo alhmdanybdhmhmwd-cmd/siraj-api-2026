@@ -62,7 +62,7 @@ test("native R2 adapter supports S3-compatible multipart lifecycle used by BARQ 
   const storage = createR2ObjectStorageProvider(bucket);
   const started = await storage.request("user-a/chat/file-2", { method: "POST" }, { uploads: "" });
   const xml = await started.text();
-  assert.match(xml, /<UploadId>upload-123<\\/UploadId>/);
+  assert.match(xml, /<UploadId>upload-123<\/UploadId>/);
   const part = await storage.request("user-a/chat/file-2", { method: "PUT", body: new Uint8Array([1, 2]) },
     { uploadId: "upload-123", partNumber: "1" });
   assert.equal(part.headers.get("ETag"), '"part-1"');
