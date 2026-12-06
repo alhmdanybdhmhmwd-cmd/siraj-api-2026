@@ -811,6 +811,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       final connection = Map<String, dynamic>.from(data['connection'] as Map? ?? {});
       setState(() {
         _railwayConnection = connection;
+        _railwayTokenType = connection['tokenType'] == 'project' ? 'project' : 'workspace';
         if (_railwayProjectIdController.text.isEmpty) {
           _railwayProjectIdController.text = connection['projectId']?.toString() ?? '';
         }
