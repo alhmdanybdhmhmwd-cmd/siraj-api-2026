@@ -30,6 +30,30 @@ export function buildRailwayOperation(action, args = {}, connection = {}) {
     case "environments":
       return { query: "query BarqEnvironments($id: String!) { project(id: $id) { id name environments { edges { node { id name } } } } }",
         variables: { id: project }, mutating: false };
+    case "create_environment": {
+      const name = requireText(args.name, "environment_name", 120);
+      const input = { projectId: project, name, skipInitialDeploys: true };
+      if (args.sourceEnvironmentId) input.sourceEnvironmentId = requireId(args.sourceEnvironmentId, "source_environment_id");
+      return { query: "mutation BarqEnvironmentCreate($input: EnvironmentCreateInput!) { environmentCreate(input: $input) { id name } }",
+        variables: { input }, mutating: true, actionDetails: { name, sourceEnvironmentConfigured: Boolean(input.sourceEnvironmentId) } };
+    }
+    case "rename_environment": {
+      const eid = requireId(environmentId, "environment_id");
+      const name = requireText(args.name, "environment_name", 120);
+      return { query: "mutation BarqEnvironmentRename($id: String!, $input: EnvironmentRenameInput!) { environmentRename(id: $id, input: $input) }",
+        variables: { id: eid, input: { name } }, mutating: true, actionDetails: { environmentId: eid, name } };
+    }
+    case "delete_environment": {
+      const eid = requireId(environmentId, "environment_id");
+      return { query: "mutation BarqEnvironmentDelete($id: String!) { environmentDelete(id: $id) }",
+        variables: { id: eid }, mutating: true, destructive: true, actionDetails: { environmentId: eid } };
+    }
+    case "environment_logs": {
+      const eid = requireId(environmentId, "environment_id");
+      const filter = typeof args.filter === "string" ? args.filter.trim().slice(0, 120) : "";
+      return { query: "query BarqEnvironmentLogs($environmentId: String!, $filter: String) { environmentLogs(environmentId: $environmentId, filter: $filter) { timestamp message severity tags { serviceId deploymentId } } }",
+        variables: { environmentId: eid, filter: filter || null }, mutating: false };
+    }
     case "services":
       return { query: "query BarqServices($id: String!) { project(id: $id) { id name services { edges { node { id name } } } } }",
         variables: { id: project }, mutating: false };
@@ -37,6 +61,30 @@ export function buildRailwayOperation(action, args = {}, connection = {}) {
       const sid = requireId(serviceId, "service_id");
       return { query: "query BarqDeployments($input: DeploymentListInput!) { deployments(input: $input, first: 20) { edges { node { id status createdAt } } } }",
         variables: { input: { projectId: project, serviceId: sid, ...(environmentId ? { environmentId } : {}) } }, mutating: false };
+    }
+    case "service_instance_limits": {
+      const sid = requireId(serviceId, "service_id");
+      const eid = requireId(environmentId, "environment_id");
+      return { query: "query BarqServiceInstanceLimits($serviceId: String!, $environmentId: String!) { serviceInstanceLimits(serviceId: $serviceId, environmentId: $environmentId) }",
+        variables: { serviceId: sid, environmentId: eid }, mutating: false };
+    }
+    case "domains": {
+      const sid = requireId(serviceId, "service_id");
+      const eid = requireId(environmentId, "environment_id");
+      return { query: "query BarqDomains($projectId: String!, $environmentId: String!, $serviceId: String!) { domains(projectId: $projectId, environmentId: $environmentId, serviceId: $serviceId) { serviceDomains { id domain suffix targetPort } customDomains { id domain } } }",
+        variables: { projectId: project, environmentId: eid, serviceId: sid }, mutating: false };
+    }
+    case "create_service_domain": {
+      const sid = requireId(serviceId, "service_id");
+      const eid = requireId(environmentId, "environment_id");
+      const targetPort = args.targetPort == null || args.targetPort === "" ? undefined : Number(args.targetPort);
+      if (targetPort !== undefined && (!Number.isSafeInteger(targetPort) || targetPort < 1 || targetPort > 65535)) {
+        throw new TypeError("invalid_target_port");
+      }
+      const input = { serviceId: sid, environmentId: eid };
+      if (targetPort !== undefined) input.targetPort = targetPort;
+      return { query: "mutation BarqServiceDomainCreate($input: ServiceDomainCreateInput!) { serviceDomainCreate(input: $input) { id domain } }",
+        variables: { input }, mutating: true, actionDetails: { serviceId: sid, environmentId: eid, targetPort: targetPort || null } };
     }
     case "service_instance": {
       const sid = requireId(serviceId, "service_id");
@@ -99,6 +147,16 @@ export function buildRailwayOperation(action, args = {}, connection = {}) {
           field + "(serviceId: $serviceId, environmentId: $environmentId) }",
         variables: { serviceId: sid, environmentId: eid }, mutating: true,
         actionDetails: { serviceId: sid, environmentId: eid } };
+    }
+    case "stop_deployment": {
+      const did = requireId(deploymentId, "deployment_id");
+      return { query: "mutation BarqDeploymentStop($id: String!) { deploymentStop(id: $id) }",
+        variables: { id: did }, mutating: true, destructive: true, actionDetails: { deploymentId: did } };
+    }
+    case "cancel_deployment": {
+      const did = requireId(deploymentId, "deployment_id");
+      return { query: "mutation BarqDeploymentCancel($id: String!) { deploymentCancel(id: $id) }",
+        variables: { id: did }, mutating: true, destructive: true, actionDetails: { deploymentId: did } };
     }
     case "rollback_deployment": {
       const did = requireId(deploymentId, "deployment_id");
