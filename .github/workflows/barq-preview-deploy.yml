@@ -69,6 +69,24 @@ jobs:
           print("Preview target guard passed: dedicated Worker + isolated D1/media namespace, no production routes.")
           PY
           npx --yes wrangler@4 whoami
+      - name: Ensure isolated Cloudflare R2 Preview bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets")"
+          echo "$BUCKETS" | jq -e '.success == true' >/dev/null
+          if echo "$BUCKETS" | jq -e '.result | any(.name == "barq-preview-media")' >/dev/null; then
+            echo "Isolated R2 Preview bucket already exists."
+          else
+            curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+              -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data '{"name":"barq-preview-media"}' \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" | jq -e '.success == true' >/dev/null
+            echo "Created isolated R2 Preview bucket."
+          fi
       - name: Apply migrations to the isolated Preview D1 database only
         shell: bash
         run: |
