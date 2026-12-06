@@ -439,7 +439,7 @@ export function validateCheckpointInput(value) {
 
 const APPROVAL_ACTIONS = new Set([
   "production_deploy", "data_mutation", "public_publish", "paid_campaign",
-  "store_listing_change", "creator_outreach", "secret_rotation", "bulk_moderation"
+  "store_listing_change", "creator_outreach", "secret_rotation", "bulk_moderation", "cloudflare_resource_change"
 ]);
 
 export function validateApprovalInput(value) {
@@ -459,7 +459,28 @@ export function validateApprovalInput(value) {
   }
   const taskId = typeof value.taskId === "string" && /^[0-9a-f-]{36}$/i.test(value.taskId) ? value.taskId : null;
   if (value.taskId !== undefined && value.taskId !== null && !taskId) return { ok: false, error: "invalid_task_id" };
-  return { ok: true, value: { actionType, taskId, preview: { summary, target, impact, environment } } };
+  const normalizedPreview = { summary, target, impact, environment };
+  if (actionType === "cloudflare_resource_change") {
+    const provider = preview.provider;
+    const action = preview.action;
+    const args = preview.args && typeof preview.args === "object" && !Array.isArray(preview.args)
+      ? preview.args : {};
+    const allowedArgs = action === "delete_worker" ? ["workerName"]
+      : action === "delete_d1_database" ? ["databaseId"]
+      : action === "delete_r2_bucket" ? ["bucketName"] : [];
+    if (provider !== "cloudflare" || !allowedArgs.length ||
+        Object.keys(args).length !== 1 || Object.keys(args).some(key => !allowedArgs.includes(key)) ||
+        Object.values(args).some(item => typeof item !== "string" || !item || item.length > 128)) {
+      return { ok: false, error: "invalid_cloudflare_approval" };
+    }
+    if (action === "delete_d1_database" && !/^[a-f0-9]{32}$/i.test(args.databaseId)) {
+      return { ok: false, error: "invalid_cloudflare_approval" };
+    }
+    normalizedPreview.provider = provider;
+    normalizedPreview.action = action;
+    normalizedPreview.args = args;
+  }
+  return { ok: true, value: { actionType, taskId, preview: normalizedPreview } };
 }
 
 export function validateApprovalDecision(value) {
@@ -2814,7 +2835,7 @@ async function handle(request, env) {
         let preview = null;
         try { preview = JSON.parse(approval?.action_preview_json || "null"); } catch {}
         if (!approval || approval.status !== "approved" || approval.requested_by !== actor.subject ||
-            approval.decided_by !== actor.subject || approval.action_type !== "cloudflare:" + action ||
+            approval.decided_by !== actor.subject || approval.action_type !== "cloudflare_resource_change" ||
             preview?.provider !== "cloudflare" || preview?.action !== action ||
             JSON.stringify(preview?.args || {}) !== JSON.stringify(args)) {
           return response({ error: "owner_approval_required", requiresApproval: true }, 409, allowedOrigin);
