@@ -16,18 +16,9 @@ workerSource = workerSource.replace(
     .replace('import { createPushProvider } from "./runtime_adapters.js";', '')
     .replaceAll("export async function ", "async function ")
 );
-workerSource = workerSource.replace('import { AwsClient } from "aws4fetch";', "class AwsClient {}");
-workerSource = workerSource.replace(
-  'import { prepareConversationSummaryTranscript, buildConversationSummaryMessages, extractConversationSummaryText } from "./conversation_summary.js";',
-  summarySource
-);
 workerSource = workerSource.replace(
   'import { handleResumableMediaUpload, cleanupExpiredUploadSessions } from "./media_multipart_routes.js";',
   'const handleResumableMediaUpload = async () => null; const cleanupExpiredUploadSessions = async () => ({ expired: 0 });'
-);
-workerSource = workerSource.replace(
-  'import { createR2ObjectStorageProvider } from "./r2_storage.js";',
-  'const createR2ObjectStorageProvider = () => { throw new Error("R2 binding not available in isolated test"); };'
 );
 const workerModulePath = `/tmp/barq-health-worker-${process.pid}.mjs`;
 await writeFile(workerModulePath, workerSource, "utf8");
