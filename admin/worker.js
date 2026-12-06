@@ -2786,7 +2786,7 @@ async function handle(request, env) {
       }
       let projectId = requestedProjectId;
       let environmentId = requestedEnvironmentId || null;
-      let projectName = "";
+      let projectName = tokenType === "project" ? "Railway" : "";
       if (tokenType === "project") {
         const scope = payload?.data?.projectToken;
         if (!scope?.projectId || !scope?.environmentId || (requestedProjectId && scope.projectId !== requestedProjectId) ||
