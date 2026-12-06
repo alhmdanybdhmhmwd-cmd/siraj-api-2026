@@ -107,6 +107,9 @@ class _AdminHomePageState extends State<AdminHomePage>
   final TextEditingController _railwayDeploymentIdController = TextEditingController();
   final TextEditingController _railwayServiceNameController = TextEditingController();
   final TextEditingController _railwayServiceImageController = TextEditingController();
+  final TextEditingController _railwayProjectNameController = TextEditingController();
+  final TextEditingController _railwayRepoController = TextEditingController();
+  final TextEditingController _railwayBranchController = TextEditingController(text: 'main');
   final TextEditingController _railwayServiceStartCommandController = TextEditingController();
   final TextEditingController _railwayServiceRootDirectoryController = TextEditingController();
   Map<String, dynamic> _railwayOperationResult = {};
@@ -248,6 +251,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     _railwayDeploymentIdController.dispose();
     _railwayServiceNameController.dispose();
     _railwayServiceImageController.dispose();
+    _railwayProjectNameController.dispose();
+    _railwayRepoController.dispose();
+    _railwayBranchController.dispose();
     _railwayServiceStartCommandController.dispose();
     _railwayServiceRootDirectoryController.dispose();
     _groupsSearchController.dispose();
@@ -942,6 +948,10 @@ class _AdminHomePageState extends State<AdminHomePage>
               child: const Text('النشرات')),
             OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('variables'),
               child: const Text('أسماء المتغيرات')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('service_instance'),
+              child: const Text('إعدادات الخدمة')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('metrics'),
+              child: const Text('الموارد والأداء')),
           ]),
           const SizedBox(height: 12),
           TextField(controller: _railwayDeploymentIdController,
@@ -958,7 +968,26 @@ class _AdminHomePageState extends State<AdminHomePage>
               child: const Text('نشر الخدمة')),
             FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('redeploy', requiresApproval: true),
               child: const Text('إعادة النشر')),
+            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'rollback_deployment', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}, requiresApproval: true),
+              child: const Text('تراجع للنشر المحدد')),
           ]),
+          const Divider(height: 24),
+          TextField(controller: _railwayProjectNameController,
+            decoration: const InputDecoration(labelText: 'اسم المشروع الجديد', border: OutlineInputBorder())),
+          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+            'rename_project', extra: {'name': _railwayProjectNameController.text.trim()}, requiresApproval: true),
+            child: const Text('تغيير اسم المشروع')),
+          TextField(controller: _railwayRepoController,
+            decoration: const InputDecoration(labelText: 'مستودع GitHub (owner/repo)', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: _railwayBranchController,
+            decoration: const InputDecoration(labelText: 'فرع GitHub', border: OutlineInputBorder())),
+          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+            'connect_service', extra: {'repo': _railwayRepoController.text.trim(), 'branch': _railwayBranchController.text.trim()},
+            requiresApproval: true), child: const Text('ربط الخدمة بمستودع GitHub')),
+          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+            'disconnect_service', requiresApproval: true), child: const Text('فصل الخدمة عن GitHub')),
           const Divider(height: 24),
           TextField(controller: _railwayServiceNameController,
             decoration: const InputDecoration(labelText: 'اسم الخدمة أو الخدمة الجديدة', border: OutlineInputBorder())),
