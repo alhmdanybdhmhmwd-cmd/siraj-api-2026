@@ -2300,7 +2300,7 @@ export default {
         return json({ user: cleanUser(user) });
       }
 
-      // Publish a 24-hour SPARK image/video status using private Tigris storage.
+      // Publish a 24-hour SPARK image/video status using private Cloudflare R2 storage.
       if (method === "POST" && path === "/api/statuses/media") {
         if (!env.MEDIA_BUCKET) {
           return json({ error: "Media storage credentials are not configured" }, 503);
@@ -4465,7 +4465,7 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
         });
       }
 
-      // Private media storage backed by the existing Tigris bucket (S3-compatible).
+      // Private media storage backed by the Cloudflare R2 bucket.
       if (path === "/api/media" && method === "POST") {
         if (!env.MEDIA_BUCKET) {
           return json({ error: "Media storage credentials are not configured" }, 503);
@@ -4708,7 +4708,7 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
            WHERE sm.object_key = ? LIMIT 1`
         ).bind(key).first();
         // Private memory photos must remain linked to a live owner-owned memory.
-        // This also blocks reads immediately after deletion while Tigris cleanup is pending.
+        // This also blocks reads immediately after deletion while R2 cleanup is pending.
         if (key.split("/").length === 3 && key.split("/")[1] === "private-memories") {
           await env.DB.prepare(`
             CREATE TABLE IF NOT EXISTS private_memory_media (
