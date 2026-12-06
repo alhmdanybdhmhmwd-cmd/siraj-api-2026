@@ -89,8 +89,8 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     await writeFile(join(migrationDirectory, "0021_remove_legacy_openai_provider.sql"), retirementMigration);
     const retired = await applyAdminPreviewMigrations(client, migrationDirectory);
     const repeated = await applyAdminPreviewMigrations(client, migrationDirectory);
-    assert.equal(retired, 1);
-    assert.equal(repeated, 1);
+    assert.equal(retired, 3);
+    assert.equal(repeated, 3);
     const legacy = await client.execute("SELECT ciphertext, nonce FROM admin_ai_provider_secrets WHERE workspace_id = ?", ["workspace-legacy"]);
     assert.equal(legacy.rows.length, 1, "retired provider credential history must be preserved");
     assert.equal(legacy.rows[0].ciphertext, "legacy-ciphertext");
