@@ -2559,7 +2559,35 @@ test("Cloudflare infrastructure mutations are routed through owner-approved oper
   const route = source.slice(start, end);
   assert.match(route, /decryptCloudflareToken/);
   assert.match(route, /runCloudflareOperation/);
-  assert.match(route, /approved: body\?\.approved === true/);
+  assert.match(route, /approvalId/);
+  assert.match(route, /cloudflare_resource_change/);
   assert.match(route, /result\.requiresApproval/);
   assert.match(route, /platform\.cloudflare\.operation/);
+});
+
+
+test("Cloudflare destructive approvals are resource-bound and owner-audited", () => {
+  const valid = validateApprovalInput({
+    actionType: "cloudflare_resource_change",
+    preview: {
+      summary: "Delete Cloudflare Worker",
+      target: "BARQ Cloudflare account",
+      impact: "Remove worker siraj-api",
+      environment: "external",
+      provider: "cloudflare",
+      action: "delete_worker",
+      args: { workerName: "siraj-api" }
+    }
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.value.preview.action, "delete_worker");
+  assert.equal(valid.value.preview.args.workerName, "siraj-api");
+  assert.equal(validateApprovalInput({
+    actionType: "cloudflare_resource_change",
+    preview: {
+      summary: "Delete Cloudflare Worker", target: "BARQ Cloudflare account",
+      impact: "Remove worker", environment: "external", provider: "cloudflare",
+      action: "delete_worker", args: { workerName: "barq", unexpected: "ignored" }
+    }
+  }).ok, false);
 });
