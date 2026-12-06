@@ -1066,6 +1066,11 @@ test("platform configuration inventory exposes presence flags only and is owner-
   assert.match(route, /mediaBucketVariableConfigured: Boolean\(env\.TIGRIS_BUCKET\)/);
   assert.match(route, /ownerIdentityConfigured: Boolean\(env\.BARQ_ADMIN_OWNER_EMAIL \|\| env\.BARQ_ADMIN_OWNER_SUBJECT\)/);
   assert.match(route, /signingSecretConfigured: Boolean\(env\.BARQ_ADMIN_JWT_SECRET\)/);
+  assert.ok(route.includes("projectIdConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_PROJECT_ID)"));
+  assert.ok(route.includes("environmentIdConfigured: Boolean(railwayCredential?.environment_id || env.RAILWAY_ENVIRONMENT_ID)"));
+  assert.ok(route.includes("serviceIdConfigured: Boolean(railwayCredential?.service_id || env.RAILWAY_SERVICE_ID)"));
+  assert.ok(route.includes("apiTokenConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_API_TOKEN)"));
+  assert.match(route, /readOnlyHealthProbeAvailable: Boolean\(env\.RAILWAY_PUBLIC_DOMAIN\)/);
   assert.match(route, /platform\.configuration\.viewed/);
   assert.doesNotMatch(route, /env\.BARQ_ADMIN_JWT_SECRET\s*[,}]|env\.BARQ_ADMIN_OWNER_EMAIL\s*[,}]|env\.BARQ_ADMIN_ALLOWED_ORIGIN\s*[,}]/);
   assert.doesNotMatch(route, /SELECT .*password|token_value|secret_value|private_key|INSERT INTO|UPDATE |DELETE FROM/);
@@ -2532,4 +2537,18 @@ test("Guardian GitHub device linking is owner-authenticated, repository-fixed, a
   assert.match(source, /guardian_github_device_sessions/);
   assert.match(source, /guardian_github_credentials/);
   assert.match(source, /GITHUB_APP_USER_ACCESS_TOKEN/);
+});
+
+test("Railway connection enforces project-token scope and selects auth header by token type", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (url.pathname === "/v1/platform/railway/connection" && request.method === "PUT")');
+  const end = source.indexOf('if (url.pathname === "/v1/platform/railway/connection" && request.method === "DELETE")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /projectToken \{ projectId environmentId \}/);
+  assert.match(route, /"Project-Access-Token": railwayToken/);
+  assert.match(route, /"Authorization": "Bearer " \+ railwayToken/);
+  assert.match(route, /railway_project_token_scope_mismatch/);
+  assert.match(route, /token_type/);
+  assert.doesNotMatch(route, /console\.log\([^)]*railwayToken/);
 });

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyAdminRailwayCredentialsMigration, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
 
@@ -400,8 +400,8 @@ test("Railway Preview startup applies Admin migrations and exposes the /admin ro
     const applied = await env.__databaseClient.execute(
       "SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name"
     );
-    assert.equal(applied.rows.length, 22);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0022_guardian_github_device_authorization.sql");
+    assert.equal(applied.rows.length, 23);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0023_railway_project_credentials.sql");
   } finally {
     await instance?.close();
     await rm(directory, { recursive: true, force: true });
@@ -438,11 +438,11 @@ test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview
   try {
     const first = await applyAdminPreviewMigrations(client);
     const second = await applyAdminPreviewMigrations(client);
-    assert.equal(first, 22);
-    assert.equal(second, 22);
+    assert.equal(first, 23);
+    assert.equal(second, 23);
     const applied = await client.execute("SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name");
-    assert.equal(applied.rows.length, 22);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0022_guardian_github_device_authorization.sql");
+    assert.equal(applied.rows.length, 23);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0023_railway_project_credentials.sql");
     const credentials = await client.execute("PRAGMA table_info(admin_guardian_github_credentials)");
     const sessions = await client.execute("PRAGMA table_info(admin_guardian_github_device_sessions)");
     assert.ok(credentials.rows.some(row => row.name === "ciphertext"));
@@ -451,6 +451,51 @@ test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview
     assert.ok(sessions.rows.some(row => row.name === "expires_at"));
   } finally {
     await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("Railway credential migration is additive, isolated, and verified", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-admin-railway-migration-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await client.execute("CREATE TABLE admin_workspaces (id TEXT PRIMARY KEY)");
+    const result = await applyAdminRailwayCredentialsMigration(client);
+    assert.deepEqual(result, {
+      applied: true,
+      migration: "0023_railway_project_credentials.sql"
+    });
+    const columns = await client.execute("PRAGMA table_info(admin_railway_credentials)");
+    assert.ok(columns.rows.some(row => row.name === "ciphertext"));
+    assert.ok(columns.rows.some(row => row.name === "project_id"));
+    assert.ok(columns.rows.some(row => row.name === "token_type"));
+    assert.ok(columns.rows.some(row => row.name === "workspace_id"));
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Railway credential migration refuses Production before schema writes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-admin-railway-production-"));
+  const env = createNodeEnvironment({
+    LIBSQL_URL: "file:" + join(directory, "barq-admin-production-test.db"),
+    JWT_SECRET: "isolated-node-admin-test-secret",
+    BARQ_ADMIN_RAILWAY_MIGRATE: "true",
+    RAILWAY_ENVIRONMENT_NAME: "production"
+  });
+  try {
+    await assert.rejects(
+      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
+      /restricted to Railway Preview/
+    );
+    const table = await env.__databaseClient.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_railway_credentials'"
+    );
+    assert.equal(table.rows.length, 0);
+  } finally {
+    await env.__databaseClient.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
