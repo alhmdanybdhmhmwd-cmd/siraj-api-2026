@@ -6,7 +6,7 @@ import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest, validateGuardianRepairRequest } from "./guardian_github_app.js";
 import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "./guardian_repair_engine.js";
 import { probeBarqApiReadiness } from "./cloudflare_ops.js";
-import { runCloudflareOperation } from "./cloudflare_management.js";
+import { buildCloudflareOperation, runCloudflareOperation } from "./cloudflare_management.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -2801,8 +2801,28 @@ async function handle(request, env) {
       ).bind(workspace).first();
       if (!saved) return response({ error: "cloudflare_not_connected" }, 409, allowedOrigin);
       const token = await decryptCloudflareToken(saved, env.BARQ_ADMIN_JWT_SECRET);
+      const operation = buildCloudflareOperation(action, args, saved);
+      let approved = false;
+      if (operation.mutating) {
+        const approvalId = typeof body?.approvalId === "string" ? body.approvalId : "";
+        if (!/^[0-9a-f-]{36}$/i.test(approvalId)) {
+          return response({ error: "owner_approval_required", requiresApproval: true }, 409, allowedOrigin);
+        }
+        const approval = await env.ADMIN_DB.prepare(
+          "SELECT id, requested_by, action_type, action_preview_json, status, decided_by FROM admin_approvals WHERE id = ? AND workspace_id = ? LIMIT 1"
+        ).bind(approvalId, workspace).first();
+        let preview = null;
+        try { preview = JSON.parse(approval?.action_preview_json || "null"); } catch {}
+        if (!approval || approval.status !== "approved" || approval.requested_by !== actor.subject ||
+            approval.decided_by !== actor.subject || approval.action_type !== "cloudflare:" + action ||
+            preview?.provider !== "cloudflare" || preview?.action !== action ||
+            JSON.stringify(preview?.args || {}) !== JSON.stringify(args)) {
+          return response({ error: "owner_approval_required", requiresApproval: true }, 409, allowedOrigin);
+        }
+        approved = true;
+      }
       const result = await runCloudflareOperation({
-        token, connection: saved, action, args, approved: body?.approved === true, fetchImpl: fetch
+        token, connection: saved, action, args, approved, fetchImpl: fetch
       });
       if (!result.ok) {
         if (result.requiresApproval) return response({ error: result.error, requiresApproval: true }, 409, allowedOrigin);
