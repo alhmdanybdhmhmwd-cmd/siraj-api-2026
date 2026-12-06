@@ -187,7 +187,7 @@ jobs:
           assert cfg["d1_databases"][0]["database_id"] == "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
           assert cfg["r2_buckets"][0]["bucket_name"] == "barq-media"
           assert cfg["d1_databases"][0]["migrations_dir"] == "migrations/production"
-          print("Production target guard passed. Existing production D1 schema will not be migrated.")
+          print("Production target guard passed. Admin schema changes remain behind this protected manual production gate.")
           PY
       - name: Install Worker dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
@@ -205,6 +205,9 @@ jobs:
             echo "::error::Production R2 bucket barq-media is missing. Do not create or migrate production storage automatically."
             exit 1
           }
+      - name: Apply BARQ Admin schema to protected production D1
+        shell: bash
+        run: bash scripts/apply-admin-d1-migrations.sh siraj-db wrangler.toml
       - name: Deploy Worker through GitHub Actions (bypasses Cloudflare Builds)
         run: npx --yes wrangler@4 deploy --config wrangler.toml
       - name: Verify deployed Worker health
