@@ -98,11 +98,16 @@ class _AdminHomePageState extends State<AdminHomePage>
   };
   bool _namedAiProviderSaving = false;
   String _namedAiProviderError = '';
-  final TextEditingController _cloudflareApiTokenController = TextEditingController();
-  final TextEditingController _cloudflareAccountIdController = TextEditingController();
-  final TextEditingController _cloudflareWorkerNameController = TextEditingController(text: 'siraj-api');
-  final TextEditingController _cloudflareDatabaseIdController = TextEditingController();
-  final TextEditingController _cloudflareBucketNameController = TextEditingController(text: 'barq-media');
+  final TextEditingController _cloudflareApiTokenController =
+      TextEditingController();
+  final TextEditingController _cloudflareAccountIdController =
+      TextEditingController();
+  final TextEditingController _cloudflareWorkerNameController =
+      TextEditingController(text: 'siraj-api');
+  final TextEditingController _cloudflareDatabaseIdController =
+      TextEditingController();
+  final TextEditingController _cloudflareBucketNameController =
+      TextEditingController(text: 'barq-media');
   Map<String, dynamic> _cloudflareOperationResult = {};
   bool _cloudflareOperationBusy = false;
   String _cloudflareOperationError = '';
@@ -778,20 +783,26 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _loadCloudflareConnection() async {
     if (_token.isEmpty) return;
-    setState(() { _cloudflareConnectionLoading = true; _cloudflareConnectionError = ''; });
+    setState(() {
+      _cloudflareConnectionLoading = true;
+      _cloudflareConnectionError = '';
+    });
     try {
       final data = await _getJson('/v1/platform/cloudflare/connection');
       if (!mounted) return;
-      final connection = Map<String, dynamic>.from(data['connection'] as Map? ?? {});
+      final connection =
+          Map<String, dynamic>.from(data['connection'] as Map? ?? {});
       setState(() {
         _cloudflareConnection = connection;
         if (_cloudflareAccountIdController.text.isEmpty) {
-          _cloudflareAccountIdController.text = connection['accountId']?.toString() ?? '';
+          _cloudflareAccountIdController.text =
+              connection['accountId']?.toString() ?? '';
         }
       });
     } catch (error) {
-      if (mounted) setState(() => _cloudflareConnectionError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _cloudflareConnectionError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _cloudflareConnectionLoading = false);
     }
@@ -800,43 +811,65 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _saveCloudflareConnection() async {
     final token = _cloudflareApiTokenController.text.trim();
     final accountId = _cloudflareAccountIdController.text.trim();
-    if (token.length < 20 || !RegExp(r'^[a-fA-F0-9]{32}$').hasMatch(accountId)) {
-      setState(() => _cloudflareConnectionError = 'أدخل Cloudflare API Token ومعرّف الحساب المكوّن من 32 خانة');
+    if (token.length < 20 ||
+        !RegExp(r'^[a-fA-F0-9]{32}$').hasMatch(accountId)) {
+      setState(() => _cloudflareConnectionError =
+          'أدخل Cloudflare API Token ومعرّف الحساب المكوّن من 32 خانة');
       return;
     }
-    setState(() { _cloudflareConnectionSaving = true; _cloudflareConnectionError = ''; });
+    setState(() {
+      _cloudflareConnectionSaving = true;
+      _cloudflareConnectionError = '';
+    });
     try {
-      Future<http.Response> submit() => http.put(
-        Uri.parse(_base + '/v1/platform/cloudflare/connection'),
-        headers: _headers,
-        body: jsonEncode({'apiToken': token, 'accountId': accountId}),
-      ).timeout(const Duration(seconds: 25));
+      Future<http.Response> submit() => http
+          .put(
+            Uri.parse(_base + '/v1/platform/cloudflare/connection'),
+            headers: _headers,
+            body: jsonEncode({'apiToken': token, 'accountId': accountId}),
+          )
+          .timeout(const Duration(seconds: 25));
       var result = await submit();
-      if (result.statusCode == 401 && await _refreshSession()) result = await submit();
+      if (result.statusCode == 401 && await _refreshSession())
+        result = await submit();
       final payload = result.body.isNotEmpty
-          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map) : <String, dynamic>{};
+          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map)
+          : <String, dynamic>{};
       if (result.statusCode != 200 || payload['connected'] != true) {
-        throw Exception('تعذر ربط Cloudflare: ' + (payload['error']?.toString() ?? result.statusCode.toString()));
+        throw Exception('تعذر ربط Cloudflare: ' +
+            (payload['error']?.toString() ?? result.statusCode.toString()));
       }
       _cloudflareApiTokenController.clear();
       await _loadCloudflareConnection();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم التحقق من حساب Cloudflare وحفظ الرمز مشفرًا على الخادم')));
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'تم التحقق من حساب Cloudflare وحفظ الرمز مشفرًا على الخادم')));
     } catch (error) {
-      if (mounted) setState(() => _cloudflareConnectionError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _cloudflareConnectionError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _cloudflareConnectionSaving = false);
     }
   }
 
-  Future<String> _createCloudflareApproval(String action, Map<String, dynamic> args) async {
-    Future<http.Response> post(String path, Map<String, dynamic> body) => http.post(
-      Uri.parse(_base + path), headers: _headers, body: jsonEncode(body),
-    ).timeout(const Duration(seconds: 20));
-    Future<http.Response> patch(String path, Map<String, dynamic> body) => http.patch(
-      Uri.parse(_base + path), headers: _headers, body: jsonEncode(body),
-    ).timeout(const Duration(seconds: 20));
+  Future<String> _createCloudflareApproval(
+      String action, Map<String, dynamic> args) async {
+    Future<http.Response> post(String path, Map<String, dynamic> body) => http
+        .post(
+          Uri.parse(_base + path),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 20));
+    Future<http.Response> patch(String path, Map<String, dynamic> body) => http
+        .patch(
+          Uri.parse(_base + path),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 20));
     var requested = await post('/v1/approvals', {
       'actionType': 'cloudflare_resource_change',
       'preview': {
@@ -864,20 +897,21 @@ class _AdminHomePageState extends State<AdminHomePage>
       });
     }
     final requestPayload = requested.body.isNotEmpty
-        ? Map<String, dynamic>.from(jsonDecode(requested.body) as Map) : <String, dynamic>{};
+        ? Map<String, dynamic>.from(jsonDecode(requested.body) as Map)
+        : <String, dynamic>{};
     if (requested.statusCode != 201 || requestPayload['approval'] == null) {
-      throw Exception('تعذر تسجيل موافقة المالك: ${requestPayload['error'] ?? requested.statusCode}');
+      throw Exception(
+          'تعذر تسجيل موافقة المالك: ${requestPayload['error'] ?? requested.statusCode}');
     }
-    final approval = Map<String, dynamic>.from(requestPayload['approval'] as Map);
+    final approval =
+        Map<String, dynamic>.from(requestPayload['approval'] as Map);
     final approvalId = approval['id']?.toString() ?? '';
     if (approvalId.isEmpty) throw Exception('رقم الموافقة غير صالح');
-    var decided = await patch('/v1/approvals/$approvalId', {
-      'status': 'approved', 'note': 'اعتماد المالك من واجهة BARQ Admin'
-    });
+    var decided = await patch('/v1/approvals/$approvalId',
+        {'status': 'approved', 'note': 'اعتماد المالك من واجهة BARQ Admin'});
     if (decided.statusCode == 401 && await _refreshSession()) {
-      decided = await patch('/v1/approvals/$approvalId', {
-        'status': 'approved', 'note': 'اعتماد المالك من واجهة BARQ Admin'
-      });
+      decided = await patch('/v1/approvals/$approvalId',
+          {'status': 'approved', 'note': 'اعتماد المالك من واجهة BARQ Admin'});
     }
     if (decided.statusCode != 200) {
       throw Exception('تعذر تسجيل اعتماد المالك');
@@ -885,7 +919,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     return approvalId;
   }
 
-  Future<void> _runCloudflareOperation(String action, {Map<String, dynamic> extra = const {}, bool requiresApproval = false}) async {
+  Future<void> _runCloudflareOperation(String action,
+      {Map<String, dynamic> extra = const {},
+      bool requiresApproval = false}) async {
     if (_cloudflareOperationBusy) return;
     String? approvalId;
     if (requiresApproval) {
@@ -893,34 +929,53 @@ class _AdminHomePageState extends State<AdminHomePage>
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('تأكيد عملية Cloudflare'),
-          content: Text('سيُسجل BARQ Admin موافقتك على العملية: $action. راجع الحساب والموارد قبل الاعتماد.'),
+          content: Text(
+              'سيُسجل BARQ Admin موافقتك على العملية: $action. راجع الحساب والموارد قبل الاعتماد.'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('تسجيل الموافقة')),
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('إلغاء')),
+            FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('تسجيل الموافقة')),
           ],
         ),
       );
       if (confirmed != true) return;
     }
-    setState(() { _cloudflareOperationBusy = true; _cloudflareOperationError = ''; });
+    setState(() {
+      _cloudflareOperationBusy = true;
+      _cloudflareOperationError = '';
+    });
     try {
-      if (requiresApproval) approvalId = await _createCloudflareApproval(action, extra);
-      Future<http.Response> submit() => http.post(
-        Uri.parse(_base + '/v1/platform/cloudflare/operation'),
-        headers: _headers,
-        body: jsonEncode({'action': action, 'args': extra, if (approvalId != null) 'approvalId': approvalId}),
-      ).timeout(const Duration(seconds: 30));
+      if (requiresApproval)
+        approvalId = await _createCloudflareApproval(action, extra);
+      Future<http.Response> submit() => http
+          .post(
+            Uri.parse(_base + '/v1/platform/cloudflare/operation'),
+            headers: _headers,
+            body: jsonEncode({
+              'action': action,
+              'args': extra,
+              if (approvalId != null) 'approvalId': approvalId
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
       var result = await submit();
-      if (result.statusCode == 401 && await _refreshSession()) result = await submit();
+      if (result.statusCode == 401 && await _refreshSession())
+        result = await submit();
       final payload = result.body.isNotEmpty
-          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map) : <String, dynamic>{};
+          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map)
+          : <String, dynamic>{};
       if (result.statusCode != 200 || payload['ok'] != true) {
-        throw Exception('تعذر تنفيذ العملية: ' + (payload['error']?.toString() ?? result.statusCode.toString()));
+        throw Exception('تعذر تنفيذ العملية: ' +
+            (payload['error']?.toString() ?? result.statusCode.toString()));
       }
       if (mounted) setState(() => _cloudflareOperationResult = payload);
     } catch (error) {
-      if (mounted) setState(() => _cloudflareOperationError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _cloudflareOperationError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _cloudflareOperationBusy = false);
     }
@@ -931,99 +986,189 @@ class _AdminHomePageState extends State<AdminHomePage>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('فصل ربط Cloudflare'),
-        content: const Text('سيُحذف الرمز المشفر من BARQ Admin فقط، ولن تُحذف موارد Cloudflare.'),
+        content: const Text(
+            'سيُحذف الرمز المشفر من BARQ Admin فقط، ولن تُحذف موارد Cloudflare.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('فصل الربط')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('فصل الربط')),
         ],
       ),
     );
     if (confirmed != true) return;
     try {
-      var result = await http.delete(Uri.parse(_base + '/v1/platform/cloudflare/connection'), headers: _headers)
+      var result = await http
+          .delete(Uri.parse(_base + '/v1/platform/cloudflare/connection'),
+              headers: _headers)
           .timeout(const Duration(seconds: 20));
       if (result.statusCode == 401 && await _refreshSession()) {
-        result = await http.delete(Uri.parse(_base + '/v1/platform/cloudflare/connection'), headers: _headers)
+        result = await http
+            .delete(Uri.parse(_base + '/v1/platform/cloudflare/connection'),
+                headers: _headers)
             .timeout(const Duration(seconds: 20));
       }
       if (result.statusCode != 200) throw Exception('تعذر فصل الربط');
       await _loadCloudflareConnection();
       if (mounted) setState(() => _cloudflareConnection = {'connected': false});
     } catch (error) {
-      if (mounted) setState(() => _cloudflareConnectionError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _cloudflareConnectionError =
+            error.toString().replaceFirst('Exception: ', ''));
     }
   }
 
   Widget _cloudflareConnectionCard() {
     final connected = _cloudflareConnection['connected'] == true;
-    final output = const JsonEncoder.withIndent('  ').convert(_cloudflareOperationResult['data'] ?? {});
-    return Card(child: Padding(
+    final output = const JsonEncoder.withIndent('  ')
+        .convert(_cloudflareOperationResult['data'] ?? {});
+    return Card(
+        child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('Cloudflare — مركز البنية التحتية',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-        const Text('Cloudflare هو الأساس الوحيد لتشغيل BARQ وBARQ Admin وBARQ Brain. تُحفظ مفاتيح الربط مشفرة على الخادم.',
-          style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4)),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        const Text(
+            'Cloudflare هو الأساس الوحيد لتشغيل BARQ وBARQ Admin وBARQ Brain. تُحفظ مفاتيح الربط مشفرة على الخادم.',
+            style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4)),
         if (_cloudflareConnectionLoading) const LinearProgressIndicator(),
         const SizedBox(height: 10),
-        TextField(controller: _cloudflareAccountIdController,
-          decoration: const InputDecoration(labelText: 'معرّف حساب Cloudflare', border: OutlineInputBorder())),
+        TextField(
+            controller: _cloudflareAccountIdController,
+            decoration: const InputDecoration(
+                labelText: 'معرّف حساب Cloudflare',
+                border: OutlineInputBorder())),
         const SizedBox(height: 8),
-        TextField(controller: _cloudflareApiTokenController, obscureText: true,
-          enableSuggestions: false, autocorrect: false,
-          decoration: const InputDecoration(labelText: 'Cloudflare API Token', border: OutlineInputBorder())),
+        TextField(
+            controller: _cloudflareApiTokenController,
+            obscureText: true,
+            enableSuggestions: false,
+            autocorrect: false,
+            decoration: const InputDecoration(
+                labelText: 'Cloudflare API Token',
+                border: OutlineInputBorder())),
         if (_cloudflareConnectionError.isNotEmpty)
-          Text(_cloudflareConnectionError, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+          Text(_cloudflareConnectionError,
+              style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
         const SizedBox(height: 8),
-        FilledButton.icon(onPressed: _cloudflareConnectionSaving ? null : _saveCloudflareConnection,
-          icon: _cloudflareConnectionSaving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link),
-          label: Text(_cloudflareConnectionSaving ? 'جارٍ التحقق والربط' : 'تحقق من الحساب واربط Cloudflare')),
-        if (connected) TextButton.icon(onPressed: _cloudflareConnectionSaving ? null : _disconnectCloudflare,
-          icon: const Icon(Icons.link_off), label: const Text('فصل الرمز من التطبيق')),
-        if (connected) Text('الحساب المرتبط: ${_cloudflareConnection['accountName'] ?? _cloudflareConnection['accountId'] ?? ''}',
-          style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        FilledButton.icon(
+            onPressed:
+                _cloudflareConnectionSaving ? null : _saveCloudflareConnection,
+            icon: _cloudflareConnectionSaving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.link),
+            label: Text(_cloudflareConnectionSaving
+                ? 'جارٍ التحقق والربط'
+                : 'تحقق من الحساب واربط Cloudflare')),
+        if (connected)
+          TextButton.icon(
+              onPressed:
+                  _cloudflareConnectionSaving ? null : _disconnectCloudflare,
+              icon: const Icon(Icons.link_off),
+              label: const Text('فصل الرمز من التطبيق')),
+        if (connected)
+          Text(
+              'الحساب المرتبط: ${_cloudflareConnection['accountName'] ?? _cloudflareConnection['accountId'] ?? ''}',
+              style: const TextStyle(color: Colors.white70, fontSize: 12)),
         const Divider(height: 24),
-        const Text('إدارة موارد Cloudflare', style: TextStyle(fontWeight: FontWeight.w700)),
+        const Text('إدارة موارد Cloudflare',
+            style: TextStyle(fontWeight: FontWeight.w700)),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('account'), child: const Text('الحساب')),
-          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('workers'), child: const Text('Workers')),
-          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('d1_databases'), child: const Text('قواعد D1')),
-          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('r2_buckets'), child: const Text('مخازن R2')),
-          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('ai_models'), child: const Text('نماذج Workers AI')),
+          OutlinedButton(
+              onPressed: !connected || _cloudflareOperationBusy
+                  ? null
+                  : () => _runCloudflareOperation('account'),
+              child: const Text('الحساب')),
+          OutlinedButton(
+              onPressed: !connected || _cloudflareOperationBusy
+                  ? null
+                  : () => _runCloudflareOperation('workers'),
+              child: const Text('Workers')),
+          OutlinedButton(
+              onPressed: !connected || _cloudflareOperationBusy
+                  ? null
+                  : () => _runCloudflareOperation('d1_databases'),
+              child: const Text('قواعد D1')),
+          OutlinedButton(
+              onPressed: !connected || _cloudflareOperationBusy
+                  ? null
+                  : () => _runCloudflareOperation('r2_buckets'),
+              child: const Text('مخازن R2')),
+          OutlinedButton(
+              onPressed: !connected || _cloudflareOperationBusy
+                  ? null
+                  : () => _runCloudflareOperation('ai_models'),
+              child: const Text('نماذج Workers AI')),
         ]),
         const SizedBox(height: 12),
-        TextField(controller: _cloudflareWorkerNameController,
-          decoration: const InputDecoration(labelText: 'اسم Worker', border: OutlineInputBorder())),
+        TextField(
+            controller: _cloudflareWorkerNameController,
+            decoration: const InputDecoration(
+                labelText: 'اسم Worker', border: OutlineInputBorder())),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () =>
-            _runCloudflareOperation('worker_details', extra: {'workerName': _cloudflareWorkerNameController.text.trim()}),
-            child: const Text('إعدادات Worker')),
-          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () =>
-            _runCloudflareOperation('worker_deployments', extra: {'workerName': _cloudflareWorkerNameController.text.trim()}),
-            child: const Text('النشرات')),
-          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () =>
-            _runCloudflareOperation('worker_versions', extra: {'workerName': _cloudflareWorkerNameController.text.trim()}),
-            child: const Text('الإصدارات')),
+          OutlinedButton(
+              onPressed: !connected || _cloudflareOperationBusy
+                  ? null
+                  : () => _runCloudflareOperation('worker_details', extra: {
+                        'workerName':
+                            _cloudflareWorkerNameController.text.trim()
+                      }),
+              child: const Text('إعدادات Worker')),
+          OutlinedButton(
+              onPressed: !connected || _cloudflareOperationBusy
+                  ? null
+                  : () => _runCloudflareOperation('worker_deployments', extra: {
+                        'workerName':
+                            _cloudflareWorkerNameController.text.trim()
+                      }),
+              child: const Text('النشرات')),
+          OutlinedButton(
+              onPressed: !connected || _cloudflareOperationBusy
+                  ? null
+                  : () => _runCloudflareOperation('worker_versions', extra: {
+                        'workerName':
+                            _cloudflareWorkerNameController.text.trim()
+                      }),
+              child: const Text('الإصدارات')),
         ]),
         const SizedBox(height: 8),
-        TextField(controller: _cloudflareDatabaseIdController,
-          decoration: const InputDecoration(labelText: 'معرّف قاعدة D1', border: OutlineInputBorder())),
-        OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () =>
-          _runCloudflareOperation('d1_database', extra: {'databaseId': _cloudflareDatabaseIdController.text.trim()}),
-          child: const Text('تفاصيل قاعدة D1')),
-        TextField(controller: _cloudflareBucketNameController,
-          decoration: const InputDecoration(labelText: 'اسم مخزن R2', border: OutlineInputBorder())),
-        OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () =>
-          _runCloudflareOperation('r2_bucket', extra: {'bucketName': _cloudflareBucketNameController.text.trim()}),
-          child: const Text('تفاصيل مخزن R2')),
+        TextField(
+            controller: _cloudflareDatabaseIdController,
+            decoration: const InputDecoration(
+                labelText: 'معرّف قاعدة D1', border: OutlineInputBorder())),
+        OutlinedButton(
+            onPressed: !connected || _cloudflareOperationBusy
+                ? null
+                : () => _runCloudflareOperation('d1_database', extra: {
+                      'databaseId': _cloudflareDatabaseIdController.text.trim()
+                    }),
+            child: const Text('تفاصيل قاعدة D1')),
+        TextField(
+            controller: _cloudflareBucketNameController,
+            decoration: const InputDecoration(
+                labelText: 'اسم مخزن R2', border: OutlineInputBorder())),
+        OutlinedButton(
+            onPressed: !connected || _cloudflareOperationBusy
+                ? null
+                : () => _runCloudflareOperation('r2_bucket', extra: {
+                      'bucketName': _cloudflareBucketNameController.text.trim()
+                    }),
+            child: const Text('تفاصيل مخزن R2')),
         if (_cloudflareOperationBusy) const LinearProgressIndicator(),
-        if (_cloudflareOperationError.isNotEmpty) Text(_cloudflareOperationError,
-          style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+        if (_cloudflareOperationError.isNotEmpty)
+          Text(_cloudflareOperationError,
+              style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
         if (_cloudflareOperationResult.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text('نتيجة: ${_cloudflareOperationResult['action'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          SelectableText(output, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+          Text('نتيجة: ${_cloudflareOperationResult['action'] ?? ''}',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          SelectableText(output,
+              style: const TextStyle(fontSize: 11, color: Colors.white70)),
         ],
       ]),
     ));
@@ -1643,8 +1788,8 @@ class _AdminHomePageState extends State<AdminHomePage>
               Icons.psychology_outlined),
           metric('طابور المهام', healthLabel(queueHealth['status']),
               Icons.queue_outlined),
-          metric('اتصال خادم BARQ على Cloudflare', healthLabel(barqApiHealth['status']),
-              Icons.cloud_done_outlined),
+          metric('اتصال خادم BARQ على Cloudflare',
+              healthLabel(barqApiHealth['status']), Icons.cloud_done_outlined),
           if ((barqApiHealth['reason'] ?? '').toString().isNotEmpty)
             Text(
               'تفاصيل فحص خادم BARQ: ' + barqApiHealth['reason'].toString(),
@@ -1698,13 +1843,23 @@ class _AdminHomePageState extends State<AdminHomePage>
           const SizedBox(height: 12),
           const Text('إدارة Cloudflare',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          metric('حساب Cloudflare', cloudflareManagement['accountConfigured'] == true ? 'مرتبط' : 'غير مرتبط',
+          metric(
+              'حساب Cloudflare',
+              cloudflareManagement['accountConfigured'] == true
+                  ? 'مرتبط'
+                  : 'غير مرتبط',
               Icons.cloud_outlined),
-          metric('Workers', configured(cloudflareManagement['workersBindingConfigured']),
+          metric(
+              'Workers',
+              configured(cloudflareManagement['workersBindingConfigured']),
               Icons.cloud_queue_outlined),
-          metric('قاعدة D1', configured(cloudflareManagement['databaseBindingConfigured']),
+          metric(
+              'قاعدة D1',
+              configured(cloudflareManagement['databaseBindingConfigured']),
               Icons.storage_outlined),
-          metric('تخزين الوسائط', configured(cloudflareManagement['mediaBucketConfigured']),
+          metric(
+              'تخزين الوسائط',
+              configured(cloudflareManagement['mediaBucketConfigured']),
               Icons.perm_media_outlined),
           metric(
               'سر التوقيع',
