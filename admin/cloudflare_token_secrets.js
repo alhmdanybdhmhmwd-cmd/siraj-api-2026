@@ -7,7 +7,7 @@ const KEY_VERSION = 1;
 function encode(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 function decode(value) {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("invalid_encrypted_cloudflare_token");
@@ -21,7 +21,7 @@ async function key(secret) {
     material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 export async function encryptCloudflareToken(token, secret) {
-  if (typeof token !== "string" || token.length < 20 || token.length > 4096 || /\\s/.test(token)) throw new TypeError("invalid_cloudflare_token");
+  if (typeof token !== "string" || token.length < 20 || token.length > 4096 || /\s/.test(token)) throw new TypeError("invalid_cloudflare_token");
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(KEY_INFO) },
     await key(secret), encoder.encode(token));
