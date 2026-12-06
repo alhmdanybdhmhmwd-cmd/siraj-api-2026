@@ -131,12 +131,30 @@ jobs:
           assert db["migrations_dir"] == "migrations"
           assert cfg["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
           assert cfg["r2_buckets"][0]["bucket_name"] == "barq-preview-media"
-          print("Preview target guard passed. No migrations are run.")
+          print("Preview target guard passed. Only isolated Preview D1 and R2 may be changed.")
           PY
       - name: Install Worker dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Authenticate Wrangler
         run: npx --yes wrangler@4 whoami
+      - name: Ensure isolated Cloudflare R2 Preview bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets")"
+          echo "$BUCKETS" | jq -e '.success == true' >/dev/null
+          if ! echo "$BUCKETS" | jq -e '.result | any(.name == "barq-preview-media")' >/dev/null; then
+            curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+              -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" --data '{"name":"barq-preview-media"}' \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" | jq -e '.success == true' >/dev/null
+          fi
+      - name: Apply isolated Preview BARQ D1 migrations
+        run: npx --yes wrangler@4 d1 migrations apply barq-phase2-test-2026-11-20 --remote --config wrangler.test.toml
+      - name: Apply isolated Preview BARQ Admin D1 migrations
+        run: bash scripts/apply-admin-d1-migrations.sh barq-phase2-test-2026-11-20 wrangler.test.toml
       - name: Deploy isolated Preview Worker and capture its workers.dev URL
         shell: bash
         run: |
