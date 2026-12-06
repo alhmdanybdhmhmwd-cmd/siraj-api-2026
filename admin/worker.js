@@ -2759,7 +2759,8 @@ async function handle(request, env) {
     const requestedEnvironmentId = typeof body?.environmentId === "string" ? body.environmentId.trim() : "";
     const serviceId = typeof body?.serviceId === "string" ? body.serviceId.trim() : "";
     if (railwayToken.length < 12 || railwayToken.length > 4096 || /\s/.test(railwayToken) ||
-        !tokenType || !/^[A-Za-z0-9_-]{8,128}$/.test(requestedProjectId) ||
+        !tokenType || (tokenType === "workspace" && !/^[A-Za-z0-9_-]{8,128}$/.test(requestedProjectId)) ||
+        (requestedProjectId && !/^[A-Za-z0-9_-]{8,128}$/.test(requestedProjectId)) ||
         (requestedEnvironmentId && !/^[A-Za-z0-9_-]{8,128}$/.test(requestedEnvironmentId)) ||
         (serviceId && !/^[A-Za-z0-9_-]{8,128}$/.test(serviceId))) {
       return response({ error: "invalid_railway_connection" }, 400, allowedOrigin);
@@ -2788,10 +2789,11 @@ async function handle(request, env) {
       let projectName = "";
       if (tokenType === "project") {
         const scope = payload?.data?.projectToken;
-        if (!scope?.projectId || !scope?.environmentId || scope.projectId !== requestedProjectId ||
+        if (!scope?.projectId || !scope?.environmentId || (requestedProjectId && scope.projectId !== requestedProjectId) ||
             (requestedEnvironmentId && requestedEnvironmentId !== scope.environmentId)) {
           return response({ error: "railway_project_token_scope_mismatch" }, 403, allowedOrigin);
         }
+        projectId = scope.projectId;
         environmentId = scope.environmentId;
       } else {
         const project = payload?.data?.project;
