@@ -139,3 +139,23 @@ test("Railway variable redaction also handles JSON-encoded scalar responses", as
   assert.deepEqual(result.data.variables, [{ name: "DATABASE_URL", valueHidden: true }]);
   assert.equal(JSON.stringify(result).includes(secret), false);
 });
+
+test("Railway Project Token uses the documented Project-Access-Token header", async () => {
+  let capturedHeaders;
+  const result = await runRailwayOperation({
+    token: "railway-project-token-value", connection, action: "project",
+    fetchImpl: async (_url, options) => {
+      capturedHeaders = options.headers;
+      return new Response(JSON.stringify({ data: { project: { id: connection.project_id, name: "BARQ Preview" } } }),
+        { status: 200, headers: { "content-type": "application/json" } });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(capturedHeaders["Project-Access-Token"], "railway-project-token-value");
+  assert.equal("Authorization" in capturedHeaders, false);
+});
+
+test("Railway deploy operation uses the documented V2 mutation", () => {
+  const operation = buildRailwayOperation("deploy", {}, connection);
+  assert.match(operation.query, /serviceInstanceDeployV2/);
+});
