@@ -106,3 +106,23 @@ test("unsupported Railway actions cannot submit arbitrary GraphQL", () => {
     query: "mutation { projectDelete(id: \"all\") }"
   }, connection), /unsupported_railway_operation/);
 });
+
+test("Railway rollback and source changes are mutation-gated", () => {
+  assert.equal(buildRailwayOperation("rollback_deployment", {
+    deploymentId: "deployment_123456"
+  }, connection).destructive, true);
+  assert.equal(buildRailwayOperation("connect_service", {
+    repo: "owner/repo", branch: "main"
+  }, connection).mutating, true);
+  assert.throws(() => buildRailwayOperation("connect_service", {
+    repo: "https://example.invalid/repo"
+  }, connection), /invalid_repository/);
+});
+
+test("Railway metrics accept only known measurement names", () => {
+  const operation = buildRailwayOperation("metrics", {
+    measurements: ["CPU_USAGE", "SOME_PRIVATE_FIELD"]
+  }, connection);
+  assert.deepEqual(operation.variables.measurements, ["CPU_USAGE"]);
+  assert.equal(operation.mutating, false);
+});
