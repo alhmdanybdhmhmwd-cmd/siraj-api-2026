@@ -3,6 +3,15 @@ import assert from "node:assert/strict";
 import { buildRailwayOperation, runRailwayOperation } from "./railway_management.js";
 import { encryptRailwayProjectToken, decryptRailwayProjectToken } from "./railway_token_secrets.js";
 
+
+function workspaceScopePayload() {
+  return { data: { project: {
+    id: connection.project_id,
+    environments: { edges: [{ node: { id: connection.environment_id } }] },
+    services: { edges: [{ node: { id: connection.service_id } }] }
+  } } };
+}
+
 const connection = {
   project_id: "project_123456",
   environment_id: "environment_123",
@@ -37,6 +46,10 @@ test("Railway variables are never returned to the mobile client", async () => {
     action: "variables",
     fetchImpl: async (_url, options) => {
       const request = JSON.parse(options.body);
+      if (request.query.includes("BarqOperationScope")) {
+        return new Response(JSON.stringify(workspaceScopePayload()), { status: 200,
+          headers: { "content-type": "application/json" } });
+      }
       assert.match(request.query, /variables\(/);
       return new Response(JSON.stringify({
         data: { variables: { DATABASE_URL: "postgres://secret", API_KEY: "sensitive" } }
@@ -75,9 +88,16 @@ test("Railway GraphQL errors are sanitized", async () => {
   const result = await runRailwayOperation({
     token: "railway-project-token-value", connection,
     action: "project",
-    fetchImpl: async () => new Response(JSON.stringify({
-      errors: [{ message: "contains internal details", extensions: { code: "FORBIDDEN" } }]
-    }), { status: 200, headers: { "content-type": "application/json" } })
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      if (request.query.includes("BarqOperationScope")) {
+        return new Response(JSON.stringify(workspaceScopePayload()), { status: 200,
+          headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({
+        errors: [{ message: "contains internal details", extensions: { code: "FORBIDDEN" } }]
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
   });
   assert.equal(result.ok, false);
   assert.equal(result.error, "railway_operation_rejected");
@@ -132,9 +152,16 @@ test("Railway variable redaction also handles JSON-encoded scalar responses", as
   const secret = "postgres://do-not-return";
   const result = await runRailwayOperation({
     token: "railway-project-token-value", connection, action: "variables",
-    fetchImpl: async () => new Response(JSON.stringify({
-      data: { variables: JSON.stringify({ DATABASE_URL: secret }) }
-    }), { status: 200, headers: { "content-type": "application/json" } })
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      if (request.query.includes("BarqOperationScope")) {
+        return new Response(JSON.stringify(workspaceScopePayload()), { status: 200,
+          headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({
+        data: { variables: JSON.stringify({ DATABASE_URL: secret }) }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
   });
   assert.equal(result.ok, true);
   assert.deepEqual(result.data.variables, [{ name: "DATABASE_URL", valueHidden: true }]);
@@ -216,4 +243,19 @@ test("Workspace token uses Bearer authentication", async () => {
   assert.equal(result.ok, true);
   assert.equal(capturedHeaders.Authorization, "Bearer railway-workspace-token-value");
   assert.equal("Project-Access-Token" in capturedHeaders, false);
+});
+
+test("Workspace token cannot target a service outside the selected project", async () => {
+  let calls = 0;
+  const result = await runRailwayOperation({
+    token: "railway-workspace-token-value", tokenType: "workspace", connection,
+    action: "delete_service", args: { serviceId: "service_other123" }, approved: true,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify(workspaceScopePayload()), { status: 200,
+        headers: { "content-type": "application/json" } });
+    }
+  });
+  assert.equal(result.error, "railway_service_outside_project");
+  assert.equal(calls, 1);
 });
