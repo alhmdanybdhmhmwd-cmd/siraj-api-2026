@@ -98,45 +98,15 @@ class _AdminHomePageState extends State<AdminHomePage>
   };
   bool _namedAiProviderSaving = false;
   String _namedAiProviderError = '';
-  final TextEditingController _railwayProjectTokenController =
-      TextEditingController();
-  String _railwayTokenType = "workspace";
-  final TextEditingController _railwayProjectIdController =
-      TextEditingController();
-  final TextEditingController _railwayEnvironmentIdController =
-      TextEditingController();
-  final TextEditingController _railwayServiceIdController =
-      TextEditingController();
-  final TextEditingController _railwayVariableNameController =
-      TextEditingController();
-  final TextEditingController _railwayVariableValueController =
-      TextEditingController();
-  final TextEditingController _railwayDeploymentIdController =
-      TextEditingController();
-  final TextEditingController _railwayServiceNameController =
-      TextEditingController();
-  final TextEditingController _railwayServiceImageController =
-      TextEditingController();
-  final TextEditingController _railwayProjectNameController =
-      TextEditingController();
-  final TextEditingController _railwayEnvironmentNameController =
-      TextEditingController();
-  final TextEditingController _railwayDomainPortController =
-      TextEditingController();
-  final TextEditingController _railwayRepoController = TextEditingController();
-  final TextEditingController _railwayBranchController =
-      TextEditingController(text: 'main');
-  final TextEditingController _railwayServiceStartCommandController =
-      TextEditingController();
-  final TextEditingController _railwayServiceRootDirectoryController =
-      TextEditingController();
-  Map<String, dynamic> _railwayOperationResult = {};
-  bool _railwayOperationBusy = false;
-  String _railwayOperationError = '';
-  Map<String, dynamic> _railwayConnection = {};
-  bool _railwayConnectionLoading = false;
-  bool _railwayConnectionSaving = false;
-  String _railwayConnectionError = '';
+  final TextEditingController _cloudflareApiTokenController = TextEditingController();
+  final TextEditingController _cloudflareAccountIdController = TextEditingController();
+  Map<String, dynamic> _cloudflareOperationResult = {};
+  bool _cloudflareOperationBusy = false;
+  String _cloudflareOperationError = '';
+  Map<String, dynamic> _cloudflareConnection = {};
+  bool _cloudflareConnectionLoading = false;
+  bool _cloudflareConnectionSaving = false;
+  String _cloudflareConnectionError = '';
   bool _guardianGithubConnected = false;
   bool _guardianGithubBusy = false;
   String _guardianGithubLogin = '';
@@ -800,7 +770,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       await _loadPlatformConfiguration();
       await _loadNamedAiProviderSettings();
       await _loadGuardianGithubStatus();
-      await _loadRailwayConnection();
+      await _loadCloudflareConnection();
       await _loadPlatformHealth();
       await _loadPlatformIncidents();
     } catch (error) {
@@ -814,661 +784,177 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
-  Future<void> _loadRailwayConnection() async {
+  Future<void> _loadCloudflareConnection() async {
     if (_token.isEmpty) return;
-    setState(() {
-      _railwayConnectionLoading = true;
-      _railwayConnectionError = '';
-    });
+    setState(() { _cloudflareConnectionLoading = true; _cloudflareConnectionError = ''; });
     try {
-      final data = await _getJson('/v1/platform/railway/connection');
+      final data = await _getJson('/v1/platform/cloudflare/connection');
       if (!mounted) return;
-      final connection =
-          Map<String, dynamic>.from(data['connection'] as Map? ?? {});
+      final connection = Map<String, dynamic>.from(data['connection'] as Map? ?? {});
       setState(() {
-        _railwayConnection = connection;
-        _railwayTokenType =
-            connection['tokenType'] == 'project' ? 'project' : 'workspace';
-        if (_railwayProjectIdController.text.isEmpty) {
-          _railwayProjectIdController.text =
-              connection['projectId']?.toString() ?? '';
-        }
-        if (_railwayEnvironmentIdController.text.isEmpty) {
-          _railwayEnvironmentIdController.text =
-              connection['environmentId']?.toString() ?? '';
-        }
-        if (_railwayServiceIdController.text.isEmpty) {
-          _railwayServiceIdController.text =
-              connection['serviceId']?.toString() ?? '';
+        _cloudflareConnection = connection;
+        if (_cloudflareAccountIdController.text.isEmpty) {
+          _cloudflareAccountIdController.text = connection['accountId']?.toString() ?? '';
         }
       });
     } catch (error) {
-      if (mounted)
-        setState(() => _railwayConnectionError =
-            error.toString().replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _cloudflareConnectionError =
+          error.toString().replaceFirst('Exception: ', ''));
     } finally {
-      if (mounted) setState(() => _railwayConnectionLoading = false);
+      if (mounted) setState(() => _cloudflareConnectionLoading = false);
     }
   }
 
-  Future<void> _saveRailwayConnection() async {
-    final token = _railwayProjectTokenController.text.trim();
-    final projectId = _railwayProjectIdController.text.trim();
-    if (token.length < 12 ||
-        (_railwayTokenType == 'workspace' && projectId.isEmpty)) {
-      setState(() => _railwayConnectionError = _railwayTokenType == 'workspace'
-          ? 'أدخل رمز مساحة العمل ومعرّف المشروع'
-          : 'أدخل رمز المشروع');
+  Future<void> _saveCloudflareConnection() async {
+    final token = _cloudflareApiTokenController.text.trim();
+    final accountId = _cloudflareAccountIdController.text.trim();
+    if (token.length < 20 || !RegExp(r'^[a-fA-F0-9]{32}$').hasMatch(accountId)) {
+      setState(() => _cloudflareConnectionError = 'أدخل Cloudflare API Token ومعرّف الحساب المكوّن من 32 خانة');
       return;
     }
-    setState(() {
-      _railwayConnectionSaving = true;
-      _railwayConnectionError = '';
-    });
+    setState(() { _cloudflareConnectionSaving = true; _cloudflareConnectionError = ''; });
     try {
-      Future<http.Response> submit() => http
-          .put(
-            Uri.parse(_base + '/v1/platform/railway/connection'),
-            headers: _headers,
-            body: jsonEncode({
-              'projectToken': token,
-              'tokenType': _railwayTokenType,
-              'projectId': projectId,
-              'environmentId': _railwayEnvironmentIdController.text.trim(),
-              'serviceId': _railwayServiceIdController.text.trim(),
-            }),
-          )
-          .timeout(const Duration(seconds: 25));
+      Future<http.Response> submit() => http.put(
+        Uri.parse(_base + '/v1/platform/cloudflare/connection'),
+        headers: _headers,
+        body: jsonEncode({'apiToken': token, 'accountId': accountId}),
+      ).timeout(const Duration(seconds: 25));
       var result = await submit();
-      if (result.statusCode == 401 && await _refreshSession())
-        result = await submit();
+      if (result.statusCode == 401 && await _refreshSession()) result = await submit();
       final payload = result.body.isNotEmpty
-          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map)
-          : <String, dynamic>{};
+          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map) : <String, dynamic>{};
       if (result.statusCode != 200 || payload['connected'] != true) {
-        final code =
-            payload['error']?.toString() ?? result.statusCode.toString();
-        throw Exception('تعذر ربط Railway: ' + code);
+        throw Exception('تعذر ربط Cloudflare: ' + (payload['error']?.toString() ?? result.statusCode.toString()));
       }
-      _railwayProjectTokenController.clear();
-      await _loadRailwayConnection();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('تم التحقق من مشروع Railway وحفظ الربط المشفر')),
-        );
-      }
+      _cloudflareApiTokenController.clear();
+      await _loadCloudflareConnection();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم التحقق من حساب Cloudflare وحفظ الرمز مشفرًا على الخادم')));
     } catch (error) {
-      if (mounted)
-        setState(() => _railwayConnectionError =
-            error.toString().replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _cloudflareConnectionError =
+          error.toString().replaceFirst('Exception: ', ''));
     } finally {
-      if (mounted) setState(() => _railwayConnectionSaving = false);
+      if (mounted) setState(() => _cloudflareConnectionSaving = false);
     }
   }
 
-  Future<void> _runRailwayOperation(
-    String action, {
-    Map<String, dynamic> extra = const {},
-    bool requiresApproval = false,
-  }) async {
-    if (_railwayOperationBusy) return;
+  Future<void> _runCloudflareOperation(String action, {Map<String, dynamic> extra = const {}, bool requiresApproval = false}) async {
+    if (_cloudflareOperationBusy) return;
     var approved = false;
     if (requiresApproval) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('تأكيد تنفيذ عملية Railway'),
-          content: Text('سيُنفّذ BARQ Brain العملية: ' +
-              action +
-              '. راجع المشروع والبيئة والخدمة قبل الموافقة.'),
+          title: const Text('تأكيد عملية Cloudflare'),
+          content: Text('سيُنفّذ BARQ Brain العملية: $action. راجع الحساب والموارد قبل الموافقة.'),
           actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('إلغاء')),
-            FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('أوافق على التنفيذ')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('أوافق على التنفيذ')),
           ],
         ),
       );
       if (confirmed != true) return;
       approved = true;
     }
-    setState(() {
-      _railwayOperationBusy = true;
-      _railwayOperationError = '';
-    });
+    setState(() { _cloudflareOperationBusy = true; _cloudflareOperationError = ''; });
     try {
-      final args = <String, dynamic>{
-        'environmentId': _railwayEnvironmentIdController.text.trim(),
-        'serviceId': _railwayServiceIdController.text.trim(),
-        ...extra,
-      };
-      Future<http.Response> submit() => http
-          .post(
-            Uri.parse(_base + '/v1/platform/railway/operation'),
-            headers: _headers,
-            body: jsonEncode(
-                {'action': action, 'args': args, 'approved': approved}),
-          )
-          .timeout(const Duration(seconds: 30));
+      Future<http.Response> submit() => http.post(
+        Uri.parse(_base + '/v1/platform/cloudflare/operation'),
+        headers: _headers,
+        body: jsonEncode({'action': action, 'args': extra, 'approved': approved}),
+      ).timeout(const Duration(seconds: 30));
       var result = await submit();
-      if (result.statusCode == 401 && await _refreshSession())
-        result = await submit();
+      if (result.statusCode == 401 && await _refreshSession()) result = await submit();
       final payload = result.body.isNotEmpty
-          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map)
-          : <String, dynamic>{};
+          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map) : <String, dynamic>{};
       if (result.statusCode != 200 || payload['ok'] != true) {
-        throw Exception('تعذر تنفيذ العملية: ' +
-            (payload['error']?.toString() ?? result.statusCode.toString()));
+        throw Exception('تعذر تنفيذ العملية: ' + (payload['error']?.toString() ?? result.statusCode.toString()));
       }
-      if (mounted) setState(() => _railwayOperationResult = payload);
+      if (mounted) setState(() => _cloudflareOperationResult = payload);
     } catch (error) {
-      if (mounted)
-        setState(() => _railwayOperationError =
-            error.toString().replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _cloudflareOperationError =
+          error.toString().replaceFirst('Exception: ', ''));
     } finally {
-      if (mounted) setState(() => _railwayOperationBusy = false);
+      if (mounted) setState(() => _cloudflareOperationBusy = false);
     }
   }
 
-  Widget _railwayOperationsCard() {
-    final connected = _railwayConnection['connected'] == true;
-    final output = const JsonEncoder.withIndent('  ')
-        .convert(_railwayOperationResult['data'] ?? {});
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('عمليات Railway',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          const Text(
-              'عمليات القراءة لا تغيّر الموارد. كل تعديل يطلب موافقة صريحة قبل إرساله إلى Railway.',
-              style:
-                  TextStyle(color: Colors.white60, fontSize: 11, height: 1.4)),
-          const SizedBox(height: 10),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('project'),
-                child: const Text('بيانات المشروع')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('environments'),
-                child: const Text('البيئات')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('services'),
-                child: const Text('الخدمات')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('deployments'),
-                child: const Text('النشرات')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('variables'),
-                child: const Text('أسماء المتغيرات')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('service_instance'),
-                child: const Text('إعدادات الخدمة')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('metrics'),
-                child: const Text('الموارد والأداء')),
-          ]),
-          const SizedBox(height: 12),
-          TextField(
-              controller: _railwayDeploymentIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف النشر للسجلات أو إعادة التشغيل أو التراجع',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('deployment_logs', extra: {
-                          'deploymentId':
-                              _railwayDeploymentIdController.text.trim()
-                        }),
-                child: const Text('عرض السجلات')),
-            FilledButton.tonal(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('restart_deployment',
-                        extra: {
-                          'deploymentId':
-                              _railwayDeploymentIdController.text.trim()
-                        },
-                        requiresApproval: true),
-                child: const Text('إعادة تشغيل النشر')),
-            FilledButton.tonal(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () =>
-                        _runRailwayOperation('deploy', requiresApproval: true),
-                child: const Text('نشر الخدمة')),
-            FilledButton.tonal(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('redeploy',
-                        requiresApproval: true),
-                child: const Text('إعادة النشر')),
-            FilledButton.tonal(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('rollback_deployment',
-                        extra: {
-                          'deploymentId':
-                              _railwayDeploymentIdController.text.trim()
-                        },
-                        requiresApproval: true),
-                child: const Text('تراجع للنشر المحدد')),
-            FilledButton.tonal(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('stop_deployment',
-                        extra: {
-                          'deploymentId':
-                              _railwayDeploymentIdController.text.trim()
-                        },
-                        requiresApproval: true),
-                child: const Text('إيقاف النشر')),
-            FilledButton.tonal(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('cancel_deployment',
-                        extra: {
-                          'deploymentId':
-                              _railwayDeploymentIdController.text.trim()
-                        },
-                        requiresApproval: true),
-                child: const Text('إلغاء النشر الجاري')),
-          ]),
-          const Divider(height: 24),
-          TextField(
-              controller: _railwayEnvironmentNameController,
-              decoration: const InputDecoration(
-                  labelText: 'اسم البيئة', border: OutlineInputBorder())),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton.tonal(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('create_environment',
-                        extra: {
-                          'name': _railwayEnvironmentNameController.text.trim()
-                        },
-                        requiresApproval: true),
-                child: const Text('إنشاء بيئة')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('rename_environment',
-                        extra: {
-                          'name': _railwayEnvironmentNameController.text.trim()
-                        },
-                        requiresApproval: true),
-                child: const Text('تغيير اسم البيئة')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('delete_environment',
-                        requiresApproval: true),
-                child: const Text('حذف البيئة المحددة')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('environment_logs'),
-                child: const Text('سجلات البيئة')),
-          ]),
-          const Divider(height: 24),
-          TextField(
-              controller: _railwayProjectNameController,
-              decoration: const InputDecoration(
-                  labelText: 'اسم المشروع', border: OutlineInputBorder())),
-          OutlinedButton(
-              onPressed: !connected || _railwayOperationBusy
-                  ? null
-                  : () => _runRailwayOperation('rename_project',
-                      extra: {
-                        'name': _railwayProjectNameController.text.trim()
-                      },
-                      requiresApproval: true),
-              child: const Text('تغيير اسم المشروع')),
-          TextField(
-              controller: _railwayRepoController,
-              decoration: const InputDecoration(
-                  labelText: 'مستودع GitHub (owner/repo)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayBranchController,
-              decoration: const InputDecoration(
-                  labelText: 'فرع GitHub', border: OutlineInputBorder())),
-          OutlinedButton(
-              onPressed: !connected || _railwayOperationBusy
-                  ? null
-                  : () => _runRailwayOperation('connect_service',
-                      extra: {
-                        'repo': _railwayRepoController.text.trim(),
-                        'branch': _railwayBranchController.text.trim()
-                      },
-                      requiresApproval: true),
-              child: const Text('ربط الخدمة بمستودع GitHub')),
-          OutlinedButton(
-              onPressed: !connected || _railwayOperationBusy
-                  ? null
-                  : () => _runRailwayOperation('disconnect_service',
-                      requiresApproval: true),
-              child: const Text('فصل الخدمة عن GitHub')),
-          const Divider(height: 24),
-          TextField(
-              controller: _railwayServiceNameController,
-              decoration: const InputDecoration(
-                  labelText: 'اسم الخدمة أو الخدمة الجديدة',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayServiceImageController,
-              decoration: const InputDecoration(
-                  labelText: 'صورة Docker لإنشاء خدمة جديدة (اختياري)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton.tonal(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('create_service',
-                        extra: {
-                          'name': _railwayServiceNameController.text.trim(),
-                          'image': _railwayServiceImageController.text.trim()
-                        },
-                        requiresApproval: true),
-                child: const Text('إنشاء خدمة')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('rename_service',
-                        extra: {
-                          'name': _railwayServiceNameController.text.trim()
-                        },
-                        requiresApproval: true),
-                child: const Text('تغيير اسم الخدمة')),
-            OutlinedButton(
-                onPressed: !connected || _railwayOperationBusy
-                    ? null
-                    : () => _runRailwayOperation('delete_service',
-                        requiresApproval: true),
-                child: const Text('حذف الخدمة المحددة')),
-          ]),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayServiceStartCommandController,
-              decoration: const InputDecoration(
-                  labelText: 'أمر تشغيل الخدمة (اختياري)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayServiceRootDirectoryController,
-              decoration: const InputDecoration(
-                  labelText: 'مجلد الجذر (اختياري)',
-                  border: OutlineInputBorder())),
-          OutlinedButton(
-              onPressed: !connected || _railwayOperationBusy
-                  ? null
-                  : () {
-                      final settings = <String, dynamic>{};
-                      if (_railwayServiceStartCommandController.text
-                          .trim()
-                          .isNotEmpty) {
-                        settings['startCommand'] =
-                            _railwayServiceStartCommandController.text.trim();
-                      }
-                      if (_railwayServiceRootDirectoryController.text
-                          .trim()
-                          .isNotEmpty) {
-                        settings['rootDirectory'] =
-                            _railwayServiceRootDirectoryController.text.trim();
-                      }
-                      _runRailwayOperation('update_service_settings',
-                          extra: {'settings': settings},
-                          requiresApproval: true);
-                    },
-              child: const Text('تعديل إعدادات الخدمة')),
-          const Divider(height: 24),
-          OutlinedButton(
-              onPressed: !connected || _railwayOperationBusy
-                  ? null
-                  : () => _runRailwayOperation('service_instance_limits'),
-              child: const Text('حدود موارد الخدمة')),
-          OutlinedButton(
-              onPressed: !connected || _railwayOperationBusy
-                  ? null
-                  : () => _runRailwayOperation('domains'),
-              child: const Text('عرض نطاقات الخدمة')),
-          TextField(
-              controller: _railwayDomainPortController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: 'منفذ النطاق (اختياري)',
-                  border: OutlineInputBorder())),
-          OutlinedButton(
-              onPressed: !connected || _railwayOperationBusy
-                  ? null
-                  : () => _runRailwayOperation('create_service_domain',
-                      extra: {
-                        'targetPort': int.tryParse(
-                            _railwayDomainPortController.text.trim())
-                      },
-                      requiresApproval: true),
-              child: const Text('إنشاء نطاق Railway')),
-          const Divider(height: 24),
-          TextField(
-              controller: _railwayVariableNameController,
-              decoration: const InputDecoration(
-                  labelText: 'اسم المتغير', border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayVariableValueController,
-              obscureText: true,
-              decoration: const InputDecoration(
-                  labelText: 'قيمة المتغير (سرية)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-                child: FilledButton.tonal(
-                    onPressed: !connected || _railwayOperationBusy
-                        ? null
-                        : () => _runRailwayOperation('upsert_variable',
-                            extra: {
-                              'name':
-                                  _railwayVariableNameController.text.trim(),
-                              'value': _railwayVariableValueController.text
-                            },
-                            requiresApproval: true),
-                    child: const Text('حفظ المتغير'))),
-            const SizedBox(width: 8),
-            Expanded(
-                child: OutlinedButton(
-                    onPressed: !connected || _railwayOperationBusy
-                        ? null
-                        : () => _runRailwayOperation('delete_variable',
-                            extra: {
-                              'name': _railwayVariableNameController.text.trim()
-                            },
-                            requiresApproval: true),
-                    child: const Text('حذف المتغير'))),
-          ]),
-          if (_railwayOperationBusy) const LinearProgressIndicator(),
-          if (_railwayOperationError.isNotEmpty)
-            Text(_railwayOperationError,
-                style:
-                    const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
-          if (_railwayOperationResult.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text('نتيجة العملية: ${_railwayOperationResult['action'] ?? ''}',
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-            SelectableText(output,
-                style: const TextStyle(fontSize: 11, color: Colors.white70)),
-          ],
-        ]),
-      ),
-    );
-  }
-
-  Future<void> _disconnectRailway() async {
+  Future<void> _disconnectCloudflare() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('فصل Railway'),
-        content: const Text(
-            'سيتم حذف رمز الربط المشفر من BARQ Admin. لن يتم حذف مشروعك أو خدماته.'),
+        title: const Text('فصل ربط Cloudflare'),
+        content: const Text('سيُحذف الرمز المشفر من BARQ Admin فقط، ولن تُحذف موارد Cloudflare.'),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('إلغاء')),
-          FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('فصل الربط')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('فصل الربط')),
         ],
       ),
     );
     if (confirmed != true) return;
     try {
-      var result = await http
-          .delete(
-            Uri.parse(_base + '/v1/platform/railway/connection'),
-            headers: _headers,
-          )
+      var result = await http.delete(Uri.parse(_base + '/v1/platform/cloudflare/connection'), headers: _headers)
           .timeout(const Duration(seconds: 20));
       if (result.statusCode == 401 && await _refreshSession()) {
-        result = await http
-            .delete(Uri.parse(_base + '/v1/platform/railway/connection'),
-                headers: _headers)
+        result = await http.delete(Uri.parse(_base + '/v1/platform/cloudflare/connection'), headers: _headers)
             .timeout(const Duration(seconds: 20));
       }
       if (result.statusCode != 200) throw Exception('تعذر فصل الربط');
-      await _loadRailwayConnection();
-      if (mounted) setState(() => _railwayConnection = {'connected': false});
+      await _loadCloudflareConnection();
+      if (mounted) setState(() => _cloudflareConnection = {'connected': false});
     } catch (error) {
-      if (mounted)
-        setState(() => _railwayConnectionError =
-            error.toString().replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _cloudflareConnectionError =
+          error.toString().replaceFirst('Exception: ', ''));
     }
   }
 
-  Widget _railwayConnectionCard() {
-    final connected = _railwayConnection['connected'] == true;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('ربط Railway وإدارة المشروع',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          Text(
-            connected
-                ? 'المشروع المرتبط: ${_railwayConnection['projectName'] ?? _railwayConnection['projectId']}'
-                : 'اربط رمز Project Token الخاص بمشروع BARQ Preview. يُرسل إلى الخادم مباشرة ويُحفظ مشفرًا، ولا يُحفظ في الهاتف.',
-            style: const TextStyle(
-                color: Colors.white60, fontSize: 12, height: 1.4),
-          ),
-          if (_railwayConnectionLoading) const LinearProgressIndicator(),
-          const SizedBox(height: 10),
-          TextField(
-              controller: _railwayProjectIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف مشروع Railway',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayEnvironmentIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف البيئة (اختياري)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayServiceIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف الخدمة (اختياري)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            key: ValueKey(_railwayTokenType),
-            initialValue: _railwayTokenType,
-            decoration: const InputDecoration(
-                labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
-            items: const [
-              DropdownMenuItem(
-                  value: 'workspace',
-                  child: Text('رمز مساحة العمل — إدارة أوسع')),
-              DropdownMenuItem(
-                  value: 'project',
-                  child: Text('رمز المشروع — بيئة واحدة ونشر وسجلات')),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _railwayTokenType = value);
-            },
-          ),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayProjectTokenController,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: InputDecoration(
-                  labelText: _railwayTokenType == 'project'
-                      ? 'Project Token'
-                      : 'Workspace Token',
-                  border: const OutlineInputBorder())),
-          const Text(
-              'لإدارة إعدادات المشروع والخدمات استخدم رمز مساحة العمل. يظل BARQ Admin مقيدًا بمعرّف المشروع الذي تختاره. رمز المشروع محدود ببيئة واحدة ولا يدعم كل عمليات الإدارة.',
-              style:
-                  TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
-          if (_railwayConnectionError.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(_railwayConnectionError,
-                style:
-                    const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
-          ],
-          const SizedBox(height: 10),
-          FilledButton.icon(
-            onPressed: _railwayConnectionSaving ? null : _saveRailwayConnection,
-            icon: _railwayConnectionSaving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.link),
-            label: Text(_railwayConnectionSaving
-                ? 'جارٍ التحقق والربط'
-                : 'تحقق من الرمز واربط المشروع'),
-          ),
-          if (connected)
-            TextButton.icon(
-              onPressed: _railwayConnectionSaving ? null : _disconnectRailway,
-              icon: const Icon(Icons.link_off),
-              label: const Text('فصل الرمز من التطبيق'),
-            ),
-          const Text(
-            'الربط مشفر على الخادم. يمكنك قراءة إعدادات المشروع والخدمات والسجلات والموارد، وإجراء التعديلات بعد تأكيدك. لا تظهر قيم المتغيرات السرية في التطبيق.',
-            style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
-          ),
+  Widget _cloudflareConnectionCard() {
+    final connected = _cloudflareConnection['connected'] == true;
+    final output = const JsonEncoder.withIndent('  ').convert(_cloudflareOperationResult['data'] ?? {});
+    return Card(child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Cloudflare — مركز البنية التحتية',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        const Text('Cloudflare هو الأساس الوحيد لتشغيل BARQ وBARQ Admin وBARQ Brain. تُحفظ مفاتيح الربط مشفرة على الخادم.',
+          style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4)),
+        if (_cloudflareConnectionLoading) const LinearProgressIndicator(),
+        const SizedBox(height: 10),
+        TextField(controller: _cloudflareAccountIdController,
+          decoration: const InputDecoration(labelText: 'معرّف حساب Cloudflare', border: OutlineInputBorder())),
+        const SizedBox(height: 8),
+        TextField(controller: _cloudflareApiTokenController, obscureText: true,
+          enableSuggestions: false, autocorrect: false,
+          decoration: const InputDecoration(labelText: 'Cloudflare API Token', border: OutlineInputBorder())),
+        if (_cloudflareConnectionError.isNotEmpty)
+          Text(_cloudflareConnectionError, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+        const SizedBox(height: 8),
+        FilledButton.icon(onPressed: _cloudflareConnectionSaving ? null : _saveCloudflareConnection,
+          icon: _cloudflareConnectionSaving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link),
+          label: Text(_cloudflareConnectionSaving ? 'جارٍ التحقق والربط' : 'تحقق من الحساب واربط Cloudflare')),
+        if (connected) TextButton.icon(onPressed: _cloudflareConnectionSaving ? null : _disconnectCloudflare,
+          icon: const Icon(Icons.link_off), label: const Text('فصل الرمز من التطبيق')),
+        if (connected) Text('الحساب المرتبط: ${_cloudflareConnection['accountName'] ?? _cloudflareConnection['accountId'] ?? ''}',
+          style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        const Divider(height: 24),
+        const Text('إدارة موارد Cloudflare', style: TextStyle(fontWeight: FontWeight.w700)),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('account'), child: const Text('الحساب')),
+          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('workers'), child: const Text('Workers')),
+          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('d1_databases'), child: const Text('قواعد D1')),
+          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('r2_buckets'), child: const Text('مخازن R2')),
+          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('ai_models'), child: const Text('نماذج Workers AI')),
         ]),
-      ),
-    );
+        if (_cloudflareOperationBusy) const LinearProgressIndicator(),
+        if (_cloudflareOperationError.isNotEmpty) Text(_cloudflareOperationError,
+          style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+        if (_cloudflareOperationResult.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('نتيجة: ${_cloudflareOperationResult['action'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          SelectableText(output, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+        ],
+      ]),
+    ));
   }
 
   Future<void> _loadPlatformConfiguration() async {
@@ -1968,8 +1454,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     final ownerAccess = Map<String, dynamic>.from(
       _platformConfiguration['ownerAccess'] as Map? ?? {},
     );
-    final railwayManagement = Map<String, dynamic>.from(
-      _platformConfiguration['railwayManagement'] as Map? ?? {},
+    final cloudflareManagement = Map<String, dynamic>.from(
+      _platformConfiguration['cloudflareManagement'] as Map? ?? {},
     );
     final healthDetails = Map<String, dynamic>.from(
       _platformHealth['adminDatabase'] as Map? ?? {},
@@ -1980,8 +1466,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     final queueHealth = Map<String, dynamic>.from(
       _platformHealth['taskQueue'] as Map? ?? {},
     );
-    final railwayHealth = Map<String, dynamic>.from(
-      _platformHealth['railway'] as Map? ?? {},
+    final barqApiHealth = Map<String, dynamic>.from(
+      _platformHealth['barqApi'] as Map? ?? {},
     );
     final deploymentHealth = Map<String, dynamic>.from(
       _platformHealth['deployment'] as Map? ?? {},
@@ -2085,11 +1571,11 @@ class _AdminHomePageState extends State<AdminHomePage>
               Icons.psychology_outlined),
           metric('طابور المهام', healthLabel(queueHealth['status']),
               Icons.queue_outlined),
-          metric('اتصال Railway', healthLabel(railwayHealth['status']),
+          metric('اتصال خادم BARQ على Cloudflare', healthLabel(barqApiHealth['status']),
               Icons.cloud_done_outlined),
-          if ((railwayHealth['reason'] ?? '').toString().isNotEmpty)
+          if ((barqApiHealth['reason'] ?? '').toString().isNotEmpty)
             Text(
-              'تفاصيل فحص Railway: ' + railwayHealth['reason'].toString(),
+              'تفاصيل فحص خادم BARQ: ' + barqApiHealth['reason'].toString(),
               style: const TextStyle(color: Colors.white54, fontSize: 10),
             ),
           metric('حالة النشر', healthLabel(deploymentHealth['status']),
@@ -2104,7 +1590,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             style: const TextStyle(color: Colors.white54, fontSize: 10),
           ),
           const Text(
-            'يُفحص اتصال Railway عبر طلب قراءة فقط إلى مسار الجاهزية. لا يتم تعديل النشر أو إعادة تشغيل الخدمة تلقائيًا.',
+            'يُفحص خادم BARQ عبر مسار الجاهزية على Cloudflare دون تنفيذ نشر أو تعديل تلقائي.',
             style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
           ),
         ],
@@ -2138,34 +1624,23 @@ class _AdminHomePageState extends State<AdminHomePage>
               configured(ownerAccess['ownerIdentityConfigured']),
               Icons.verified_user_outlined),
           const SizedBox(height: 12),
-          const Text('إدارة Railway',
+          const Text('إدارة Cloudflare',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          metric(
-              'بيانات مشروع Railway',
-              railwayManagement['projectIdConfigured'] == true &&
-                      railwayManagement['environmentIdConfigured'] == true &&
-                      railwayManagement['serviceIdConfigured'] == true
-                  ? 'مهيأة'
-                  : 'غير مكتملة',
+          metric('حساب Cloudflare', cloudflareManagement['accountConfigured'] == true ? 'مرتبط' : 'غير مرتبط',
               Icons.cloud_outlined),
-          metric(
-              'صلاحية إدارة Railway',
-              railwayManagement['apiTokenConfigured'] == true
-                  ? 'متصلة'
-                  : 'غير متصلة؛ يلزم رمز خادم',
-              Icons.admin_panel_settings_outlined),
-          metric(
-              'فحص جاهزية Railway',
-              configured(railwayManagement['readOnlyHealthProbeAvailable']),
-              Icons.health_and_safety_outlined),
+          metric('Workers', configured(cloudflareManagement['workersBindingConfigured']),
+              Icons.cloud_queue_outlined),
+          metric('قاعدة D1', configured(cloudflareManagement['databaseBindingConfigured']),
+              Icons.storage_outlined),
+          metric('تخزين الوسائط', configured(cloudflareManagement['mediaBucketConfigured']),
+              Icons.perm_media_outlined),
           metric(
               'سر التوقيع',
               configured(ownerAccess['signingSecretConfigured']),
               Icons.lock_outline),
         ],
         const SizedBox(height: 14),
-        if (_token.isNotEmpty) _railwayConnectionCard(),
-        if (_token.isNotEmpty) _railwayOperationsCard(),
+        if (_token.isNotEmpty) _cloudflareConnectionCard(),
         if (_token.isNotEmpty) _namedAiProviderSettingsCard(),
         const SizedBox(height: 14),
         const Text('سجل الحوادث التشغيلية',
@@ -3895,7 +3370,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                                               SizedBox(width: 7),
                                               Expanded(
                                                 child: Text(
-                                                  'اتصال خادم الإدارة بـGroq غير متاح. VPN الهاتف وحده لا يغيّر اتصال الخادم؛ يلزم مسار VPN على Railway. سيبقى Gemini وبقية التطبيق متاحين.',
+                                                  'اتصال خادم الإدارة بـGroq غير متاح. VPN الهاتف وحده لا يغيّر اتصال الخادم؛ يلزم مسار خروج شبكي متاح من Cloudflare. سيبقى Gemini وبقية التطبيق متاحين.',
                                                   style: TextStyle(
                                                       color:
                                                           Colors.orangeAccent,
