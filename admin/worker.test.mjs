@@ -2587,7 +2587,7 @@ test("Cloudflare destructive approvals are resource-bound and owner-audited", ()
     preview: {
       summary: "Delete Cloudflare Worker", target: "BARQ Cloudflare account",
       impact: "Remove worker", environment: "external", provider: "cloudflare",
-      action: "delete_worker", args: { workerName: "barq", unexpected: "ignored" }
+      action: "delete_worker", args: { workerName: "../other" }
     }
   }).ok, false);
 });
