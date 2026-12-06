@@ -1,10 +1,17 @@
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
-const ID_PATTERN = /^[a-f0-9]{32}$/i;
+const ACCOUNT_ID_PATTERN = /^[a-f0-9]{32}$/i;
+const DATABASE_ID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 
-function requireId(value, label) {
-  if (typeof value !== "string" || !ID_PATTERN.test(value)) {
-    throw new TypeError("invalid_" + label);
+function requireAccountId(value) {
+  if (typeof value !== "string" || !ACCOUNT_ID_PATTERN.test(value)) {
+    throw new TypeError("invalid_account_id");
+  }
+  return value;
+}
+function requireDatabaseId(value) {
+  if (typeof value !== "string" || !DATABASE_ID_PATTERN.test(value)) {
+    throw new TypeError("invalid_database_id");
   }
   return value;
 }
@@ -22,9 +29,9 @@ function requireName(value, label) {
  * secrets and raw account tokens never leave the server.
  */
 export function buildCloudflareOperation(action, args = {}, connection = {}) {
-  const accountId = requireId(connection.account_id || connection.accountId, "account_id");
+  const accountId = requireAccountId(connection.account_id || connection.accountId);
   const workerName = args.workerName ? requireName(args.workerName, "worker_name") : "";
-  const databaseId = args.databaseId ? requireId(args.databaseId, "database_id") : "";
+  const databaseId = args.databaseId ? requireDatabaseId(args.databaseId) : "";
   const bucketName = args.bucketName ? requireName(args.bucketName, "bucket_name") : "";
   switch (action) {
     case "account":
