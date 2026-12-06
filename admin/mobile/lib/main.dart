@@ -99,6 +99,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _namedAiProviderSaving = false;
   String _namedAiProviderError = '';
   final TextEditingController _railwayProjectTokenController = TextEditingController();
+  String _railwayTokenType = "workspace";
   final TextEditingController _railwayProjectIdController = TextEditingController();
   final TextEditingController _railwayEnvironmentIdController = TextEditingController();
   final TextEditingController _railwayServiceIdController = TextEditingController();
@@ -845,6 +846,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         headers: _headers,
         body: jsonEncode({
           'projectToken': token,
+          'tokenType': _railwayTokenType,
           'projectId': projectId,
           'environmentId': _railwayEnvironmentIdController.text.trim(),
           'serviceId': _railwayServiceIdController.text.trim(),
@@ -1145,9 +1147,22 @@ class _AdminHomePageState extends State<AdminHomePage>
           TextField(controller: _railwayServiceIdController,
             decoration: const InputDecoration(labelText: 'معرّف الخدمة (اختياري)', border: OutlineInputBorder())),
           const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: _railwayTokenType,
+            decoration: const InputDecoration(labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
+            items: const [
+              DropdownMenuItem(value: 'workspace', child: Text('رمز مساحة العمل — إدارة أوسع')),
+              DropdownMenuItem(value: 'project', child: Text('رمز المشروع — بيئة واحدة ونشر وسجلات')),
+            ],
+            onChanged: (value) { if (value != null) setState(() => _railwayTokenType = value); },
+          ),
+          const SizedBox(height: 8),
           TextField(controller: _railwayProjectTokenController, obscureText: true,
             enableSuggestions: false, autocorrect: false,
-            decoration: const InputDecoration(labelText: 'Project Token', border: OutlineInputBorder())),
+            decoration: InputDecoration(labelText: _railwayTokenType == 'project' ? 'Project Token' : 'Workspace Token',
+              border: const OutlineInputBorder())),
+          const Text('لإدارة إعدادات المشروع والخدمات استخدم رمز مساحة العمل. يظل BARQ Admin مقيدًا بمعرّف المشروع الذي تختاره. رمز المشروع محدود ببيئة واحدة ولا يدعم كل عمليات الإدارة.',
+            style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
           if (_railwayConnectionError.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(_railwayConnectionError, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
