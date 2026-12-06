@@ -1,0 +1,157 @@
+const ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
+const VARIABLE_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+const SERVICE_SETTING_FIELDS = new Set([
+  "startCommand", "buildCommand", "rootDirectory", "healthcheckPath",
+  "numReplicas", "restartPolicyType", "restartPolicyMaxRetries"
+]);
+
+export function buildRailwayOperation(action, args = {}, connection = {}) {
+  const projectId = connection.project_id || connection.projectId;
+  const environmentId = args.environmentId || connection.environment_id || connection.environmentId;
+  const serviceId = args.serviceId || connection.service_id || connection.serviceId;
+  const deploymentId = args.deploymentId;
+  const requireId = (value, label) => {
+    if (typeof value !== "string" || !ID_PATTERN.test(value)) {
+      throw new TypeError("invalid_" + label);
+    }
+    return value;
+  };
+  const requireText = (value, label, max = 512) => {
+    if (typeof value !== "string" || !value.trim() || value.length > max) {
+      throw new TypeError("invalid_" + label);
+    }
+    return value.trim();
+  };
+  const project = requireId(projectId, "project_id");
+  switch (action) {
+    case "project":
+      return { query: "query BarqProject($id: String!) { project(id: $id) { id name } }",
+        variables: { id: project }, mutating: false };
+    case "environments":
+      return { query: "query BarqEnvironments($id: String!) { project(id: $id) { id name environments { edges { node { id name } } } } }",
+        variables: { id: project }, mutating: false };
+    case "services":
+      return { query: "query BarqServices($id: String!) { project(id: $id) { id name services { edges { node { id name } } } } }",
+        variables: { id: project }, mutating: false };
+    case "deployments": {
+      const sid = requireId(serviceId, "service_id");
+      return { query: "query BarqDeployments($input: DeploymentListInput!) { deployments(input: $input, first: 20) { edges { node { id status createdAt } } } }",
+        variables: { input: { projectId: project, serviceId: sid } }, mutating: false };
+    }
+    case "deployment_logs": {
+      const did = requireId(deploymentId, "deployment_id");
+      const limit = Number.isSafeInteger(args.limit) ? Math.max(1, Math.min(200, args.limit)) : 100;
+      return { query: "query BarqDeploymentLogs($deploymentId: String!, $limit: Int) { deploymentLogs(deploymentId: $deploymentId, limit: $limit) { timestamp message severity } }",
+        variables: { deploymentId: did, limit }, mutating: false };
+    }
+    case "variables": {
+      const eid = requireId(environmentId, "environment_id");
+      const sid = requireId(serviceId, "service_id");
+      return { query: "query BarqVariables($projectId: String!, $environmentId: String!, $serviceId: String) { variables(projectId: $projectId, environmentId: $environmentId, serviceId: $serviceId) }",
+        variables: { projectId: project, environmentId: eid, serviceId: sid }, mutating: false,
+        redactVariables: true };
+    }
+    case "upsert_variable": {
+      const eid = requireId(environmentId, "environment_id");
+      const sid = requireId(serviceId, "service_id");
+      const name = requireText(args.name, "variable_name", 128);
+      if (!VARIABLE_PATTERN.test(name)) throw new TypeError("invalid_variable_name");
+      const value = requireText(args.value, "variable_value", 8192);
+      return { query: "mutation BarqVariableUpsert($input: VariableUpsertInput!) { variableUpsert(input: $input) }",
+        variables: { input: { projectId: project, environmentId: eid, serviceId: sid, name, value, skipDeploys: true } },
+        mutating: true, actionDetails: { name, valueChanged: true } };
+    }
+    case "delete_variable": {
+      const eid = requireId(environmentId, "environment_id");
+      const sid = requireId(serviceId, "service_id");
+      const name = requireText(args.name, "variable_name", 128);
+      if (!VARIABLE_PATTERN.test(name)) throw new TypeError("invalid_variable_name");
+      return { query: "mutation BarqVariableDelete($input: VariableDeleteInput!) { variableDelete(input: $input) }",
+        variables: { input: { projectId: project, environmentId: eid, serviceId: sid, name } },
+        mutating: true, destructive: true, actionDetails: { name } };
+    }
+    case "deploy":
+    case "redeploy": {
+      const eid = requireId(environmentId, "environment_id");
+      const sid = requireId(serviceId, "service_id");
+      const field = action === "deploy" ? "serviceInstanceDeploy" : "serviceInstanceRedeploy";
+      return { query: "mutation BarqServiceAction($serviceId: String!, $environmentId: String!) { " +
+          field + "(serviceId: $serviceId, environmentId: $environmentId) }",
+        variables: { serviceId: sid, environmentId: eid }, mutating: true,
+        actionDetails: { serviceId: sid, environmentId: eid } };
+    }
+    case "restart_deployment": {
+      const did = requireId(deploymentId, "deployment_id");
+      return { query: "mutation BarqDeploymentRestart($id: String!) { deploymentRestart(id: $id) }",
+        variables: { id: did }, mutating: true, actionDetails: { deploymentId: did } };
+    }
+    case "rename_service": {
+      const sid = requireId(serviceId, "service_id");
+      const name = requireText(args.name, "service_name", 120);
+      return { query: "mutation BarqServiceRename($id: String!, $input: ServiceUpdateInput!) { serviceUpdate(id: $id, input: $input) { id name } }",
+        variables: { id: sid, input: { name } }, mutating: true,
+        actionDetails: { serviceId: sid, name } };
+    }
+    case "update_service_settings": {
+      const sid = requireId(serviceId, "service_id");
+      const eid = requireId(environmentId, "environment_id");
+      if (!args.settings || typeof args.settings !== "object" || Array.isArray(args.settings)) {
+        throw new TypeError("invalid_service_settings");
+      }
+      const settings = {};
+      for (const [key, value] of Object.entries(args.settings)) {
+        if (!SERVICE_SETTING_FIELDS.has(key)) throw new TypeError("unsupported_service_setting");
+        if (typeof value !== "string" && !Number.isSafeInteger(value)) {
+          throw new TypeError("invalid_service_setting_value");
+        }
+        if (String(value).length > 512) throw new TypeError("invalid_service_setting_value");
+        settings[key] = value;
+      }
+      if (!Object.keys(settings).length) throw new TypeError("empty_service_settings");
+      return { query: "mutation BarqServiceInstanceUpdate($serviceId: String!, $environmentId: String!, $input: ServiceInstanceUpdateInput!) { serviceInstanceUpdate(serviceId: $serviceId, environmentId: $environmentId, input: $input) }",
+        variables: { serviceId: sid, environmentId: eid, input: settings }, mutating: true,
+        actionDetails: { serviceId: sid, environmentId: eid, changedFields: Object.keys(settings) } };
+    }
+    case "delete_service": {
+      const sid = requireId(serviceId, "service_id");
+      return { query: "mutation BarqServiceDelete($id: String!) { serviceDelete(id: $id) }",
+        variables: { id: sid }, mutating: true, destructive: true,
+        actionDetails: { serviceId: sid } };
+    }
+    default:
+      throw new TypeError("unsupported_railway_operation");
+  }
+}
+
+export async function runRailwayOperation({
+  token, connection, action, args = {}, approved = false, fetchImpl = fetch
+}) {
+  const operation = buildRailwayOperation(action, args, connection);
+  if (operation.mutating && approved !== true) {
+    return { ok: false, error: "owner_approval_required", requiresApproval: true };
+  }
+  const upstream = await fetchImpl("https://backboard.railway.com/graphql/v2", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ query: operation.query, variables: operation.variables }),
+    redirect: "error",
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!upstream.ok) {
+    return { ok: false, error: upstream.status === 401 || upstream.status === 403
+      ? "railway_token_rejected" : "railway_api_unavailable", status: upstream.status };
+  }
+  const payload = await upstream.json();
+  if (Array.isArray(payload?.errors) && payload.errors.length) {
+    return { ok: false, error: "railway_operation_rejected",
+      details: payload.errors.slice(0, 3).map(item => ({
+        code: typeof item?.extensions?.code === "string" ? item.extensions.code.slice(0, 80) : "graphql_error"
+      })) };
+  }
+  let data = payload?.data ?? null;
+  if (operation.redactVariables && data?.variables && typeof data.variables === "object") {
+    data = { variables: Object.keys(data.variables).sort().map(name => ({ name, valueHidden: true })) };
+  }
+  return { ok: true, action, data, mutating: operation.mutating,
+    destructive: operation.destructive === true };
+}
