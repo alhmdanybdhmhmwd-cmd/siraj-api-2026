@@ -65,8 +65,7 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     await mkdir(migrationDirectory);
     for (const name of [
       "0019_ai_provider_secrets.sql",
-      "0020_brain_gemini_groq_credentials.sql",
-      "0021_remove_legacy_openai_provider.sql"
+      "0020_brain_gemini_groq_credentials.sql"
     ]) {
       const migration = await readFile(
         new URL("../admin/migrations/" + name, import.meta.url),
@@ -76,10 +75,25 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     }
     const first = await applyAdminPreviewMigrations(client, migrationDirectory);
     const second = await applyAdminPreviewMigrations(client, migrationDirectory);
-    assert.equal(first, 3);
-    assert.equal(second, 3);
-    const legacyColumns = await client.execute("PRAGMA table_info(admin_ai_provider_secrets)");
-    assert.equal(legacyColumns.rows.length, 0, "retired OpenAI credential table must be dropped");
+    assert.equal(first, 2);
+    assert.equal(second, 2);
+    await client.execute("INSERT INTO admin_workspaces (id, owner_subject) VALUES ('workspace-legacy', 'owner-legacy')");
+    await client.execute({
+      sql: "INSERT INTO admin_ai_provider_secrets (workspace_id, provider, ciphertext, nonce, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)",
+      args: ["workspace-legacy", "openai_compatible", "legacy-ciphertext", "legacy-nonce", "owner-legacy", "owner-legacy"]
+    });
+    const retirementMigration = await readFile(
+      new URL("../admin/migrations/0021_remove_legacy_openai_provider.sql", import.meta.url),
+      "utf8"
+    );
+    await writeFile(join(migrationDirectory, "0021_remove_legacy_openai_provider.sql"), retirementMigration);
+    const retired = await applyAdminPreviewMigrations(client, migrationDirectory);
+    const repeated = await applyAdminPreviewMigrations(client, migrationDirectory);
+    assert.equal(retired, 1);
+    assert.equal(repeated, 1);
+    const legacy = await client.execute("SELECT ciphertext, nonce FROM admin_ai_provider_secrets WHERE workspace_id = ?", ["workspace-legacy"]);
+    assert.equal(legacy.rows.length, 1, "retired provider credential history must be preserved");
+    assert.equal(legacy.rows[0].ciphertext, "legacy-ciphertext");
     const columns = await client.execute("PRAGMA table_info(admin_ai_provider_credentials)");
     assert.ok(columns.rows.some(row => row.name === "provider"));
     assert.ok(columns.rows.some(row => row.name === "ciphertext"));
