@@ -2538,3 +2538,17 @@ test("Guardian GitHub device linking is owner-authenticated, repository-fixed, a
   assert.match(source, /guardian_github_credentials/);
   assert.match(source, /GITHUB_APP_USER_ACCESS_TOKEN/);
 });
+
+test("Railway connection enforces project-token scope and selects auth header by token type", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (url.pathname === "/v1/platform/railway/connection" && request.method === "PUT")');
+  const end = source.indexOf('if (url.pathname === "/v1/platform/railway/connection" && request.method === "DELETE")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /projectToken \{ projectId environmentId \}/);
+  assert.match(route, /"Project-Access-Token": railwayToken/);
+  assert.match(route, /"Authorization": "Bearer " \+ railwayToken/);
+  assert.match(route, /railway_project_token_scope_mismatch/);
+  assert.match(route, /token_type/);
+  assert.doesNotMatch(route, /console\.log\([^)]*railwayToken/);
+});
