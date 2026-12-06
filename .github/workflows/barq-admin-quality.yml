@@ -74,12 +74,14 @@ jobs:
           db.executescript(Path("admin/migrations/0019_ai_provider_secrets.sql").read_text())
           db.executescript(Path("admin/migrations/0020_brain_gemini_groq_credentials.sql").read_text())
           db.executescript(Path("admin/migrations/0021_remove_legacy_openai_provider.sql").read_text())
+          db.executescript(Path("admin/migrations/0022_guardian_github_device_authorization.sql").read_text())
+          db.executescript(Path("admin/migrations/0023_railway_project_credentials.sql").read_text())
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
           names = {row[0] for row in db.execute(
               "SELECT name FROM sqlite_master WHERE type IN ('table','trigger')"
           )}
           required = {
-              "admin_workspaces", "admin_tasks", "admin_task_checkpoints",
+              "admin_workspaces", "admin_guardian_github_credentials", "admin_guardian_github_device_sessions", "admin_railway_credentials", "admin_tasks", "admin_task_checkpoints",
               "admin_approvals", "admin_audit_events", "admin_project_knowledge",
               "admin_audit_no_update", "admin_audit_no_delete", "admin_owner_devices",
               "admin_owner_sessions", "admin_oidc_nonce_uses", "admin_auth_rate_limits",
