@@ -106,6 +106,9 @@ class _AdminHomePageState extends State<AdminHomePage>
   final TextEditingController _railwayVariableValueController = TextEditingController();
   final TextEditingController _railwayDeploymentIdController = TextEditingController();
   final TextEditingController _railwayServiceNameController = TextEditingController();
+  final TextEditingController _railwayServiceImageController = TextEditingController();
+  final TextEditingController _railwayServiceStartCommandController = TextEditingController();
+  final TextEditingController _railwayServiceRootDirectoryController = TextEditingController();
   Map<String, dynamic> _railwayOperationResult = {};
   bool _railwayOperationBusy = false;
   String _railwayOperationError = '';
@@ -244,6 +247,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     _railwayVariableValueController.dispose();
     _railwayDeploymentIdController.dispose();
     _railwayServiceNameController.dispose();
+    _railwayServiceImageController.dispose();
+    _railwayServiceStartCommandController.dispose();
+    _railwayServiceRootDirectoryController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     _brainChatController.dispose();
@@ -953,6 +959,39 @@ class _AdminHomePageState extends State<AdminHomePage>
             FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('redeploy', requiresApproval: true),
               child: const Text('إعادة النشر')),
           ]),
+          const Divider(height: 24),
+          TextField(controller: _railwayServiceNameController,
+            decoration: const InputDecoration(labelText: 'اسم الخدمة أو الخدمة الجديدة', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: _railwayServiceImageController,
+            decoration: const InputDecoration(labelText: 'صورة Docker لإنشاء خدمة جديدة (اختياري)', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'create_service', extra: {'name': _railwayServiceNameController.text.trim(), 'image': _railwayServiceImageController.text.trim()},
+              requiresApproval: true), child: const Text('إنشاء خدمة')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'rename_service', extra: {'name': _railwayServiceNameController.text.trim()}, requiresApproval: true),
+              child: const Text('تغيير اسم الخدمة')),
+            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
+              'delete_service', requiresApproval: true), child: const Text('حذف الخدمة المحددة')),
+          ]),
+          const SizedBox(height: 8),
+          TextField(controller: _railwayServiceStartCommandController,
+            decoration: const InputDecoration(labelText: 'أمر تشغيل الخدمة (اختياري)', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: _railwayServiceRootDirectoryController,
+            decoration: const InputDecoration(labelText: 'مجلد الجذر (اختياري)', border: OutlineInputBorder())),
+          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () {
+            final settings = <String, dynamic>{};
+            if (_railwayServiceStartCommandController.text.trim().isNotEmpty) {
+              settings['startCommand'] = _railwayServiceStartCommandController.text.trim();
+            }
+            if (_railwayServiceRootDirectoryController.text.trim().isNotEmpty) {
+              settings['rootDirectory'] = _railwayServiceRootDirectoryController.text.trim();
+            }
+            _runRailwayOperation('update_service_settings', extra: {'settings': settings}, requiresApproval: true);
+          }, child: const Text('تعديل إعدادات الخدمة')),
           const Divider(height: 24),
           TextField(controller: _railwayVariableNameController,
             decoration: const InputDecoration(labelText: 'اسم المتغير', border: OutlineInputBorder)),
