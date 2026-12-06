@@ -20,6 +20,10 @@ workerSource = workerSource.replace(
   'import { handleResumableMediaUpload, cleanupExpiredUploadSessions } from "./media_multipart_routes.js";',
   'const handleResumableMediaUpload = async () => null; const cleanupExpiredUploadSessions = async () => ({ expired: 0 });'
 );
+workerSource = workerSource.replace(
+  'import { handleResumableMediaUpload, cleanupExpiredUploadSessions } from "./media_multipart_routes.js";',
+  'const handleResumableMediaUpload = async () => null; const cleanupExpiredUploadSessions = async () => ({ expired: 0 });'
+);
 const workerModulePath = `/tmp/barq-health-worker-${process.pid}.mjs`;
 await writeFile(workerModulePath, workerSource, "utf8");
 const workerModule = await import(pathToFileURL(workerModulePath).href);
