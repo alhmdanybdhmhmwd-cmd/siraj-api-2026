@@ -126,3 +126,16 @@ test("Railway metrics accept only known measurement names", () => {
   assert.deepEqual(operation.variables.measurements, ["CPU_USAGE"]);
   assert.equal(operation.mutating, false);
 });
+
+test("Railway variable redaction also handles JSON-encoded scalar responses", async () => {
+  const secret = "postgres://do-not-return";
+  const result = await runRailwayOperation({
+    token: "railway-project-token-value", connection, action: "variables",
+    fetchImpl: async () => new Response(JSON.stringify({
+      data: { variables: JSON.stringify({ DATABASE_URL: secret }) }
+    }), { status: 200, headers: { "content-type": "application/json" } })
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data.variables, [{ name: "DATABASE_URL", valueHidden: true }]);
+  assert.equal(JSON.stringify(result).includes(secret), false);
+});
