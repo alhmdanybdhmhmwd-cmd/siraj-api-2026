@@ -19,7 +19,7 @@ test("Guardian safe recovery executes only a bounded verified read-only probe", 
   let calls = 0;
   const recovered = await executeGuardianSafeRecovery(
     "probe_barq_api_health",
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => {
       calls++;
       return calls === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
@@ -110,7 +110,7 @@ test("Guardian safe recovery never reports verification when bounded probe remai
   let calls = 0;
   const result = await executeGuardianSafeRecovery(
     "probe_barq_api_health",
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => {
       calls++;
       return { ok: false, status: 503 };
@@ -169,7 +169,7 @@ test("shared BARQ Worker cron invokes Admin monitoring while preserving isolated
         };
       }
     },
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready"
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready"
   };
   const results = await runSharedAdminScheduled(
     { scheduledTime: Date.parse("2026-12-05T12:15:00.000Z") },
@@ -198,7 +198,7 @@ test("the deployed BARQ Worker cron delegates background checks to BARQ Admin wi
 });
 
 test("Guardian accepts only an HTTPS readiness endpoint without credentials or query strings", () => {
-  assert.equal(validateGuardianHealthUrl("https://barq-api-preview.up.railway.app/health/ready").ok, true);
+  assert.equal(validateGuardianHealthUrl("https://siraj-api.example.workers.dev/health/ready").ok, true);
   for (const value of [
     "http://barq-api-preview.up.railway.app/health/ready",
     "https://user:pass@example.com/health/ready",
@@ -211,7 +211,7 @@ test("Guardian accepts only an HTTPS readiness endpoint without credentials or q
 test("Guardian retries one transient API 503 and accepts recovery", async () => {
   let calls = 0;
   const result = await probeBarqApiHealth(
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => {
       calls++;
       return calls === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
@@ -226,7 +226,7 @@ test("Guardian retries one transient API 503 and accepts recovery", async () => 
 test("Guardian retries one transient network failure and accepts recovery", async () => {
   let calls = 0;
   const result = await probeBarqApiHealth(
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => {
       calls++;
       if (calls === 1) throw new TypeError("temporary network failure");
@@ -242,7 +242,7 @@ test("Guardian retries one transient network failure and accepts recovery", asyn
 test("Guardian stops after two failed network probe attempts", async () => {
   let calls = 0;
   const result = await probeBarqApiHealth(
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => { calls++; throw new TypeError("network unavailable"); }
   );
   assert.equal(calls, 2);
@@ -254,7 +254,7 @@ test("Guardian stops after two failed network probe attempts", async () => {
 test("Guardian does not retry permanent client errors", async () => {
   let calls = 0;
   const result = await probeBarqApiHealth(
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => { calls++; return { ok: false, status: 404 }; }
   );
   assert.equal(calls, 1);
@@ -266,7 +266,7 @@ test("Guardian does not retry permanent client errors", async () => {
 test("Guardian records a successful BARQ API readiness probe without affecting chat prompts", async () => {
   const writes = [];
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         return {
@@ -342,7 +342,7 @@ test("Guardian continues checking later workspaces when one audit write fails", 
   let auditAttempts = 0;
   const observationWrites = [];
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         return {
@@ -388,7 +388,7 @@ test("Guardian scheduler opens a critical incident after repeated API probe fail
   const writes = [];
   let probeCalls = 0;
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         return {
@@ -546,7 +546,7 @@ test("Guardian refuses to create incidents for healthy or invalid states", async
 test("Guardian audits failed observation writes without claiming a completed check", async () => {
   const writes = [];
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         return {
@@ -586,7 +586,7 @@ test("Guardian audits failed observation writes without claiming a completed che
 
 test("Guardian detects mobile app failures even when the API probe target is not configured", async () => {
   const down = await probeBarqApiHealth(
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => { throw new Error("network unavailable"); }
   );
   assert.deepEqual(down, {
@@ -621,7 +621,7 @@ test("Guardian detects mobile app failures even when the API probe target is not
 test("Guardian does not downgrade platform health for one isolated mobile error", async () => {
   const writes = [];
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         return {
@@ -1066,11 +1066,10 @@ test("platform configuration inventory exposes presence flags only and is owner-
   assert.match(route, /mediaBucketVariableConfigured: Boolean\(env\.TIGRIS_BUCKET\)/);
   assert.match(route, /ownerIdentityConfigured: Boolean\(env\.BARQ_ADMIN_OWNER_EMAIL \|\| env\.BARQ_ADMIN_OWNER_SUBJECT\)/);
   assert.match(route, /signingSecretConfigured: Boolean\(env\.BARQ_ADMIN_JWT_SECRET\)/);
-  assert.ok(route.includes("projectIdConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_PROJECT_ID)"));
-  assert.ok(route.includes("environmentIdConfigured: Boolean(railwayCredential?.environment_id || env.RAILWAY_ENVIRONMENT_ID)"));
-  assert.ok(route.includes("serviceIdConfigured: Boolean(railwayCredential?.service_id || env.RAILWAY_SERVICE_ID)"));
-  assert.ok(route.includes("apiTokenConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_API_TOKEN)"));
-  assert.match(route, /readOnlyHealthProbeAvailable: Boolean\(env\.RAILWAY_PUBLIC_DOMAIN\)/);
+  assert.match(route, /cloudflareAccountConfigured/);
+  assert.match(route, /accountConfigured: cloudflareAccountConfigured/);
+  assert.match(route, /workersBindingConfigured: Boolean\(env\.AI\)/);
+  assert.match(route, /databaseBindingConfigured: Boolean\(env\.DB\)/);
   assert.match(route, /platform\.configuration\.viewed/);
   assert.doesNotMatch(route, /env\.BARQ_ADMIN_JWT_SECRET\s*[,}]|env\.BARQ_ADMIN_OWNER_EMAIL\s*[,}]|env\.BARQ_ADMIN_ALLOWED_ORIGIN\s*[,}]/);
   assert.doesNotMatch(route, /SELECT .*password|token_value|secret_value|private_key|INSERT INTO|UPDATE |DELETE FROM/);
@@ -2380,7 +2379,7 @@ test("platform audit listing is searchable, bounded, paginated, and omits actor 
 test("Guardian scheduled run is limited to health reads and append-only audit observations", async () => {
   const statements = [];
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         statements.push(String(sql).replace(/\s+/g, " ").trim());
@@ -2539,16 +2538,28 @@ test("Guardian GitHub device linking is owner-authenticated, repository-fixed, a
   assert.match(source, /GITHUB_APP_USER_ACCESS_TOKEN/);
 });
 
-test("Railway connection enforces project-token scope and selects auth header by token type", () => {
+test("Cloudflare account connection verifies the account and encrypts API credentials", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
-  const start = source.indexOf('if (url.pathname === "/v1/platform/railway/connection" && request.method === "PUT")');
-  const end = source.indexOf('if (url.pathname === "/v1/platform/railway/connection" && request.method === "DELETE")', start);
+  const start = source.indexOf('if (url.pathname === "/v1/platform/cloudflare/connection" && request.method === "PUT")');
+  const end = source.indexOf('if (url.pathname === "/v1/platform/cloudflare/connection" && request.method === "DELETE")', start);
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
-  assert.match(route, /projectToken \{ projectId environmentId \}/);
-  assert.match(route, /"Project-Access-Token": railwayToken/);
-  assert.match(route, /"Authorization": "Bearer " \+ railwayToken/);
-  assert.match(route, /railway_project_token_scope_mismatch/);
-  assert.match(route, /token_type/);
-  assert.doesNotMatch(route, /console\.log\([^)]*railwayToken/);
+  assert.match(route, /api\.cloudflare\.com\/client\/v4\/accounts/);
+  assert.match(route, /encryptCloudflareToken\(token/);
+  assert.match(route, /admin_cloudflare_credentials/);
+  assert.match(route, /cloudflare_token_rejected/);
+  assert.doesNotMatch(route, /console\.log\([^)]*token/);
+});
+
+test("Cloudflare infrastructure mutations are routed through owner-approved operations", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (url.pathname === "/v1/platform/cloudflare/operation" && request.method === "POST")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/configuration")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /decryptCloudflareToken/);
+  assert.match(route, /runCloudflareOperation/);
+  assert.match(route, /approved: body\?\.approved === true/);
+  assert.match(route, /owner_approval_required/);
+  assert.match(route, /platform\.cloudflare\.operation/);
 });
