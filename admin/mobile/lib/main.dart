@@ -100,6 +100,9 @@ class _AdminHomePageState extends State<AdminHomePage>
   String _namedAiProviderError = '';
   final TextEditingController _cloudflareApiTokenController = TextEditingController();
   final TextEditingController _cloudflareAccountIdController = TextEditingController();
+  final TextEditingController _cloudflareWorkerNameController = TextEditingController(text: 'siraj-api');
+  final TextEditingController _cloudflareDatabaseIdController = TextEditingController();
+  final TextEditingController _cloudflareBucketNameController = TextEditingController(text: 'barq-media');
   Map<String, dynamic> _cloudflareOperationResult = {};
   bool _cloudflareOperationBusy = false;
   String _cloudflareOperationError = '';
@@ -230,6 +233,11 @@ class _AdminHomePageState extends State<AdminHomePage>
     _groqApiKeyController.dispose();
     _groqChatModelController.dispose();
     _groqVisionModelController.dispose();
+    _cloudflareApiTokenController.dispose();
+    _cloudflareAccountIdController.dispose();
+    _cloudflareWorkerNameController.dispose();
+    _cloudflareDatabaseIdController.dispose();
+    _cloudflareBucketNameController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     _brainChatController.dispose();
@@ -984,6 +992,31 @@ class _AdminHomePageState extends State<AdminHomePage>
           OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('r2_buckets'), child: const Text('مخازن R2')),
           OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () => _runCloudflareOperation('ai_models'), child: const Text('نماذج Workers AI')),
         ]),
+        const SizedBox(height: 12),
+        TextField(controller: _cloudflareWorkerNameController,
+          decoration: const InputDecoration(labelText: 'اسم Worker', border: OutlineInputBorder())),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () =>
+            _runCloudflareOperation('worker_details', extra: {'workerName': _cloudflareWorkerNameController.text.trim()}),
+            child: const Text('إعدادات Worker')),
+          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () =>
+            _runCloudflareOperation('worker_deployments', extra: {'workerName': _cloudflareWorkerNameController.text.trim()}),
+            child: const Text('النشرات')),
+          OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () =>
+            _runCloudflareOperation('worker_versions', extra: {'workerName': _cloudflareWorkerNameController.text.trim()}),
+            child: const Text('الإصدارات')),
+        ]),
+        const SizedBox(height: 8),
+        TextField(controller: _cloudflareDatabaseIdController,
+          decoration: const InputDecoration(labelText: 'معرّف قاعدة D1', border: OutlineInputBorder())),
+        OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () =>
+          _runCloudflareOperation('d1_database', extra: {'databaseId': _cloudflareDatabaseIdController.text.trim()}),
+          child: const Text('تفاصيل قاعدة D1')),
+        TextField(controller: _cloudflareBucketNameController,
+          decoration: const InputDecoration(labelText: 'اسم مخزن R2', border: OutlineInputBorder())),
+        OutlinedButton(onPressed: !connected || _cloudflareOperationBusy ? null : () =>
+          _runCloudflareOperation('r2_bucket', extra: {'bucketName': _cloudflareBucketNameController.text.trim()}),
+          child: const Text('تفاصيل مخزن R2')),
         if (_cloudflareOperationBusy) const LinearProgressIndicator(),
         if (_cloudflareOperationError.isNotEmpty) Text(_cloudflareOperationError,
           style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
