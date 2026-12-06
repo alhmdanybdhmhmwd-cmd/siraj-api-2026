@@ -611,7 +611,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add lib/main.dart
             git commit -m "style(admin): format Railway management screen"
-            git push
+            git push origin HEAD:refs/heads/feat/barq-railway-ops-2026-12-06
           fi
       - name: Diagnose exact Dart formatter diff
         run: |
