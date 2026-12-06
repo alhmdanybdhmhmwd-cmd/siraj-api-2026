@@ -204,7 +204,7 @@ test("standalone environment requires a database URL and JWT secret", async () =
 
   const previewHealth = createNodeEnvironment({
     JWT_SECRET: "test-secret",
-    RAILWAY_PUBLIC_DOMAIN: "siraj-api.example.workers.dev"
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready"
   }, { DB: { prepare() {} } });
   assert.equal(previewHealth.BARQ_API_HEALTH_URL,
     "https://siraj-api.example.workers.dev/health/ready",
@@ -212,7 +212,7 @@ test("standalone environment requires a database URL and JWT secret", async () =
 
   const explicitHealth = createNodeEnvironment({
     JWT_SECRET: "test-secret",
-    RAILWAY_PUBLIC_DOMAIN: "siraj-api.example.workers.dev",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/live"
   }, { DB: { prepare() {} } });
   assert.equal(explicitHealth.BARQ_API_HEALTH_URL,
