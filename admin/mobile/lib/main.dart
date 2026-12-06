@@ -1063,10 +1063,10 @@ class _AdminHomePageState extends State<AdminHomePage>
             requiresApproval: true), child: const Text('إنشاء نطاق Railway')),
           const Divider(height: 24),
           TextField(controller: _railwayVariableNameController,
-            decoration: const InputDecoration(labelText: 'اسم المتغير', border: OutlineInputBorder)),
+            decoration: const InputDecoration(labelText: 'اسم المتغير', border: OutlineInputBorder())),
           const SizedBox(height: 8),
           TextField(controller: _railwayVariableValueController, obscureText: true,
-            decoration: const InputDecoration(labelText: 'قيمة المتغير (سرية)', border: OutlineInputBorder)),
+            decoration: const InputDecoration(labelText: 'قيمة المتغير (سرية)', border: OutlineInputBorder())),
           const SizedBox(height: 8),
           Row(children: [
             Expanded(child: FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
@@ -1149,7 +1149,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             decoration: const InputDecoration(labelText: 'معرّف الخدمة (اختياري)', border: OutlineInputBorder())),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            value: _railwayTokenType,
+            key: ValueKey(_railwayTokenType),
+            initialValue: _railwayTokenType,
             decoration: const InputDecoration(labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
             items: const [
               DropdownMenuItem(value: 'workspace', child: Text('رمز مساحة العمل — إدارة أوسع')),
