@@ -2814,6 +2814,51 @@ async function handle(request, env) {
     }
   }
 
+  if (url.pathname === "/v1/brain/cloudflare/inspect" && request.method === "POST") {
+    const body = await readJson(request);
+    const action = typeof body?.action === "string" ? body.action : "";
+    const args = body?.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
+    const readOnlyActions = new Set([
+      "account", "workers", "worker_details", "worker_deployments", "worker_versions",
+      "d1_databases", "d1_database", "r2_buckets", "r2_bucket", "ai_models"
+    ]);
+    if (!readOnlyActions.has(action)) {
+      return response({ error: "brain_cloudflare_action_not_allowed", readOnly: true }, 400, allowedOrigin);
+    }
+    try {
+      const saved = await env.ADMIN_DB.prepare(
+        "SELECT ciphertext, nonce, key_version, account_id FROM admin_cloudflare_credentials WHERE workspace_id = ? LIMIT 1"
+      ).bind(workspace).first();
+      if (!saved) return response({ error: "cloudflare_not_connected" }, 409, allowedOrigin);
+      const token = await decryptCloudflareToken(saved, env.BARQ_ADMIN_JWT_SECRET);
+      const result = await runCloudflareOperation({
+        token, connection: saved, action, args, approved: false, fetchImpl: fetch
+      });
+      if (!result.ok) {
+        await audit(env, workspace, actor, "brain.cloudflare.inspect_failed", "platform",
+          action, { action, error: result.error });
+        return response({ error: result.error }, result.status || 400, allowedOrigin);
+      }
+      if (result.mutating || result.destructive) {
+        return response({ error: "brain_cloudflare_read_only_violation" }, 500, allowedOrigin);
+      }
+      const serialized = JSON.stringify(result.data ?? null);
+      if (serialized.length > 64000) {
+        return response({ error: "brain_cloudflare_result_too_large" }, 413, allowedOrigin);
+      }
+      await audit(env, workspace, actor, "brain.cloudflare.inspected", "platform", action, {
+        action, readOnly: true, resultBytes: serialized.length
+      });
+      return response({ ok: true, action, data: result.data, readOnly: true }, 200, allowedOrigin);
+    } catch (error) {
+      const code = typeof error?.message === "string" && /^[a-z0-9_]{1,80}$/.test(error.message)
+        ? error.message : "brain_cloudflare_inspection_failed";
+      await audit(env, workspace, actor, "brain.cloudflare.inspect_failed", "platform",
+        action || "unknown", { action, error: code });
+      return response({ error: code }, 503, allowedOrigin);
+    }
+  }
+
   if (url.pathname === "/v1/platform/cloudflare/operation" && request.method === "POST") {
     const body = await readJson(request);
     const action = typeof body?.action === "string" ? body.action : "";
