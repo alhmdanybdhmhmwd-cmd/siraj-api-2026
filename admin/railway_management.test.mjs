@@ -181,7 +181,6 @@ test("Railway environment operations are project-scoped and destructive actions 
   assert.equal(create.mutating, true);
   const rename = buildRailwayOperation("rename_environment", { name: "renamed" }, connection);
   assert.equal(rename.variables.id, connection.environment_id);
-  assert.throws(() => buildRailwayOperation("delete_environment", {}, connection).destructive, () => false);
   assert.equal(buildRailwayOperation("delete_environment", {}, connection).destructive, true);
 });
 
