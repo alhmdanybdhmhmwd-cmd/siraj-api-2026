@@ -1,6 +1,6 @@
-import { AwsClient } from "aws4fetch";
-import { createAiProvider, createDatabaseProvider, createS3ObjectStorageProvider, createObjectStorageUrl, createBackgroundTaskScheduler, runScheduledTasks } from "./runtime_adapters.js";
+import { createAiProvider, createDatabaseProvider, createObjectStorageUrl, createBackgroundTaskScheduler, runScheduledTasks } from "./runtime_adapters.js";
 import { sendBarqPushNotification } from "./notification_service.js";
+import { createR2ObjectStorageProvider } from "./r2_storage.js";
 import { prepareConversationSummaryTranscript, buildConversationSummaryMessages, extractConversationSummaryText } from "./conversation_summary.js";
 import { handleResumableMediaUpload, cleanupExpiredUploadSessions } from "./media_multipart_routes.js";
 
@@ -579,7 +579,7 @@ function parseMessageAttachment(rawBody) {
 }
 
 async function cleanupExpiredMedia(env, now = Date.now()) {
-  if (!env.TIGRIS_ACCESS_KEY_ID || !env.TIGRIS_SECRET_ACCESS_KEY) {
+  if (!env.MEDIA_BUCKET) {
     throw new Error("Media storage credentials are not configured");
   }
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS media_expirations (object_key TEXT PRIMARY KEY, expires_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
@@ -649,7 +649,7 @@ async function cleanupExpiredMedia(env, now = Date.now()) {
   const expired = await env.DB.prepare(
     "SELECT object_key FROM media_expirations WHERE expires_at <= ? ORDER BY expires_at ASC LIMIT 100"
   ).bind(cutoff).all();
-  const storage = createS3ObjectStorageProvider(env, AwsClient);
+  const storage = createR2ObjectStorageProvider(env.MEDIA_BUCKET);
   let deleted = 0;
   for (const item of expired.results || []) {
     const key = String(item.object_key || "");
