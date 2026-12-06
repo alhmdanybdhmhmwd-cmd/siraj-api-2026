@@ -5,6 +5,7 @@ import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest, validateGuardianRepairRequest } from "./guardian_github_app.js";
 import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "./guardian_repair_engine.js";
 import { probeRailwayReadiness } from "./railway_ops.js";
+import { runRailwayOperation } from "./railway_management.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -2811,6 +2812,51 @@ async function handle(request, env) {
       return response({ ok: true, connected: false }, 200, allowedOrigin);
     } catch {
       return response({ error: "railway_disconnect_failed" }, 503, allowedOrigin);
+    }
+  }
+
+  if (url.pathname === "/v1/platform/railway/operation" && request.method === "POST") {
+    const body = await readJson(request);
+    const action = typeof body?.action === "string" ? body.action : "";
+    const args = body?.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
+    const approved = body?.approved === true;
+    try {
+      const saved = await env.ADMIN_DB.prepare(
+        "SELECT ciphertext, nonce, key_version, project_id, environment_id, service_id FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
+      ).bind(workspace).first();
+      if (!saved) return response({ error: "railway_not_connected" }, 409, allowedOrigin);
+      const token = await decryptAdminAiProviderSecret(saved, env.BARQ_ADMIN_JWT_SECRET);
+      const result = await runRailwayOperation({
+        token,
+        connection: saved,
+        action,
+        args,
+        approved,
+        fetchImpl: fetch
+      });
+      if (!result.ok) {
+        if (result.error === "owner_approval_required") {
+          return response({ error: result.error, requiresApproval: true }, 409, allowedOrigin);
+        }
+        await audit(env, workspace, actor, "platform.railway.operation_failed", "platform",
+          action || "unknown", { action, error: result.error });
+        return response({ error: result.error, details: result.details || undefined }, result.status === 401 ? 502 : 400, allowedOrigin);
+      }
+      const details = {
+        action,
+        mutating: result.mutating === true,
+        destructive: result.destructive === true
+      };
+      await audit(env, workspace, actor, "platform.railway.operation", "platform",
+        action, details);
+      return response({ ok: true, action, data: result.data, mutating: result.mutating,
+        destructive: result.destructive }, 200, allowedOrigin);
+    } catch (error) {
+      const code = typeof error?.message === "string" &&
+        /^[a-z0-9_]{1,80}$/.test(error.message) ? error.message : "railway_operation_failed";
+      await audit(env, workspace, actor, "platform.railway.operation_failed", "platform",
+        action || "unknown", { action, error: code });
+      return response({ error: code }, 400, allowedOrigin);
     }
   }
 
