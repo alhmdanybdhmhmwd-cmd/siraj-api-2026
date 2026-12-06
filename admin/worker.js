@@ -2865,7 +2865,7 @@ async function handle(request, env) {
     let railwayCredentialConfigured = false;
     try {
       const railwayCredential = await env.ADMIN_DB.prepare(
-        "SELECT project_id FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
+        "SELECT project_id, environment_id, service_id FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
       ).bind(workspace).first();
       railwayCredentialConfigured = Boolean(railwayCredential?.project_id);
     } catch {
@@ -2887,8 +2887,8 @@ async function handle(request, env) {
       },
       railwayManagement: {
         projectIdConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_PROJECT_ID),
-        environmentIdConfigured: Boolean(env.RAILWAY_ENVIRONMENT_ID),
-        serviceIdConfigured: Boolean(env.RAILWAY_SERVICE_ID),
+        environmentIdConfigured: Boolean(railwayCredential?.environment_id || env.RAILWAY_ENVIRONMENT_ID),
+        serviceIdConfigured: Boolean(railwayCredential?.service_id || env.RAILWAY_SERVICE_ID),
         apiTokenConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_API_TOKEN),
         readOnlyHealthProbeAvailable: Boolean(env.RAILWAY_PUBLIC_DOMAIN)
       }
