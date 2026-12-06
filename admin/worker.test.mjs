@@ -2551,6 +2551,23 @@ test("Cloudflare account connection verifies the account and encrypts API creden
   assert.doesNotMatch(route, /console\.log\([^)]*token/);
 });
 
+test("BARQ Brain Cloudflare inspection exposes only bounded read-only inventory actions", () => {
+  const start = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/inspect" && request.method === "POST")');
+  const end = source.indexOf('if (url.pathname === "/v1/platform/cloudflare/operation" && request.method === "POST")', start);
+  const route = source.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  for (const action of ["account", "workers", "worker_details", "worker_deployments",
+    "worker_versions", "d1_databases", "d1_database", "r2_buckets", "r2_bucket", "ai_models"]) {
+    assert.match(route, new RegExp('"'+action+'"'));
+  }
+  assert.match(route, /runCloudflareOperation/);
+  assert.match(route, /approved: false/);
+  assert.match(route, /result\.mutating \|\| result\.destructive/);
+  assert.match(route, /brain_cloudflare_action_not_allowed/);
+  assert.match(route, /brain_cloudflare_result_too_large/);
+  assert.match(route, /brain\.cloudflare\.inspected/);
+});
+
 test("Cloudflare infrastructure mutations are routed through owner-approved operations", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (url.pathname === "/v1/platform/cloudflare/operation" && request.method === "POST")');
