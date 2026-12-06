@@ -98,6 +98,14 @@ class _AdminHomePageState extends State<AdminHomePage>
   };
   bool _namedAiProviderSaving = false;
   String _namedAiProviderError = '';
+  final TextEditingController _railwayProjectTokenController = TextEditingController();
+  final TextEditingController _railwayProjectIdController = TextEditingController();
+  final TextEditingController _railwayEnvironmentIdController = TextEditingController();
+  final TextEditingController _railwayServiceIdController = TextEditingController();
+  Map<String, dynamic> _railwayConnection = {};
+  bool _railwayConnectionLoading = false;
+  bool _railwayConnectionSaving = false;
+  String _railwayConnectionError = '';
   bool _guardianGithubConnected = false;
   bool _guardianGithubBusy = false;
   String _guardianGithubLogin = '';
@@ -221,6 +229,10 @@ class _AdminHomePageState extends State<AdminHomePage>
     _groqApiKeyController.dispose();
     _groqChatModelController.dispose();
     _groqVisionModelController.dispose();
+    _railwayProjectTokenController.dispose();
+    _railwayProjectIdController.dispose();
+    _railwayEnvironmentIdController.dispose();
+    _railwayServiceIdController.dispose();
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     _brainChatController.dispose();
@@ -745,6 +757,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       await _loadPlatformConfiguration();
       await _loadNamedAiProviderSettings();
       await _loadGuardianGithubStatus();
+      await _loadRailwayConnection();
       await _loadPlatformHealth();
       await _loadPlatformIncidents();
     } catch (error) {
@@ -756,6 +769,169 @@ class _AdminHomePageState extends State<AdminHomePage>
         setState(() => _overviewLoading = false);
       }
     }
+  }
+
+  Future<void> _loadRailwayConnection() async {
+    if (_token.isEmpty) return;
+    setState(() {
+      _railwayConnectionLoading = true;
+      _railwayConnectionError = '';
+    });
+    try {
+      final data = await _getJson('/v1/platform/railway/connection');
+      if (!mounted) return;
+      final connection = Map<String, dynamic>.from(data['connection'] as Map? ?? {});
+      setState(() {
+        _railwayConnection = connection;
+        if (_railwayProjectIdController.text.isEmpty) {
+          _railwayProjectIdController.text = connection['projectId']?.toString() ?? '';
+        }
+        if (_railwayEnvironmentIdController.text.isEmpty) {
+          _railwayEnvironmentIdController.text = connection['environmentId']?.toString() ?? '';
+        }
+        if (_railwayServiceIdController.text.isEmpty) {
+          _railwayServiceIdController.text = connection['serviceId']?.toString() ?? '';
+        }
+      });
+    } catch (error) {
+      if (mounted) setState(() => _railwayConnectionError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _railwayConnectionLoading = false);
+    }
+  }
+
+  Future<void> _saveRailwayConnection() async {
+    final token = _railwayProjectTokenController.text.trim();
+    final projectId = _railwayProjectIdController.text.trim();
+    if (token.length < 12 || projectId.isEmpty) {
+      setState(() => _railwayConnectionError = 'أدخل رمز Railway ومعرّف المشروع');
+      return;
+    }
+    setState(() {
+      _railwayConnectionSaving = true;
+      _railwayConnectionError = '';
+    });
+    try {
+      Future<http.Response> submit() => http.put(
+        Uri.parse(_base + '/v1/platform/railway/connection'),
+        headers: _headers,
+        body: jsonEncode({
+          'projectToken': token,
+          'projectId': projectId,
+          'environmentId': _railwayEnvironmentIdController.text.trim(),
+          'serviceId': _railwayServiceIdController.text.trim(),
+        }),
+      ).timeout(const Duration(seconds: 25));
+      var result = await submit();
+      if (result.statusCode == 401 && await _refreshSession()) result = await submit();
+      final payload = result.body.isNotEmpty
+          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map)
+          : <String, dynamic>{};
+      if (result.statusCode != 200 || payload['connected'] != true) {
+        final code = payload['error']?.toString() ?? result.statusCode.toString();
+        throw Exception('تعذر ربط Railway: ' + code);
+      }
+      _railwayProjectTokenController.clear();
+      await _loadRailwayConnection();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم التحقق من مشروع Railway وحفظ الربط المشفر')),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _railwayConnectionError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _railwayConnectionSaving = false);
+    }
+  }
+
+  Future<void> _disconnectRailway() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('فصل Railway'),
+        content: const Text('سيتم حذف رمز الربط المشفر من BARQ Admin. لن يتم حذف مشروعك أو خدماته.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('فصل الربط')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      var result = await http.delete(
+        Uri.parse(_base + '/v1/platform/railway/connection'),
+        headers: _headers,
+      ).timeout(const Duration(seconds: 20));
+      if (result.statusCode == 401 && await _refreshSession()) {
+        result = await http.delete(Uri.parse(_base + '/v1/platform/railway/connection'), headers: _headers)
+            .timeout(const Duration(seconds: 20));
+      }
+      if (result.statusCode != 200) throw Exception('تعذر فصل الربط');
+      await _loadRailwayConnection();
+      if (mounted) setState(() => _railwayConnection = {'connected': false});
+    } catch (error) {
+      if (mounted) setState(() => _railwayConnectionError =
+          error.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Widget _railwayConnectionCard() {
+    final connected = _railwayConnection['connected'] == true;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('ربط Railway وإدارة المشروع',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text(
+            connected
+              ? 'المشروع المرتبط: ${_railwayConnection['projectName'] ?? _railwayConnection['projectId']}'
+              : 'اربط رمز Project Token الخاص بمشروع BARQ Preview. يُرسل إلى الخادم مباشرة ويُحفظ مشفرًا، ولا يُحفظ في الهاتف.',
+            style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+          ),
+          if (_railwayConnectionLoading) const LinearProgressIndicator(),
+          const SizedBox(height: 10),
+          TextField(controller: _railwayProjectIdController,
+            decoration: const InputDecoration(labelText: 'معرّف مشروع Railway', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: _railwayEnvironmentIdController,
+            decoration: const InputDecoration(labelText: 'معرّف البيئة (اختياري)', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: _railwayServiceIdController,
+            decoration: const InputDecoration(labelText: 'معرّف الخدمة (اختياري)', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: _railwayProjectTokenController, obscureText: true,
+            enableSuggestions: false, autocorrect: false,
+            decoration: const InputDecoration(labelText: 'Project Token', border: OutlineInputBorder())),
+          if (_railwayConnectionError.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(_railwayConnectionError, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+          ],
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            onPressed: _railwayConnectionSaving ? null : _saveRailwayConnection,
+            icon: _railwayConnectionSaving
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.link),
+            label: Text(_railwayConnectionSaving ? 'جارٍ التحقق والربط' : 'تحقق من الرمز واربط المشروع'),
+          ),
+          if (connected)
+            TextButton.icon(
+              onPressed: _railwayConnectionSaving ? null : _disconnectRailway,
+              icon: const Icon(Icons.link_off),
+              label: const Text('فصل الرمز من التطبيق'),
+            ),
+          const Text(
+            'الربط الحالي يثبت صلاحية الوصول للمشروع فقط. سنفعّل أوامر الإدارة بعد إكمال واجهات العمليات واختبارها؛ لا تُنفّذ تغييرات على موارد Railway في هذه المرحلة.',
+            style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4),
+          ),
+        ]),
+      ),
+    );
   }
 
   Future<void> _loadPlatformConfiguration() async {
@@ -1451,6 +1627,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               Icons.lock_outline),
         ],
         const SizedBox(height: 14),
+        if (_token.isNotEmpty) _railwayConnectionCard(),
         if (_token.isNotEmpty) _namedAiProviderSettingsCard(),
         const SizedBox(height: 14),
         const Text('سجل الحوادث التشغيلية',
