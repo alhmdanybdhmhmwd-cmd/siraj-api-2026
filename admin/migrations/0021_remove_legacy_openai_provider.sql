@@ -1,3 +1,3 @@
--- Remove the retired OpenAI-compatible provider credential store.
--- Gemini and Groq credentials remain in admin_ai_provider_credentials.
-DROP TABLE IF EXISTS admin_ai_provider_secrets;
+-- Retire the legacy OpenAI provider without deleting its historical credential rows.
+-- BARQ Brain uses Gemini as its primary provider and Groq only when explicitly selected.
+-- Keep this migration as a documented no-op so deployments never destroy stored data.
