@@ -33,3 +33,10 @@ test("Cloudflare account identifiers are strictly validated", () => {
   assert.throws(() => buildCloudflareOperation("workers", {}, { account_id: "not-an-id" }), /invalid_account_id/);
   assert.throws(() => buildCloudflareOperation("worker_details", { workerName: "../secret" }, connection), /invalid_worker_name/);
 });
+
+test("Cloudflare D1 operations accept the provider's UUID database identifiers", () => {
+  const databaseId = "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0";
+  const operation = buildCloudflareOperation("d1_database", { databaseId }, connection);
+  assert.equal(operation.path, "/accounts/" + connection.account_id + "/d1/database/" + databaseId);
+  assert.throws(() => buildCloudflareOperation("d1_database", { databaseId: "a".repeat(32) }, connection), /invalid_database_id/);
+});
