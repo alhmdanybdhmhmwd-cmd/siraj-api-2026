@@ -584,8 +584,6 @@ jobs:
 
   admin-mobile-quality:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     defaults:
       run:
         working-directory: admin/mobile
@@ -600,18 +598,6 @@ jobs:
           cache: true
       - name: Resolve Flutter dependencies
         run: flutter pub get
-      - name: Prepare formatted Cloudflare screen source for review
-        if: github.event_name == 'push' && github.ref_name == 'feat/barq-cloudflare-only-2026-12-07'
-        run: dart format lib/main.dart
-      - name: Commit Dart formatting on the Cloudflare branch
-        run: |
-          if ! git diff --quiet -- lib/main.dart; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add lib/main.dart
-            git commit -m "style(admin): format Cloudflare management screen"
-            git push origin HEAD:refs/heads/feat/barq-cloudflare-only-2026-12-07
-          fi
       - name: Diagnose exact Dart formatter diff
         run: |
           for file in lib/main.dart lib/models.dart test/launch_readiness_test.dart test/platform_pages_widget_test.dart; do
