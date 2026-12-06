@@ -82,4 +82,5 @@ test("native R2 adapter aborts incomplete multipart uploads and rejects unsafe k
   assert.equal(aborted.status, 204);
   assert.equal(bucket.uploads.size, 0);
   assert.throws(() => storage.put("../outside", new Uint8Array([1])), /safe relative object key/);
+  assert.throws(() => storage.fetchUrl("https://r2.internal/user-a%2f..%2fsecret"), /invalid_r2_internal_url/);
 });
