@@ -11,8 +11,8 @@ if (!isWorkersPreview && !isVercelPreview) {
   throw new Error("BARQ_PREVIEW_URL must target the isolated Worker or its Vercel Preview proxy");
 }
 
-if (process.env.BARQ_PREVIEW_MEDIA_CREDENTIALS_CONFIGURED !== "true") {
-  console.log("Preview media integration skipped: Preview-only Tigris credentials are not configured.");
+if (process.env.BARQ_PREVIEW_R2_CONFIGURED !== "true") {
+  console.log("Preview media integration skipped: Cloudflare R2 Preview binding is not configured.");
 } else {
 async function request(path, { method = "GET", token, body, headers = {}, expected = 200 } = {}) {
   const requestHeaders = {
