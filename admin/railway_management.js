@@ -112,6 +112,19 @@ export function buildRailwayOperation(action, args = {}, connection = {}) {
         variables: { serviceId: sid, environmentId: eid, input: settings }, mutating: true,
         actionDetails: { serviceId: sid, environmentId: eid, changedFields: Object.keys(settings) } };
     }
+    case "create_service": {
+      const name = requireText(args.name, "service_name", 120);
+      const image = typeof args.image === "string" ? args.image.trim() : "";
+      const repoName = typeof args.repo === "string" ? args.repo.trim() : "";
+      if ((!image && !repoName) || (image && image.length > 240) ||
+          (repoName && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repoName))) {
+        throw new TypeError("invalid_service_source");
+      }
+      const source = image ? { image } : { repo: repoName };
+      return { query: "mutation BarqServiceCreate($input: ServiceCreateInput!) { serviceCreate(input: $input) { id name } }",
+        variables: { input: { projectId: project, name, source } }, mutating: true,
+        actionDetails: { name, sourceType: image ? "image" : "repo" } };
+    }
     case "delete_service": {
       const sid = requireId(serviceId, "service_id");
       return { query: "mutation BarqServiceDelete($id: String!) { serviceDelete(id: $id) }",
