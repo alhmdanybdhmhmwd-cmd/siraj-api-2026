@@ -489,12 +489,10 @@ test("Railway credential migration refuses Production before schema writes", asy
       () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
       /restricted to Railway Preview/
     );
-    await assert.rejects(
-      () => env.__databaseClient.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_railway_credentials'"
-      ),
-      /no such table/i
+    const table = await env.__databaseClient.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_railway_credentials'"
     );
+    assert.equal(table.rows.length, 0);
   } finally {
     await env.__databaseClient.close();
     await rm(directory, { recursive: true, force: true });
