@@ -469,6 +469,7 @@ test("Railway credential migration is additive, isolated, and verified", async (
     const columns = await client.execute("PRAGMA table_info(admin_railway_credentials)");
     assert.ok(columns.rows.some(row => row.name === "ciphertext"));
     assert.ok(columns.rows.some(row => row.name === "project_id"));
+    assert.ok(columns.rows.some(row => row.name === "token_type"));
     assert.ok(columns.rows.some(row => row.name === "workspace_id"));
   } finally {
     await client.close();
