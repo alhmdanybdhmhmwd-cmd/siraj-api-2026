@@ -2552,6 +2552,7 @@ test("Cloudflare account connection verifies the account and encrypts API creden
 });
 
 test("BARQ Brain Cloudflare inspection exposes only bounded read-only inventory actions", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/inspect" && request.method === "POST")');
   const end = source.indexOf('if (url.pathname === "/v1/platform/cloudflare/operation" && request.method === "POST")', start);
   const route = source.slice(start, end);
