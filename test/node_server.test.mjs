@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyAdminRailwayCredentialsMigration, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
 
@@ -451,6 +451,52 @@ test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview
     assert.ok(sessions.rows.some(row => row.name === "expires_at"));
   } finally {
     await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test("Railway credential migration is additive, isolated, and verified", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-admin-railway-migration-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await client.execute("CREATE TABLE admin_workspaces (id TEXT PRIMARY KEY)");
+    const result = await applyAdminRailwayCredentialsMigration(client);
+    assert.deepEqual(result, {
+      applied: true,
+      migration: "0023_railway_project_credentials.sql"
+    });
+    const columns = await client.execute("PRAGMA table_info(admin_railway_credentials)");
+    assert.ok(columns.rows.some(row => row.name === "ciphertext"));
+    assert.ok(columns.rows.some(row => row.name === "project_id"));
+    assert.ok(columns.rows.some(row => row.name === "workspace_id"));
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Railway credential migration refuses Production before schema writes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-admin-railway-production-"));
+  const env = createNodeEnvironment({
+    LIBSQL_URL: "file:" + join(directory, "barq-admin-production-test.db"),
+    JWT_SECRET: "isolated-node-admin-test-secret",
+    BARQ_ADMIN_RAILWAY_MIGRATE: "true",
+    RAILWAY_ENVIRONMENT_NAME: "production"
+  });
+  try {
+    await assert.rejects(
+      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
+      /restricted to Railway Preview/
+    );
+    await assert.rejects(
+      () => env.__databaseClient.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_railway_credentials'"
+      ),
+      /no such table/i
+    );
+  } finally {
+    await env.__databaseClient.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
