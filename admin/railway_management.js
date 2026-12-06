@@ -245,6 +245,60 @@ export async function runRailwayOperation({
   token, tokenType = "workspace", connection, action, args = {}, approved = false, fetchImpl = fetch
 }) {
   const operation = buildRailwayOperation(action, args, connection);
+  if (tokenType === "project") {
+    const requestedEnvironment = args.environmentId || connection.environment_id || connection.environmentId;
+    if (requestedEnvironment && requestedEnvironment !== (connection.environment_id || connection.environmentId)) {
+      return { ok: false, error: "railway_project_token_environment_mismatch" };
+    }
+  } else {
+    const projectId = connection.project_id || connection.projectId;
+    const scopeResponse = await fetchImpl("https://backboard.railway.com/graphql/v2", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query: "query BarqOperationScope($id: String!) { project(id: $id) { id environments { edges { node { id } } } services { edges { node { id } } } } }",
+        variables: { id: projectId }
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!scopeResponse.ok) return { ok: false, error: "railway_scope_check_failed" };
+    const scopePayload = await scopeResponse.json();
+    const project = scopePayload?.data?.project;
+    if (scopePayload?.errors?.length || !project || project.id !== projectId) {
+      return { ok: false, error: "railway_project_scope_denied" };
+    }
+    const environmentIds = new Set((project.environments?.edges || []).map(edge => edge?.node?.id).filter(Boolean));
+    const serviceIds = new Set((project.services?.edges || []).map(edge => edge?.node?.id).filter(Boolean));
+    const environmentId = args.environmentId || connection.environment_id || connection.environmentId;
+    const serviceId = args.serviceId || connection.service_id || connection.serviceId;
+    if (environmentId && !environmentIds.has(environmentId)) {
+      return { ok: false, error: "railway_environment_outside_project" };
+    }
+    if (serviceId && !serviceIds.has(serviceId)) {
+      return { ok: false, error: "railway_service_outside_project" };
+    }
+    if (operation.actionDetails?.deploymentId || args.deploymentId) {
+      if (!serviceId) return { ok: false, error: "railway_service_scope_required" };
+      const input = { projectId, serviceId, ...(environmentId ? { environmentId } : {}) };
+      const deploymentResponse = await fetchImpl("https://backboard.railway.com/graphql/v2", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: "query BarqDeploymentScope($input: DeploymentListInput!) { deployments(input: $input, first: 100) { edges { node { id } } } }",
+          variables: { input }
+        }),
+        redirect: "error",
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!deploymentResponse.ok) return { ok: false, error: "railway_deployment_scope_check_failed" };
+      const deploymentPayload = await deploymentResponse.json();
+      const deploymentIds = new Set((deploymentPayload?.data?.deployments?.edges || []).map(edge => edge?.node?.id).filter(Boolean));
+      if (deploymentPayload?.errors?.length || !deploymentIds.has(args.deploymentId)) {
+        return { ok: false, error: "railway_deployment_outside_project" };
+      }
+    }
+  }
   if (tokenType === "project" && !new Set([
     "deploy", "redeploy", "deployments", "deployment_logs", "restart_deployment"
   ]).has(action)) {
