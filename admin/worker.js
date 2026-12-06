@@ -2726,6 +2726,94 @@ async function handle(request, env) {
     }
   }
 
+  if (url.pathname === "/v1/platform/railway/connection" && request.method === "GET") {
+    try {
+      const saved = await env.ADMIN_DB.prepare(
+        "SELECT project_id, environment_id, service_id, railway_project_name, connected_at, updated_at FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
+      ).bind(workspace).first();
+      return response({ connection: {
+        connected: Boolean(saved),
+        projectId: saved?.project_id || "",
+        environmentId: saved?.environment_id || "",
+        serviceId: saved?.service_id || "",
+        projectName: saved?.railway_project_name || "",
+        connectedAt: saved?.connected_at || null,
+        updatedAt: saved?.updated_at || null
+      } }, 200, allowedOrigin);
+    } catch {
+      return response({ error: "railway_connection_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (url.pathname === "/v1/platform/railway/connection" && request.method === "PUT") {
+    if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
+      return response({ error: "railway_encryption_unavailable" }, 503, allowedOrigin);
+    }
+    const body = await readJson(request);
+    const projectToken = typeof body?.projectToken === "string" ? body.projectToken.trim() : "";
+    const projectId = typeof body?.projectId === "string" ? body.projectId.trim() : "";
+    const environmentId = typeof body?.environmentId === "string" ? body.environmentId.trim() : "";
+    const serviceId = typeof body?.serviceId === "string" ? body.serviceId.trim() : "";
+    if (projectToken.length < 12 || projectToken.length > 4096 || /\\s/.test(projectToken) ||
+        !/^[A-Za-z0-9_-]{8,128}$/.test(projectId) ||
+        (environmentId && !/^[A-Za-z0-9_-]{8,128}$/.test(environmentId)) ||
+        (serviceId && !/^[A-Za-z0-9_-]{8,128}$/.test(serviceId))) {
+      return response({ error: "invalid_railway_connection" }, 400, allowedOrigin);
+    }
+    try {
+      const upstream = await fetch("https://backboard.railway.com/graphql/v2", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + projectToken, "Content-Type": "application/json" },
+        body: JSON.stringify({ query: "query BarqRailwayProjectCheck($id: String!) { project(id: $id) { id name } }", variables: { id: projectId } }),
+        signal: AbortSignal.timeout(10000),
+        redirect: "error"
+      });
+      if (!upstream.ok) return response({ error: upstream.status === 401 || upstream.status === 403 ? "railway_token_rejected" : "railway_api_unavailable" }, 502, allowedOrigin);
+      const payload = await upstream.json();
+      if (Array.isArray(payload?.errors) && payload.errors.length) {
+        return response({ error: "railway_project_access_denied" }, 403, allowedOrigin);
+      }
+      const project = payload?.data?.project;
+      if (!project?.id || project.id !== projectId) {
+        return response({ error: "railway_project_not_found" }, 404, allowedOrigin);
+      }
+      const encrypted = await encryptAdminAiProviderSecret(projectToken, env.BARQ_ADMIN_JWT_SECRET);
+      await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_railway_credentials
+          (workspace_id, ciphertext, nonce, key_version, project_id, environment_id,
+           service_id, railway_project_name, created_by, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(workspace_id) DO UPDATE SET
+          ciphertext = excluded.ciphertext, nonce = excluded.nonce,
+          key_version = excluded.key_version, project_id = excluded.project_id,
+          environment_id = excluded.environment_id, service_id = excluded.service_id,
+          railway_project_name = excluded.railway_project_name,
+          updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP
+      `).bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
+        projectId, environmentId || null, serviceId || null,
+        String(project.name || "").slice(0, 160), actor.subject, actor.subject).run();
+      await audit(env, workspace, actor, "platform.railway.connected", "platform", projectId, {
+        projectId, environmentConfigured: Boolean(environmentId), serviceConfigured: Boolean(serviceId)
+      });
+      return response({ ok: true, connected: true, project: { id: project.id, name: project.name || "" } }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin Railway connection failed:", error?.name || "unknown");
+      return response({ error: "railway_connection_failed" }, 503, allowedOrigin);
+    }
+  }
+
+  if (url.pathname === "/v1/platform/railway/connection" && request.method === "DELETE") {
+    try {
+      await env.ADMIN_DB.prepare(
+        "DELETE FROM admin_railway_credentials WHERE workspace_id = ?"
+      ).bind(workspace).run();
+      await audit(env, workspace, actor, "platform.railway.disconnected", "platform", "railway", {});
+      return response({ ok: true, connected: false }, 200, allowedOrigin);
+    } catch {
+      return response({ error: "railway_disconnect_failed" }, 503, allowedOrigin);
+    }
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/platform/configuration") {
     const configuration = {
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview",
