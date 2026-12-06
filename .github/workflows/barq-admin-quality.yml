@@ -600,7 +600,7 @@ jobs:
         run: flutter pub get
       - name: Prepare formatted Railway screen source for review
         if: github.event_name == 'push' && github.ref_name == 'feat/barq-railway-ops-2026-12-06'
-        run: dart format -w lib/main.dart
+        run: dart format lib/main.dart
       - name: Upload formatted Railway screen source for review
         if: github.event_name == 'push' && github.ref_name == 'feat/barq-railway-ops-2026-12-06'
         uses: actions/upload-artifact@v4
