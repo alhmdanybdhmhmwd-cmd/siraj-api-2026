@@ -2861,6 +2861,15 @@ async function handle(request, env) {
   }
 
   if (request.method === "GET" && url.pathname === "/v1/platform/configuration") {
+    let railwayCredentialConfigured = false;
+    try {
+      const railwayCredential = await env.ADMIN_DB.prepare(
+        "SELECT project_id FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
+      ).bind(workspace).first();
+      railwayCredentialConfigured = Boolean(railwayCredential?.project_id);
+    } catch {
+      railwayCredentialConfigured = false;
+    }
     const configuration = {
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview",
       bindings: {
@@ -2876,10 +2885,10 @@ async function handle(request, env) {
         signingSecretConfigured: Boolean(env.BARQ_ADMIN_JWT_SECRET)
       },
       railwayManagement: {
-        projectIdConfigured: Boolean(env.RAILWAY_PROJECT_ID),
+        projectIdConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_PROJECT_ID),
         environmentIdConfigured: Boolean(env.RAILWAY_ENVIRONMENT_ID),
         serviceIdConfigured: Boolean(env.RAILWAY_SERVICE_ID),
-        apiTokenConfigured: Boolean(env.RAILWAY_API_TOKEN),
+        apiTokenConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_API_TOKEN),
         readOnlyHealthProbeAvailable: Boolean(env.RAILWAY_PUBLIC_DOMAIN)
       }
     };
