@@ -822,30 +822,85 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Future<String> _createCloudflareApproval(String action, Map<String, dynamic> args) async {
+    Future<http.Response> post(String path, Map<String, dynamic> body) => http.post(
+      Uri.parse(_base + path), headers: _headers, body: jsonEncode(body),
+    ).timeout(const Duration(seconds: 20));
+    Future<http.Response> patch(String path, Map<String, dynamic> body) => http.patch(
+      Uri.parse(_base + path), headers: _headers, body: jsonEncode(body),
+    ).timeout(const Duration(seconds: 20));
+    var requested = await post('/v1/approvals', {
+      'actionType': 'cloudflare_resource_change',
+      'preview': {
+        'summary': 'تنفيذ عملية Cloudflare: $action',
+        'target': 'حساب Cloudflare المرتبط',
+        'impact': 'العملية: $action — الموارد: ${jsonEncode(args)}',
+        'environment': 'external',
+        'provider': 'cloudflare',
+        'action': action,
+        'args': args,
+      }
+    });
+    if (requested.statusCode == 401 && await _refreshSession()) {
+      requested = await post('/v1/approvals', {
+        'actionType': 'cloudflare_resource_change',
+        'preview': {
+          'summary': 'تنفيذ عملية Cloudflare: $action',
+          'target': 'حساب Cloudflare المرتبط',
+          'impact': 'العملية: $action — الموارد: ${jsonEncode(args)}',
+          'environment': 'external',
+          'provider': 'cloudflare',
+          'action': action,
+          'args': args,
+        }
+      });
+    }
+    final requestPayload = requested.body.isNotEmpty
+        ? Map<String, dynamic>.from(jsonDecode(requested.body) as Map) : <String, dynamic>{};
+    if (requested.statusCode != 201 || requestPayload['approval'] == null) {
+      throw Exception('تعذر تسجيل موافقة المالك: ${requestPayload['error'] ?? requested.statusCode}');
+    }
+    final approval = Map<String, dynamic>.from(requestPayload['approval'] as Map);
+    final approvalId = approval['id']?.toString() ?? '';
+    if (approvalId.isEmpty) throw Exception('رقم الموافقة غير صالح');
+    var decided = await patch('/v1/approvals/$approvalId', {
+      'status': 'approved', 'note': 'اعتماد المالك من واجهة BARQ Admin'
+    });
+    if (decided.statusCode == 401 && await _refreshSession()) {
+      decided = await patch('/v1/approvals/$approvalId', {
+        'status': 'approved', 'note': 'اعتماد المالك من واجهة BARQ Admin'
+      });
+    }
+    if (decided.statusCode != 200) {
+      throw Exception('تعذر تسجيل اعتماد المالك');
+    }
+    return approvalId;
+  }
+
   Future<void> _runCloudflareOperation(String action, {Map<String, dynamic> extra = const {}, bool requiresApproval = false}) async {
     if (_cloudflareOperationBusy) return;
-    var approved = false;
+    String? approvalId;
     if (requiresApproval) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('تأكيد عملية Cloudflare'),
-          content: Text('سيُنفّذ BARQ Brain العملية: $action. راجع الحساب والموارد قبل الموافقة.'),
+          content: Text('سيُسجل BARQ Admin موافقتك على العملية: $action. راجع الحساب والموارد قبل الاعتماد.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('أوافق على التنفيذ')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('تسجيل الموافقة')),
           ],
         ),
       );
       if (confirmed != true) return;
-      approved = true;
     }
     setState(() { _cloudflareOperationBusy = true; _cloudflareOperationError = ''; });
     try {
+      if (requiresApproval) approvalId = await _createCloudflareApproval(action, extra);
       Future<http.Response> submit() => http.post(
         Uri.parse(_base + '/v1/platform/cloudflare/operation'),
         headers: _headers,
-        body: jsonEncode({'action': action, 'args': extra, 'approved': approved}),
+        body: jsonEncode({'action': action, 'args': extra, if (approvalId != null) 'approvalId': approvalId}),
       ).timeout(const Duration(seconds: 30));
       var result = await submit();
       if (result.statusCode == 401 && await _refreshSession()) result = await submit();
