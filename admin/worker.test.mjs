@@ -1067,8 +1067,8 @@ test("platform configuration inventory exposes presence flags only and is owner-
   assert.match(route, /ownerIdentityConfigured: Boolean\(env\.BARQ_ADMIN_OWNER_EMAIL \|\| env\.BARQ_ADMIN_OWNER_SUBJECT\)/);
   assert.match(route, /signingSecretConfigured: Boolean\(env\.BARQ_ADMIN_JWT_SECRET\)/);
   assert.ok(route.includes("projectIdConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_PROJECT_ID)"));
-  assert.match(route, /environmentIdConfigured: Boolean\(env\.RAILWAY_ENVIRONMENT_ID\)/);
-  assert.match(route, /serviceIdConfigured: Boolean\(env\.RAILWAY_SERVICE_ID\)/);
+  assert.ok(route.includes("environmentIdConfigured: Boolean(railwayCredential?.environment_id || env.RAILWAY_ENVIRONMENT_ID)"));
+  assert.ok(route.includes("serviceIdConfigured: Boolean(railwayCredential?.service_id || env.RAILWAY_SERVICE_ID)"));
   assert.ok(route.includes("apiTokenConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_API_TOKEN)"));
   assert.match(route, /readOnlyHealthProbeAvailable: Boolean\(env\.RAILWAY_PUBLIC_DOMAIN\)/);
   assert.match(route, /platform\.configuration\.viewed/);
