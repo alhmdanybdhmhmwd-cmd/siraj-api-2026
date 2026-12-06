@@ -1,5 +1,4 @@
-import { AwsClient } from "aws4fetch";
-import { createS3ObjectStorageProvider } from "./runtime_adapters.js";
+import { createR2ObjectStorageProvider } from "./r2_storage.js";
 import {
   MEDIA_MULTIPART_PART_SIZE, MEDIA_MULTIPART_MAX_SIZE, MEDIA_UPLOAD_SESSION_TTL_MS,
   MEDIA_TRANSPORT_CHUNK_SIZE, validateMultipartDeclaration, validateMultipartPart,
@@ -24,14 +23,8 @@ const headers = {
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers });
 
 function storageClient(env) {
-  try {
-    return createS3ObjectStorageProvider(env, AwsClient);
-  } catch (error) {
-    if (error instanceof Error && error.message === "Object storage credentials are not configured") {
-      throw new Error("Media storage credentials are not configured");
-    }
-    throw error;
-  }
+  if (!env?.MEDIA_BUCKET) throw new Error("Cloudflare R2 media bucket is not configured");
+  return createR2ObjectStorageProvider(env.MEDIA_BUCKET);
 }
 async function sha256Hex(bytes) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
