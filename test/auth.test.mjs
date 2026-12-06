@@ -1056,7 +1056,7 @@ test("password recovery rate limits repeated attempts", async () => {
   assert.equal(status, 429);
 });
 
-test("failed attachment message persistence deletes the uploaded Tigris object", async () => {
+test("failed attachment message persistence deletes the uploaded R2 object", async () => {
   const db = new FakeDB();
   const originalPrepare = db.prepare.bind(db);
   db.prepare = sql => {
@@ -1123,7 +1123,7 @@ test("failed storage rollback revokes access but retains expiration record for r
   const calls = [];
   globalThis.__fakeR2Handler = async (_url, options) => {
     calls.push(options.method);
-    if (options.method === "DELETE") throw new Error("simulated Tigris deletion outage");
+    if (options.method === "DELETE") throw new Error("simulated R2 deletion outage");
     return new Response(null, { status: 200 });
   };
   try {
@@ -2323,7 +2323,7 @@ test("expired attachment is denied and deleted before any media bytes are downlo
   }
 });
 
-test("expired attachment cleanup record is retained when Tigris deletion fails", async () => {
+test("expired attachment cleanup record is retained when R2 deletion fails", async () => {
   const db = new FakeDB();
   const originalPrepare = db.prepare.bind(db);
   db.expirationRowDeletes = 0;
@@ -2540,7 +2540,7 @@ test("media expiration cleanup schedule runs every 15 minutes", async () => {
   assert.match(config, /crons\s*=\s*\["\*\/15 \* \* \* \*"\]/);
 });
 
-test("oversized media Content-Length is rejected before Tigris upload", async () => {
+test("oversized media Content-Length is rejected before R2 upload", async () => {
   const db = new FakeDB();
   const originalPrepare = db.prepare.bind(db);
   db.prepare = sql => {
