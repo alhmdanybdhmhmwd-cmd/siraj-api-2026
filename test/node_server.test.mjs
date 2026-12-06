@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyAdminRailwayCredentialsMigration, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
 
@@ -14,20 +14,20 @@ test("standalone startup Guardian probe runs only in Preview and emits a privacy
   const runCheck = async (controller, env) => {
     calls++;
     assert.equal(controller.scheduledTime > 0, true);
-    assert.equal(env.RAILWAY_ENVIRONMENT_NAME, "preview");
+    assert.equal(env.BARQ_RUNTIME_ENVIRONMENT, "preview");
     return [{
       status: "fulfilled",
       value: { processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 0 }
     }];
   };
   const skipped = await runPreviewStartupGuardianCheck(
-    { RAILWAY_ENVIRONMENT_NAME: "production" }, runCheck, { log: (...args) => logs.push(args) }
+    { BARQ_RUNTIME_ENVIRONMENT: "production" }, runCheck, { log: (...args) => logs.push(args) }
   );
   assert.deepEqual(skipped, { skipped: "not_preview" });
   assert.equal(calls, 0);
 
   const results = await runPreviewStartupGuardianCheck(
-    { RAILWAY_ENVIRONMENT_NAME: "preview" }, runCheck, { log: (...args) => logs.push(args) }
+    { BARQ_RUNTIME_ENVIRONMENT: "preview" }, runCheck, { log: (...args) => logs.push(args) }
   );
   assert.equal(calls, 1);
   assert.equal(results[0].status, "fulfilled");
@@ -148,12 +148,12 @@ test("BARQ mobile diagnostics targeted migration is Preview-only", async () => {
     LIBSQL_URL: "file:" + join(directory, "production.db"),
     JWT_SECRET: "isolated-node-admin-production-test-secret",
     BARQ_MOBILE_DIAGNOSTICS_MIGRATE: "true",
-    RAILWAY_ENVIRONMENT_NAME: "production"
+    BARQ_RUNTIME_ENVIRONMENT: "production"
   });
   try {
     await assert.rejects(
       () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
-      /restricted to Railway Preview/
+      /restricted to isolated Preview/
     );
     const table = await env.__databaseClient.execute(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'barq_mobile_diagnostics'"
@@ -200,23 +200,23 @@ test("standalone environment requires a database URL and JWT secret", async () =
     "obsolete OpenAI environment keys must not configure BARQ Brain");
   assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gemini-3.8-flash");
   assert.equal(configured.GITHUB_APP_CLIENT_ID, "Iv1.test-client-id-0123456789",
-    "Railway Node runtime must expose the public GitHub App Client ID to the Admin Device Flow");
+    "Local Worker-compatible runtime must expose the public GitHub App Client ID to the Admin Device Flow");
 
   const previewHealth = createNodeEnvironment({
     JWT_SECRET: "test-secret",
-    RAILWAY_PUBLIC_DOMAIN: "barq-api-preview.up.railway.app"
+    RAILWAY_PUBLIC_DOMAIN: "siraj-api.example.workers.dev"
   }, { DB: { prepare() {} } });
   assert.equal(previewHealth.BARQ_API_HEALTH_URL,
-    "https://barq-api-preview.up.railway.app/health/ready",
-    "Guardian must receive a readiness URL derived from Railway public domain");
+    "https://siraj-api.example.workers.dev/health/ready",
+    "Guardian must receive a readiness URL derived from Cloudflare Worker endpoint");
 
   const explicitHealth = createNodeEnvironment({
     JWT_SECRET: "test-secret",
-    RAILWAY_PUBLIC_DOMAIN: "barq-api-preview.up.railway.app",
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/live"
+    RAILWAY_PUBLIC_DOMAIN: "siraj-api.example.workers.dev",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/live"
   }, { DB: { prepare() {} } });
   assert.equal(explicitHealth.BARQ_API_HEALTH_URL,
-    "https://barq-api-preview.up.railway.app/health/live",
+    "https://siraj-api.example.workers.dev/health/live",
     "An explicit Guardian health target must override the derived default");
 });
 
@@ -297,12 +297,12 @@ test("Guardian GitHub targeted migration is Preview-only", async () => {
     LIBSQL_URL: "file:" + join(directory, "production.db"),
     JWT_SECRET: "isolated-node-admin-production-test-secret",
     BARQ_ADMIN_GITHUB_DEVICE_MIGRATE: "true",
-    RAILWAY_ENVIRONMENT_NAME: "production"
+    BARQ_RUNTIME_ENVIRONMENT: "production"
   });
   try {
     await assert.rejects(
       () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
-      /restricted to Railway Preview/
+      /restricted to isolated Preview/
     );
     const tables = await env.__databaseClient.execute(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'admin_guardian_github_%'"
@@ -377,7 +377,7 @@ test("standalone Node API serves real Worker readiness over a local libSQL datab
   }
 });
 
-test("Railway Preview startup applies Admin migrations and exposes the /admin route", async () => {
+test("isolated Preview startup applies Admin migrations and exposes the /admin route", async () => {
   const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-"));
   let instance;
   try {
@@ -385,7 +385,7 @@ test("Railway Preview startup applies Admin migrations and exposes the /admin ro
       LIBSQL_URL: "file:" + join(directory, "barq-admin-test.db"),
       JWT_SECRET: "isolated-node-admin-test-secret",
       BARQ_ADMIN_AUTO_MIGRATE: "true",
-      RAILWAY_ENVIRONMENT_NAME: "preview"
+      BARQ_RUNTIME_ENVIRONMENT: "preview"
     });
     instance = await startNodeApiServer({
       env,
@@ -401,25 +401,25 @@ test("Railway Preview startup applies Admin migrations and exposes the /admin ro
       "SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name"
     );
     assert.equal(applied.rows.length, 23);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0023_railway_project_credentials.sql");
+    assert.equal(applied.rows.at(-1)?.migration_name, "0024_cloudflare_account_credentials.sql");
   } finally {
     await instance?.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test("automatic Admin migrations are rejected outside Railway Preview", async () => {
+test("automatic Admin migrations are rejected outside isolated Preview", async () => {
   const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-production-"));
   const env = createNodeEnvironment({
     LIBSQL_URL: "file:" + join(directory, "barq-admin-production-test.db"),
     JWT_SECRET: "isolated-node-admin-test-secret",
     BARQ_ADMIN_AUTO_MIGRATE: "true",
-    RAILWAY_ENVIRONMENT_NAME: "production"
+    BARQ_RUNTIME_ENVIRONMENT: "production"
   });
   try {
     await assert.rejects(
       () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
-      /restricted to Railway Preview/
+      /restricted to isolated Preview/
     );
     await assert.rejects(
       () => env.__databaseClient.execute("SELECT migration_name FROM admin_schema_migrations"),
@@ -442,7 +442,10 @@ test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview
     assert.equal(second, 23);
     const applied = await client.execute("SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name");
     assert.equal(applied.rows.length, 23);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0023_railway_project_credentials.sql");
+    assert.equal(applied.rows.at(-1)?.migration_name, "0024_cloudflare_account_credentials.sql");
+    const cloudflareCredentials = await client.execute("PRAGMA table_info(admin_cloudflare_credentials)");
+    assert.ok(cloudflareCredentials.rows.some(row => row.name === "ciphertext"));
+    assert.ok(cloudflareCredentials.rows.some(row => row.name === "account_id"));
     const credentials = await client.execute("PRAGMA table_info(admin_guardian_github_credentials)");
     const sessions = await client.execute("PRAGMA table_info(admin_guardian_github_device_sessions)");
     assert.ok(credentials.rows.some(row => row.name === "ciphertext"));
@@ -456,46 +459,3 @@ test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview
 });
 
 
-test("Railway credential migration is additive, isolated, and verified", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "barq-admin-railway-migration-"));
-  const client = createClient({ url: "file:" + join(directory, "preview.db") });
-  try {
-    await client.execute("CREATE TABLE admin_workspaces (id TEXT PRIMARY KEY)");
-    const result = await applyAdminRailwayCredentialsMigration(client);
-    assert.deepEqual(result, {
-      applied: true,
-      migration: "0023_railway_project_credentials.sql"
-    });
-    const columns = await client.execute("PRAGMA table_info(admin_railway_credentials)");
-    assert.ok(columns.rows.some(row => row.name === "ciphertext"));
-    assert.ok(columns.rows.some(row => row.name === "project_id"));
-    assert.ok(columns.rows.some(row => row.name === "token_type"));
-    assert.ok(columns.rows.some(row => row.name === "workspace_id"));
-  } finally {
-    await client.close();
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("Railway credential migration refuses Production before schema writes", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "barq-admin-railway-production-"));
-  const env = createNodeEnvironment({
-    LIBSQL_URL: "file:" + join(directory, "barq-admin-production-test.db"),
-    JWT_SECRET: "isolated-node-admin-test-secret",
-    BARQ_ADMIN_RAILWAY_MIGRATE: "true",
-    RAILWAY_ENVIRONMENT_NAME: "production"
-  });
-  try {
-    await assert.rejects(
-      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
-      /restricted to Railway Preview/
-    );
-    const table = await env.__databaseClient.execute(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_railway_credentials'"
-    );
-    assert.equal(table.rows.length, 0);
-  } finally {
-    await env.__databaseClient.close();
-    await rm(directory, { recursive: true, force: true });
-  }
-});
