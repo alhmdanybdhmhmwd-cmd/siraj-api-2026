@@ -174,8 +174,12 @@ test("Railway Project Token uses the documented Project-Access-Token header", as
     token: "railway-project-token-value", tokenType: "project", connection, action: "deployments",
     fetchImpl: async (_url, options) => {
       capturedHeaders = options.headers;
-      return new Response(JSON.stringify({ data: { project: { id: connection.project_id, name: "BARQ Preview" } } }),
-        { status: 200, headers: { "content-type": "application/json" } });
+      const request = JSON.parse(options.body);
+      const payload = request.query.includes("BarqOperationScope")
+        ? workspaceScopePayload()
+        : { data: { project: { id: connection.project_id, name: "BARQ Preview" } } };
+      return new Response(JSON.stringify(payload), { status: 200,
+        headers: { "content-type": "application/json" } });
     }
   });
   assert.equal(result.ok, true);
