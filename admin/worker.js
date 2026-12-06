@@ -2854,7 +2854,7 @@ async function handle(request, env) {
         apiTokenConfigured: cloudflareAccountConfigured,
         workersBindingConfigured: Boolean(env.AI),
         databaseBindingConfigured: Boolean(env.DB),
-        mediaBucketConfigured: Boolean(env.BARQ_MEDIA_BUCKET || env.R2)
+        mediaBucketConfigured: Boolean(env.MEDIA_BUCKET)
       }
     };
     await audit(env, workspace, actor, "platform.configuration.viewed", "platform", "configuration", {
