@@ -475,7 +475,7 @@ export function validateApprovalInput(value) {
     }
     if ((action === "delete_worker" && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.workerName)) ||
         (action === "delete_r2_bucket" && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.bucketName)) ||
-        (action === "delete_d1_database" && !/^[a-f0-9]{32}$/i.test(args.databaseId))) {
+        (action === "delete_d1_database" && !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(args.databaseId))) {
       return { ok: false, error: "invalid_cloudflare_approval" };
     }
     normalizedPreview.provider = provider;
