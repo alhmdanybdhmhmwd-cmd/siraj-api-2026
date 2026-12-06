@@ -2764,7 +2764,7 @@ async function handle(request, env) {
     try {
       const upstream = await fetch("https://backboard.railway.com/graphql/v2", {
         method: "POST",
-        headers: { "Authorization": "Bearer " + projectToken, "Content-Type": "application/json" },
+        headers: { "Project-Access-Token": projectToken, "Content-Type": "application/json" },
         body: JSON.stringify({ query: "query BarqRailwayProjectCheck($id: String!) { project(id: $id) { id name } }", variables: { id: projectId } }),
         signal: AbortSignal.timeout(10000),
         redirect: "error"
