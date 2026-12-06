@@ -2731,12 +2731,13 @@ async function handle(request, env) {
   if (url.pathname === "/v1/platform/railway/connection" && request.method === "GET") {
     try {
       const saved = await env.ADMIN_DB.prepare(
-        "SELECT project_id, environment_id, service_id, railway_project_name, connected_at, updated_at FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
+        "SELECT project_id, environment_id, service_id, token_type, railway_project_name, connected_at, updated_at FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
       ).bind(workspace).first();
       return response({ connection: {
         connected: Boolean(saved),
         projectId: saved?.project_id || "",
         environmentId: saved?.environment_id || "",
+        tokenType: saved?.token_type || "workspace",
         serviceId: saved?.service_id || "",
         projectName: saved?.railway_project_name || "",
         connectedAt: saved?.connected_at || null,
@@ -2752,52 +2753,68 @@ async function handle(request, env) {
       return response({ error: "railway_encryption_unavailable" }, 503, allowedOrigin);
     }
     const body = await readJson(request);
-    const projectToken = typeof body?.projectToken === "string" ? body.projectToken.trim() : "";
-    const projectId = typeof body?.projectId === "string" ? body.projectId.trim() : "";
-    const environmentId = typeof body?.environmentId === "string" ? body.environmentId.trim() : "";
+    const railwayToken = typeof body?.projectToken === "string" ? body.projectToken.trim() : "";
+    const tokenType = body?.tokenType === "project" ? "project" : body?.tokenType === "workspace" ? "workspace" : "";
+    const requestedProjectId = typeof body?.projectId === "string" ? body.projectId.trim() : "";
+    const requestedEnvironmentId = typeof body?.environmentId === "string" ? body.environmentId.trim() : "";
     const serviceId = typeof body?.serviceId === "string" ? body.serviceId.trim() : "";
-    if (projectToken.length < 12 || projectToken.length > 4096 || /\\s/.test(projectToken) ||
-        !/^[A-Za-z0-9_-]{8,128}$/.test(projectId) ||
-        (environmentId && !/^[A-Za-z0-9_-]{8,128}$/.test(environmentId)) ||
+    if (railwayToken.length < 12 || railwayToken.length > 4096 || /\s/.test(railwayToken) ||
+        !tokenType || !/^[A-Za-z0-9_-]{8,128}$/.test(requestedProjectId) ||
+        (requestedEnvironmentId && !/^[A-Za-z0-9_-]{8,128}$/.test(requestedEnvironmentId)) ||
         (serviceId && !/^[A-Za-z0-9_-]{8,128}$/.test(serviceId))) {
       return response({ error: "invalid_railway_connection" }, 400, allowedOrigin);
     }
     try {
+      const headers = tokenType === "project"
+        ? { "Project-Access-Token": railwayToken, "Content-Type": "application/json" }
+        : { "Authorization": "Bearer " + railwayToken, "Content-Type": "application/json" };
+      const query = tokenType === "project"
+        ? "query BarqProjectTokenScope { projectToken { projectId environmentId } }"
+        : "query BarqWorkspaceProjectCheck($id: String!) { project(id: $id) { id name environments { edges { node { id name } } } services { edges { node { id name } } } } }";
+      const variables = tokenType === "project" ? {} : { id: requestedProjectId };
       const upstream = await fetch("https://backboard.railway.com/graphql/v2", {
-        method: "POST",
-        headers: { "Project-Access-Token": projectToken, "Content-Type": "application/json" },
-        body: JSON.stringify({ query: "query BarqRailwayProjectCheck($id: String!) { project(id: $id) { id name } }", variables: { id: projectId } }),
-        signal: AbortSignal.timeout(10000),
-        redirect: "error"
+        method: "POST", headers,
+        body: JSON.stringify({ query, variables }),
+        signal: AbortSignal.timeout(10000), redirect: "error"
       });
-      if (!upstream.ok) return response({ error: upstream.status === 401 || upstream.status === 403 ? "railway_token_rejected" : "railway_api_unavailable" }, 502, allowedOrigin);
+      if (!upstream.ok) return response({ error: upstream.status === 401 || upstream.status === 403
+        ? "railway_token_rejected" : "railway_api_unavailable" }, 502, allowedOrigin);
       const payload = await upstream.json();
       if (Array.isArray(payload?.errors) && payload.errors.length) {
         return response({ error: "railway_project_access_denied" }, 403, allowedOrigin);
       }
-      const project = payload?.data?.project;
-      if (!project?.id || project.id !== projectId) {
-        return response({ error: "railway_project_not_found" }, 404, allowedOrigin);
+      let projectId = requestedProjectId;
+      let environmentId = requestedEnvironmentId || null;
+      let projectName = "";
+      if (tokenType === "project") {
+        const scope = payload?.data?.projectToken;
+        if (!scope?.projectId || !scope?.environmentId || scope.projectId !== requestedProjectId ||
+            (requestedEnvironmentId && requestedEnvironmentId !== scope.environmentId)) {
+          return response({ error: "railway_project_token_scope_mismatch" }, 403, allowedOrigin);
+        }
+        environmentId = scope.environmentId;
+      } else {
+        const project = payload?.data?.project;
+        if (!project?.id || project.id !== requestedProjectId) {
+          return response({ error: "railway_project_not_found" }, 404, allowedOrigin);
+        }
+        projectName = String(project.name || "").slice(0, 160);
+        if (environmentId && !(project.environments?.edges || []).some(edge => edge?.node?.id === environmentId)) {
+          return response({ error: "railway_environment_outside_project" }, 400, allowedOrigin);
+        }
+        if (serviceId && !(project.services?.edges || []).some(edge => edge?.node?.id === serviceId)) {
+          return response({ error: "railway_service_outside_project" }, 400, allowedOrigin);
+        }
       }
-      const encrypted = await encryptRailwayProjectToken(projectToken, env.BARQ_ADMIN_JWT_SECRET);
-      await env.ADMIN_DB.prepare(`
-        INSERT INTO admin_railway_credentials
-          (workspace_id, ciphertext, nonce, key_version, project_id, environment_id,
-           service_id, railway_project_name, created_by, updated_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(workspace_id) DO UPDATE SET
-          ciphertext = excluded.ciphertext, nonce = excluded.nonce,
-          key_version = excluded.key_version, project_id = excluded.project_id,
-          environment_id = excluded.environment_id, service_id = excluded.service_id,
-          railway_project_name = excluded.railway_project_name,
-          updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP
-      `).bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
-        projectId, environmentId || null, serviceId || null,
-        String(project.name || "").slice(0, 160), actor.subject, actor.subject).run();
+      const encrypted = await encryptRailwayProjectToken(railwayToken, env.BARQ_ADMIN_JWT_SECRET);
+      await env.ADMIN_DB.prepare("INSERT INTO admin_railway_credentials (workspace_id, ciphertext, nonce, key_version, token_type, project_id, environment_id, service_id, railway_project_name, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(workspace_id) DO UPDATE SET ciphertext = excluded.ciphertext, nonce = excluded.nonce, key_version = excluded.key_version, token_type = excluded.token_type, project_id = excluded.project_id, environment_id = excluded.environment_id, service_id = excluded.service_id, railway_project_name = excluded.railway_project_name, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP")
+        .bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
+          tokenType, projectId, environmentId, serviceId || null, projectName, actor.subject, actor.subject).run();
       await audit(env, workspace, actor, "platform.railway.connected", "platform", projectId, {
-        projectId, environmentConfigured: Boolean(environmentId), serviceConfigured: Boolean(serviceId)
+        projectId, tokenType, environmentConfigured: Boolean(environmentId), serviceConfigured: Boolean(serviceId)
       });
-      return response({ ok: true, connected: true, project: { id: project.id, name: project.name || "" } }, 200, allowedOrigin);
+      return response({ ok: true, connected: true, project: { id: projectId, name: projectName },
+        environmentId, tokenType }, 200, allowedOrigin);
     } catch (error) {
       console.error("BARQ Admin Railway connection failed:", error?.name || "unknown");
       return response({ error: "railway_connection_failed" }, 503, allowedOrigin);
@@ -2823,12 +2840,13 @@ async function handle(request, env) {
     const approved = body?.approved === true;
     try {
       const saved = await env.ADMIN_DB.prepare(
-        "SELECT ciphertext, nonce, key_version, project_id, environment_id, service_id FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
+        "SELECT ciphertext, nonce, key_version, token_type, project_id, environment_id, service_id FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
       ).bind(workspace).first();
       if (!saved) return response({ error: "railway_not_connected" }, 409, allowedOrigin);
       const token = await decryptRailwayProjectToken(saved, env.BARQ_ADMIN_JWT_SECRET);
       const result = await runRailwayOperation({
         token,
+        tokenType: saved.token_type || "workspace",
         connection: saved,
         action,
         args,
