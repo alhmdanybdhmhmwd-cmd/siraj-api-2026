@@ -98,23 +98,38 @@ class _AdminHomePageState extends State<AdminHomePage>
   };
   bool _namedAiProviderSaving = false;
   String _namedAiProviderError = '';
-  final TextEditingController _railwayProjectTokenController = TextEditingController();
+  final TextEditingController _railwayProjectTokenController =
+      TextEditingController();
   String _railwayTokenType = "workspace";
-  final TextEditingController _railwayProjectIdController = TextEditingController();
-  final TextEditingController _railwayEnvironmentIdController = TextEditingController();
-  final TextEditingController _railwayServiceIdController = TextEditingController();
-  final TextEditingController _railwayVariableNameController = TextEditingController();
-  final TextEditingController _railwayVariableValueController = TextEditingController();
-  final TextEditingController _railwayDeploymentIdController = TextEditingController();
-  final TextEditingController _railwayServiceNameController = TextEditingController();
-  final TextEditingController _railwayServiceImageController = TextEditingController();
-  final TextEditingController _railwayProjectNameController = TextEditingController();
-  final TextEditingController _railwayEnvironmentNameController = TextEditingController();
-  final TextEditingController _railwayDomainPortController = TextEditingController();
+  final TextEditingController _railwayProjectIdController =
+      TextEditingController();
+  final TextEditingController _railwayEnvironmentIdController =
+      TextEditingController();
+  final TextEditingController _railwayServiceIdController =
+      TextEditingController();
+  final TextEditingController _railwayVariableNameController =
+      TextEditingController();
+  final TextEditingController _railwayVariableValueController =
+      TextEditingController();
+  final TextEditingController _railwayDeploymentIdController =
+      TextEditingController();
+  final TextEditingController _railwayServiceNameController =
+      TextEditingController();
+  final TextEditingController _railwayServiceImageController =
+      TextEditingController();
+  final TextEditingController _railwayProjectNameController =
+      TextEditingController();
+  final TextEditingController _railwayEnvironmentNameController =
+      TextEditingController();
+  final TextEditingController _railwayDomainPortController =
+      TextEditingController();
   final TextEditingController _railwayRepoController = TextEditingController();
-  final TextEditingController _railwayBranchController = TextEditingController(text: 'main');
-  final TextEditingController _railwayServiceStartCommandController = TextEditingController();
-  final TextEditingController _railwayServiceRootDirectoryController = TextEditingController();
+  final TextEditingController _railwayBranchController =
+      TextEditingController(text: 'main');
+  final TextEditingController _railwayServiceStartCommandController =
+      TextEditingController();
+  final TextEditingController _railwayServiceRootDirectoryController =
+      TextEditingController();
   Map<String, dynamic> _railwayOperationResult = {};
   bool _railwayOperationBusy = false;
   String _railwayOperationError = '';
@@ -808,23 +823,29 @@ class _AdminHomePageState extends State<AdminHomePage>
     try {
       final data = await _getJson('/v1/platform/railway/connection');
       if (!mounted) return;
-      final connection = Map<String, dynamic>.from(data['connection'] as Map? ?? {});
+      final connection =
+          Map<String, dynamic>.from(data['connection'] as Map? ?? {});
       setState(() {
         _railwayConnection = connection;
-        _railwayTokenType = connection['tokenType'] == 'project' ? 'project' : 'workspace';
+        _railwayTokenType =
+            connection['tokenType'] == 'project' ? 'project' : 'workspace';
         if (_railwayProjectIdController.text.isEmpty) {
-          _railwayProjectIdController.text = connection['projectId']?.toString() ?? '';
+          _railwayProjectIdController.text =
+              connection['projectId']?.toString() ?? '';
         }
         if (_railwayEnvironmentIdController.text.isEmpty) {
-          _railwayEnvironmentIdController.text = connection['environmentId']?.toString() ?? '';
+          _railwayEnvironmentIdController.text =
+              connection['environmentId']?.toString() ?? '';
         }
         if (_railwayServiceIdController.text.isEmpty) {
-          _railwayServiceIdController.text = connection['serviceId']?.toString() ?? '';
+          _railwayServiceIdController.text =
+              connection['serviceId']?.toString() ?? '';
         }
       });
     } catch (error) {
-      if (mounted) setState(() => _railwayConnectionError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _railwayConnectionError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _railwayConnectionLoading = false);
     }
@@ -833,8 +854,11 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _saveRailwayConnection() async {
     final token = _railwayProjectTokenController.text.trim();
     final projectId = _railwayProjectIdController.text.trim();
-    if (token.length < 12 || (_railwayTokenType == 'workspace' && projectId.isEmpty)) {
-      setState(() => _railwayConnectionError = _railwayTokenType == 'workspace' ? 'أدخل رمز مساحة العمل ومعرّف المشروع' : 'أدخل رمز المشروع');
+    if (token.length < 12 ||
+        (_railwayTokenType == 'workspace' && projectId.isEmpty)) {
+      setState(() => _railwayConnectionError = _railwayTokenType == 'workspace'
+          ? 'أدخل رمز مساحة العمل ومعرّف المشروع'
+          : 'أدخل رمز المشروع');
       return;
     }
     setState(() {
@@ -842,36 +866,42 @@ class _AdminHomePageState extends State<AdminHomePage>
       _railwayConnectionError = '';
     });
     try {
-      Future<http.Response> submit() => http.put(
-        Uri.parse(_base + '/v1/platform/railway/connection'),
-        headers: _headers,
-        body: jsonEncode({
-          'projectToken': token,
-          'tokenType': _railwayTokenType,
-          'projectId': projectId,
-          'environmentId': _railwayEnvironmentIdController.text.trim(),
-          'serviceId': _railwayServiceIdController.text.trim(),
-        }),
-      ).timeout(const Duration(seconds: 25));
+      Future<http.Response> submit() => http
+          .put(
+            Uri.parse(_base + '/v1/platform/railway/connection'),
+            headers: _headers,
+            body: jsonEncode({
+              'projectToken': token,
+              'tokenType': _railwayTokenType,
+              'projectId': projectId,
+              'environmentId': _railwayEnvironmentIdController.text.trim(),
+              'serviceId': _railwayServiceIdController.text.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
       var result = await submit();
-      if (result.statusCode == 401 && await _refreshSession()) result = await submit();
+      if (result.statusCode == 401 && await _refreshSession())
+        result = await submit();
       final payload = result.body.isNotEmpty
           ? Map<String, dynamic>.from(jsonDecode(result.body) as Map)
           : <String, dynamic>{};
       if (result.statusCode != 200 || payload['connected'] != true) {
-        final code = payload['error']?.toString() ?? result.statusCode.toString();
+        final code =
+            payload['error']?.toString() ?? result.statusCode.toString();
         throw Exception('تعذر ربط Railway: ' + code);
       }
       _railwayProjectTokenController.clear();
       await _loadRailwayConnection();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم التحقق من مشروع Railway وحفظ الربط المشفر')),
+          const SnackBar(
+              content: Text('تم التحقق من مشروع Railway وحفظ الربط المشفر')),
         );
       }
     } catch (error) {
-      if (mounted) setState(() => _railwayConnectionError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _railwayConnectionError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _railwayConnectionSaving = false);
     }
@@ -889,11 +919,16 @@ class _AdminHomePageState extends State<AdminHomePage>
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('تأكيد تنفيذ عملية Railway'),
-          content: Text('سيُنفّذ BARQ Brain العملية: ' + action +
+          content: Text('سيُنفّذ BARQ Brain العملية: ' +
+              action +
               '. راجع المشروع والبيئة والخدمة قبل الموافقة.'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('أوافق على التنفيذ')),
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('إلغاء')),
+            FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('أوافق على التنفيذ')),
           ],
         ),
       );
@@ -910,13 +945,17 @@ class _AdminHomePageState extends State<AdminHomePage>
         'serviceId': _railwayServiceIdController.text.trim(),
         ...extra,
       };
-      Future<http.Response> submit() => http.post(
-        Uri.parse(_base + '/v1/platform/railway/operation'),
-        headers: _headers,
-        body: jsonEncode({'action': action, 'args': args, 'approved': approved}),
-      ).timeout(const Duration(seconds: 30));
+      Future<http.Response> submit() => http
+          .post(
+            Uri.parse(_base + '/v1/platform/railway/operation'),
+            headers: _headers,
+            body: jsonEncode(
+                {'action': action, 'args': args, 'approved': approved}),
+          )
+          .timeout(const Duration(seconds: 30));
       var result = await submit();
-      if (result.statusCode == 401 && await _refreshSession()) result = await submit();
+      if (result.statusCode == 401 && await _refreshSession())
+        result = await submit();
       final payload = result.body.isNotEmpty
           ? Map<String, dynamic>.from(jsonDecode(result.body) as Map)
           : <String, dynamic>{};
@@ -926,8 +965,9 @@ class _AdminHomePageState extends State<AdminHomePage>
       }
       if (mounted) setState(() => _railwayOperationResult = payload);
     } catch (error) {
-      if (mounted) setState(() => _railwayOperationError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _railwayOperationError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _railwayOperationBusy = false);
     }
@@ -935,156 +975,352 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Widget _railwayOperationsCard() {
     final connected = _railwayConnection['connected'] == true;
-    final output = const JsonEncoder.withIndent('  ').convert(_railwayOperationResult['data'] ?? {});
+    final output = const JsonEncoder.withIndent('  ')
+        .convert(_railwayOperationResult['data'] ?? {});
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('عمليات Railway', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          const Text('عمليات القراءة لا تغيّر الموارد. كل تعديل يطلب موافقة صريحة قبل إرساله إلى Railway.',
-              style: TextStyle(color: Colors.white60, fontSize: 11, height: 1.4)),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('عمليات Railway',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const Text(
+              'عمليات القراءة لا تغيّر الموارد. كل تعديل يطلب موافقة صريحة قبل إرساله إلى Railway.',
+              style:
+                  TextStyle(color: Colors.white60, fontSize: 11, height: 1.4)),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('project'),
-              child: const Text('بيانات المشروع')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('environments'),
-              child: const Text('البيئات')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('services'),
-              child: const Text('الخدمات')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('deployments'),
-              child: const Text('النشرات')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('variables'),
-              child: const Text('أسماء المتغيرات')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('service_instance'),
-              child: const Text('إعدادات الخدمة')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('metrics'),
-              child: const Text('الموارد والأداء')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('project'),
+                child: const Text('بيانات المشروع')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('environments'),
+                child: const Text('البيئات')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('services'),
+                child: const Text('الخدمات')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('deployments'),
+                child: const Text('النشرات')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('variables'),
+                child: const Text('أسماء المتغيرات')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('service_instance'),
+                child: const Text('إعدادات الخدمة')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('metrics'),
+                child: const Text('الموارد والأداء')),
           ]),
           const SizedBox(height: 12),
-          TextField(controller: _railwayDeploymentIdController,
-            decoration: const InputDecoration(labelText: 'معرّف النشر للسجلات أو إعادة التشغيل أو التراجع', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayDeploymentIdController,
+              decoration: const InputDecoration(
+                  labelText: 'معرّف النشر للسجلات أو إعادة التشغيل أو التراجع',
+                  border: OutlineInputBorder())),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'deployment_logs', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}),
-              child: const Text('عرض السجلات')),
-            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'restart_deployment', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}, requiresApproval: true),
-              child: const Text('إعادة تشغيل النشر')),
-            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('deploy', requiresApproval: true),
-              child: const Text('نشر الخدمة')),
-            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('redeploy', requiresApproval: true),
-              child: const Text('إعادة النشر')),
-            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'rollback_deployment', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}, requiresApproval: true),
-              child: const Text('تراجع للنشر المحدد')),
-            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'stop_deployment', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}, requiresApproval: true),
-              child: const Text('إيقاف النشر')),
-            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'cancel_deployment', extra: {'deploymentId': _railwayDeploymentIdController.text.trim()}, requiresApproval: true),
-              child: const Text('إلغاء النشر الجاري')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('deployment_logs', extra: {
+                          'deploymentId':
+                              _railwayDeploymentIdController.text.trim()
+                        }),
+                child: const Text('عرض السجلات')),
+            FilledButton.tonal(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('restart_deployment',
+                        extra: {
+                          'deploymentId':
+                              _railwayDeploymentIdController.text.trim()
+                        },
+                        requiresApproval: true),
+                child: const Text('إعادة تشغيل النشر')),
+            FilledButton.tonal(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () =>
+                        _runRailwayOperation('deploy', requiresApproval: true),
+                child: const Text('نشر الخدمة')),
+            FilledButton.tonal(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('redeploy',
+                        requiresApproval: true),
+                child: const Text('إعادة النشر')),
+            FilledButton.tonal(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('rollback_deployment',
+                        extra: {
+                          'deploymentId':
+                              _railwayDeploymentIdController.text.trim()
+                        },
+                        requiresApproval: true),
+                child: const Text('تراجع للنشر المحدد')),
+            FilledButton.tonal(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('stop_deployment',
+                        extra: {
+                          'deploymentId':
+                              _railwayDeploymentIdController.text.trim()
+                        },
+                        requiresApproval: true),
+                child: const Text('إيقاف النشر')),
+            FilledButton.tonal(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('cancel_deployment',
+                        extra: {
+                          'deploymentId':
+                              _railwayDeploymentIdController.text.trim()
+                        },
+                        requiresApproval: true),
+                child: const Text('إلغاء النشر الجاري')),
           ]),
           const Divider(height: 24),
-          TextField(controller: _railwayEnvironmentNameController,
-            decoration: const InputDecoration(labelText: 'اسم البيئة', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayEnvironmentNameController,
+              decoration: const InputDecoration(
+                  labelText: 'اسم البيئة', border: OutlineInputBorder())),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'create_environment', extra: {'name': _railwayEnvironmentNameController.text.trim()}, requiresApproval: true),
-              child: const Text('إنشاء بيئة')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'rename_environment', extra: {'name': _railwayEnvironmentNameController.text.trim()}, requiresApproval: true),
-              child: const Text('تغيير اسم البيئة')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'delete_environment', requiresApproval: true),
-              child: const Text('حذف البيئة المحددة')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('environment_logs'),
-              child: const Text('سجلات البيئة')),
+            FilledButton.tonal(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('create_environment',
+                        extra: {
+                          'name': _railwayEnvironmentNameController.text.trim()
+                        },
+                        requiresApproval: true),
+                child: const Text('إنشاء بيئة')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('rename_environment',
+                        extra: {
+                          'name': _railwayEnvironmentNameController.text.trim()
+                        },
+                        requiresApproval: true),
+                child: const Text('تغيير اسم البيئة')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('delete_environment',
+                        requiresApproval: true),
+                child: const Text('حذف البيئة المحددة')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('environment_logs'),
+                child: const Text('سجلات البيئة')),
           ]),
           const Divider(height: 24),
-          TextField(controller: _railwayProjectNameController,
-            decoration: const InputDecoration(labelText: 'اسم المشروع', border: OutlineInputBorder())),
-          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-            'rename_project', extra: {'name': _railwayProjectNameController.text.trim()}, requiresApproval: true),
-            child: const Text('تغيير اسم المشروع')),
-          TextField(controller: _railwayRepoController,
-            decoration: const InputDecoration(labelText: 'مستودع GitHub (owner/repo)', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayProjectNameController,
+              decoration: const InputDecoration(
+                  labelText: 'اسم المشروع', border: OutlineInputBorder())),
+          OutlinedButton(
+              onPressed: !connected || _railwayOperationBusy
+                  ? null
+                  : () => _runRailwayOperation('rename_project',
+                      extra: {
+                        'name': _railwayProjectNameController.text.trim()
+                      },
+                      requiresApproval: true),
+              child: const Text('تغيير اسم المشروع')),
+          TextField(
+              controller: _railwayRepoController,
+              decoration: const InputDecoration(
+                  labelText: 'مستودع GitHub (owner/repo)',
+                  border: OutlineInputBorder())),
           const SizedBox(height: 8),
-          TextField(controller: _railwayBranchController,
-            decoration: const InputDecoration(labelText: 'فرع GitHub', border: OutlineInputBorder())),
-          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-            'connect_service', extra: {'repo': _railwayRepoController.text.trim(), 'branch': _railwayBranchController.text.trim()},
-            requiresApproval: true), child: const Text('ربط الخدمة بمستودع GitHub')),
-          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-            'disconnect_service', requiresApproval: true), child: const Text('فصل الخدمة عن GitHub')),
+          TextField(
+              controller: _railwayBranchController,
+              decoration: const InputDecoration(
+                  labelText: 'فرع GitHub', border: OutlineInputBorder())),
+          OutlinedButton(
+              onPressed: !connected || _railwayOperationBusy
+                  ? null
+                  : () => _runRailwayOperation('connect_service',
+                      extra: {
+                        'repo': _railwayRepoController.text.trim(),
+                        'branch': _railwayBranchController.text.trim()
+                      },
+                      requiresApproval: true),
+              child: const Text('ربط الخدمة بمستودع GitHub')),
+          OutlinedButton(
+              onPressed: !connected || _railwayOperationBusy
+                  ? null
+                  : () => _runRailwayOperation('disconnect_service',
+                      requiresApproval: true),
+              child: const Text('فصل الخدمة عن GitHub')),
           const Divider(height: 24),
-          TextField(controller: _railwayServiceNameController,
-            decoration: const InputDecoration(labelText: 'اسم الخدمة أو الخدمة الجديدة', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayServiceNameController,
+              decoration: const InputDecoration(
+                  labelText: 'اسم الخدمة أو الخدمة الجديدة',
+                  border: OutlineInputBorder())),
           const SizedBox(height: 8),
-          TextField(controller: _railwayServiceImageController,
-            decoration: const InputDecoration(labelText: 'صورة Docker لإنشاء خدمة جديدة (اختياري)', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayServiceImageController,
+              decoration: const InputDecoration(
+                  labelText: 'صورة Docker لإنشاء خدمة جديدة (اختياري)',
+                  border: OutlineInputBorder())),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'create_service', extra: {'name': _railwayServiceNameController.text.trim(), 'image': _railwayServiceImageController.text.trim()},
-              requiresApproval: true), child: const Text('إنشاء خدمة')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'rename_service', extra: {'name': _railwayServiceNameController.text.trim()}, requiresApproval: true),
-              child: const Text('تغيير اسم الخدمة')),
-            OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'delete_service', requiresApproval: true), child: const Text('حذف الخدمة المحددة')),
+            FilledButton.tonal(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('create_service',
+                        extra: {
+                          'name': _railwayServiceNameController.text.trim(),
+                          'image': _railwayServiceImageController.text.trim()
+                        },
+                        requiresApproval: true),
+                child: const Text('إنشاء خدمة')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('rename_service',
+                        extra: {
+                          'name': _railwayServiceNameController.text.trim()
+                        },
+                        requiresApproval: true),
+                child: const Text('تغيير اسم الخدمة')),
+            OutlinedButton(
+                onPressed: !connected || _railwayOperationBusy
+                    ? null
+                    : () => _runRailwayOperation('delete_service',
+                        requiresApproval: true),
+                child: const Text('حذف الخدمة المحددة')),
           ]),
           const SizedBox(height: 8),
-          TextField(controller: _railwayServiceStartCommandController,
-            decoration: const InputDecoration(labelText: 'أمر تشغيل الخدمة (اختياري)', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayServiceStartCommandController,
+              decoration: const InputDecoration(
+                  labelText: 'أمر تشغيل الخدمة (اختياري)',
+                  border: OutlineInputBorder())),
           const SizedBox(height: 8),
-          TextField(controller: _railwayServiceRootDirectoryController,
-            decoration: const InputDecoration(labelText: 'مجلد الجذر (اختياري)', border: OutlineInputBorder())),
-          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () {
-            final settings = <String, dynamic>{};
-            if (_railwayServiceStartCommandController.text.trim().isNotEmpty) {
-              settings['startCommand'] = _railwayServiceStartCommandController.text.trim();
-            }
-            if (_railwayServiceRootDirectoryController.text.trim().isNotEmpty) {
-              settings['rootDirectory'] = _railwayServiceRootDirectoryController.text.trim();
-            }
-            _runRailwayOperation('update_service_settings', extra: {'settings': settings}, requiresApproval: true);
-          }, child: const Text('تعديل إعدادات الخدمة')),
+          TextField(
+              controller: _railwayServiceRootDirectoryController,
+              decoration: const InputDecoration(
+                  labelText: 'مجلد الجذر (اختياري)',
+                  border: OutlineInputBorder())),
+          OutlinedButton(
+              onPressed: !connected || _railwayOperationBusy
+                  ? null
+                  : () {
+                      final settings = <String, dynamic>{};
+                      if (_railwayServiceStartCommandController.text
+                          .trim()
+                          .isNotEmpty) {
+                        settings['startCommand'] =
+                            _railwayServiceStartCommandController.text.trim();
+                      }
+                      if (_railwayServiceRootDirectoryController.text
+                          .trim()
+                          .isNotEmpty) {
+                        settings['rootDirectory'] =
+                            _railwayServiceRootDirectoryController.text.trim();
+                      }
+                      _runRailwayOperation('update_service_settings',
+                          extra: {'settings': settings},
+                          requiresApproval: true);
+                    },
+              child: const Text('تعديل إعدادات الخدمة')),
           const Divider(height: 24),
-          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('service_instance_limits'),
-            child: const Text('حدود موارد الخدمة')),
-          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation('domains'),
-            child: const Text('عرض نطاقات الخدمة')),
-          TextField(controller: _railwayDomainPortController, keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'منفذ النطاق (اختياري)', border: OutlineInputBorder())),
-          OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-            'create_service_domain',
-            extra: {'targetPort': int.tryParse(_railwayDomainPortController.text.trim())},
-            requiresApproval: true), child: const Text('إنشاء نطاق Railway')),
+          OutlinedButton(
+              onPressed: !connected || _railwayOperationBusy
+                  ? null
+                  : () => _runRailwayOperation('service_instance_limits'),
+              child: const Text('حدود موارد الخدمة')),
+          OutlinedButton(
+              onPressed: !connected || _railwayOperationBusy
+                  ? null
+                  : () => _runRailwayOperation('domains'),
+              child: const Text('عرض نطاقات الخدمة')),
+          TextField(
+              controller: _railwayDomainPortController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'منفذ النطاق (اختياري)',
+                  border: OutlineInputBorder())),
+          OutlinedButton(
+              onPressed: !connected || _railwayOperationBusy
+                  ? null
+                  : () => _runRailwayOperation('create_service_domain',
+                      extra: {
+                        'targetPort': int.tryParse(
+                            _railwayDomainPortController.text.trim())
+                      },
+                      requiresApproval: true),
+              child: const Text('إنشاء نطاق Railway')),
           const Divider(height: 24),
-          TextField(controller: _railwayVariableNameController,
-            decoration: const InputDecoration(labelText: 'اسم المتغير', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayVariableNameController,
+              decoration: const InputDecoration(
+                  labelText: 'اسم المتغير', border: OutlineInputBorder())),
           const SizedBox(height: 8),
-          TextField(controller: _railwayVariableValueController, obscureText: true,
-            decoration: const InputDecoration(labelText: 'قيمة المتغير (سرية)', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayVariableValueController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                  labelText: 'قيمة المتغير (سرية)',
+                  border: OutlineInputBorder())),
           const SizedBox(height: 8),
           Row(children: [
-            Expanded(child: FilledButton.tonal(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'upsert_variable', extra: {'name': _railwayVariableNameController.text.trim(), 'value': _railwayVariableValueController.text},
-              requiresApproval: true), child: const Text('حفظ المتغير'))),
+            Expanded(
+                child: FilledButton.tonal(
+                    onPressed: !connected || _railwayOperationBusy
+                        ? null
+                        : () => _runRailwayOperation('upsert_variable',
+                            extra: {
+                              'name':
+                                  _railwayVariableNameController.text.trim(),
+                              'value': _railwayVariableValueController.text
+                            },
+                            requiresApproval: true),
+                    child: const Text('حفظ المتغير'))),
             const SizedBox(width: 8),
-            Expanded(child: OutlinedButton(onPressed: !connected || _railwayOperationBusy ? null : () => _runRailwayOperation(
-              'delete_variable', extra: {'name': _railwayVariableNameController.text.trim()}, requiresApproval: true),
-              child: const Text('حذف المتغير'))),
+            Expanded(
+                child: OutlinedButton(
+                    onPressed: !connected || _railwayOperationBusy
+                        ? null
+                        : () => _runRailwayOperation('delete_variable',
+                            extra: {
+                              'name': _railwayVariableNameController.text.trim()
+                            },
+                            requiresApproval: true),
+                    child: const Text('حذف المتغير'))),
           ]),
           if (_railwayOperationBusy) const LinearProgressIndicator(),
           if (_railwayOperationError.isNotEmpty)
-            Text(_railwayOperationError, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+            Text(_railwayOperationError,
+                style:
+                    const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
           if (_railwayOperationResult.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text('نتيجة العملية: ${_railwayOperationResult['action'] ?? ''}',
                 style: const TextStyle(fontWeight: FontWeight.w700)),
-            SelectableText(output, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+            SelectableText(output,
+                style: const TextStyle(fontSize: 11, color: Colors.white70)),
           ],
         ]),
       ),
@@ -1096,29 +1332,39 @@ class _AdminHomePageState extends State<AdminHomePage>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('فصل Railway'),
-        content: const Text('سيتم حذف رمز الربط المشفر من BARQ Admin. لن يتم حذف مشروعك أو خدماته.'),
+        content: const Text(
+            'سيتم حذف رمز الربط المشفر من BARQ Admin. لن يتم حذف مشروعك أو خدماته.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('فصل الربط')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('فصل الربط')),
         ],
       ),
     );
     if (confirmed != true) return;
     try {
-      var result = await http.delete(
-        Uri.parse(_base + '/v1/platform/railway/connection'),
-        headers: _headers,
-      ).timeout(const Duration(seconds: 20));
+      var result = await http
+          .delete(
+            Uri.parse(_base + '/v1/platform/railway/connection'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 20));
       if (result.statusCode == 401 && await _refreshSession()) {
-        result = await http.delete(Uri.parse(_base + '/v1/platform/railway/connection'), headers: _headers)
+        result = await http
+            .delete(Uri.parse(_base + '/v1/platform/railway/connection'),
+                headers: _headers)
             .timeout(const Duration(seconds: 20));
       }
       if (result.statusCode != 200) throw Exception('تعذر فصل الربط');
       await _loadRailwayConnection();
       if (mounted) setState(() => _railwayConnection = {'connected': false});
     } catch (error) {
-      if (mounted) setState(() => _railwayConnectionError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _railwayConnectionError =
+            error.toString().replaceFirst('Exception: ', ''));
     }
   }
 
@@ -1127,55 +1373,88 @@ class _AdminHomePageState extends State<AdminHomePage>
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('ربط Railway وإدارة المشروع',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           Text(
             connected
-              ? 'المشروع المرتبط: ${_railwayConnection['projectName'] ?? _railwayConnection['projectId']}'
-              : 'اربط رمز Project Token الخاص بمشروع BARQ Preview. يُرسل إلى الخادم مباشرة ويُحفظ مشفرًا، ولا يُحفظ في الهاتف.',
-            style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+                ? 'المشروع المرتبط: ${_railwayConnection['projectName'] ?? _railwayConnection['projectId']}'
+                : 'اربط رمز Project Token الخاص بمشروع BARQ Preview. يُرسل إلى الخادم مباشرة ويُحفظ مشفرًا، ولا يُحفظ في الهاتف.',
+            style: const TextStyle(
+                color: Colors.white60, fontSize: 12, height: 1.4),
           ),
           if (_railwayConnectionLoading) const LinearProgressIndicator(),
           const SizedBox(height: 10),
-          TextField(controller: _railwayProjectIdController,
-            decoration: const InputDecoration(labelText: 'معرّف مشروع Railway', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayProjectIdController,
+              decoration: const InputDecoration(
+                  labelText: 'معرّف مشروع Railway',
+                  border: OutlineInputBorder())),
           const SizedBox(height: 8),
-          TextField(controller: _railwayEnvironmentIdController,
-            decoration: const InputDecoration(labelText: 'معرّف البيئة (اختياري)', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayEnvironmentIdController,
+              decoration: const InputDecoration(
+                  labelText: 'معرّف البيئة (اختياري)',
+                  border: OutlineInputBorder())),
           const SizedBox(height: 8),
-          TextField(controller: _railwayServiceIdController,
-            decoration: const InputDecoration(labelText: 'معرّف الخدمة (اختياري)', border: OutlineInputBorder())),
+          TextField(
+              controller: _railwayServiceIdController,
+              decoration: const InputDecoration(
+                  labelText: 'معرّف الخدمة (اختياري)',
+                  border: OutlineInputBorder())),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             key: ValueKey(_railwayTokenType),
             initialValue: _railwayTokenType,
-            decoration: const InputDecoration(labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
+            decoration: const InputDecoration(
+                labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
             items: const [
-              DropdownMenuItem(value: 'workspace', child: Text('رمز مساحة العمل — إدارة أوسع')),
-              DropdownMenuItem(value: 'project', child: Text('رمز المشروع — بيئة واحدة ونشر وسجلات')),
+              DropdownMenuItem(
+                  value: 'workspace',
+                  child: Text('رمز مساحة العمل — إدارة أوسع')),
+              DropdownMenuItem(
+                  value: 'project',
+                  child: Text('رمز المشروع — بيئة واحدة ونشر وسجلات')),
             ],
-            onChanged: (value) { if (value != null) setState(() => _railwayTokenType = value); },
+            onChanged: (value) {
+              if (value != null) setState(() => _railwayTokenType = value);
+            },
           ),
           const SizedBox(height: 8),
-          TextField(controller: _railwayProjectTokenController, obscureText: true,
-            enableSuggestions: false, autocorrect: false,
-            decoration: InputDecoration(labelText: _railwayTokenType == 'project' ? 'Project Token' : 'Workspace Token',
-              border: const OutlineInputBorder())),
-          const Text('لإدارة إعدادات المشروع والخدمات استخدم رمز مساحة العمل. يظل BARQ Admin مقيدًا بمعرّف المشروع الذي تختاره. رمز المشروع محدود ببيئة واحدة ولا يدعم كل عمليات الإدارة.',
-            style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
+          TextField(
+              controller: _railwayProjectTokenController,
+              obscureText: true,
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: InputDecoration(
+                  labelText: _railwayTokenType == 'project'
+                      ? 'Project Token'
+                      : 'Workspace Token',
+                  border: const OutlineInputBorder())),
+          const Text(
+              'لإدارة إعدادات المشروع والخدمات استخدم رمز مساحة العمل. يظل BARQ Admin مقيدًا بمعرّف المشروع الذي تختاره. رمز المشروع محدود ببيئة واحدة ولا يدعم كل عمليات الإدارة.',
+              style:
+                  TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
           if (_railwayConnectionError.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(_railwayConnectionError, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+            Text(_railwayConnectionError,
+                style:
+                    const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
           ],
           const SizedBox(height: 10),
           FilledButton.icon(
             onPressed: _railwayConnectionSaving ? null : _saveRailwayConnection,
             icon: _railwayConnectionSaving
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.link),
-            label: Text(_railwayConnectionSaving ? 'جارٍ التحقق والربط' : 'تحقق من الرمز واربط المشروع'),
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.link),
+            label: Text(_railwayConnectionSaving
+                ? 'جارٍ التحقق والربط'
+                : 'تحقق من الرمز واربط المشروع'),
           ),
           if (connected)
             TextButton.icon(
