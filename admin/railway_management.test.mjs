@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildRailwayOperation, runRailwayOperation } from "./railway_management.js";
+import { encryptRailwayProjectToken, decryptRailwayProjectToken } from "./railway_token_secrets.js";
 
 const connection = {
   project_id: "project_123456",
@@ -158,4 +159,15 @@ test("Railway Project Token uses the documented Project-Access-Token header", as
 test("Railway deploy operation uses the documented V2 mutation", () => {
   const operation = buildRailwayOperation("deploy", {}, connection);
   assert.match(operation.query, /serviceInstanceDeployV2/);
+});
+
+test("Railway project token encryption is domain-separated and round-trips", async () => {
+  const secret = "a-long-admin-root-secret-used-for-tests";
+  const token = "railway-project-token-for-encryption-test";
+  const encrypted = await encryptRailwayProjectToken(token, secret);
+  assert.notEqual(encrypted.ciphertext, token);
+  assert.equal(await decryptRailwayProjectToken(encrypted, secret), token);
+  await assert.rejects(() => decryptRailwayProjectToken(encrypted, secret + "-wrong"));
+  await assert.rejects(() => decryptRailwayProjectToken({ ...encrypted, keyVersion: 2 }, secret),
+    /unsupported_railway_token_key_version/);
 });
