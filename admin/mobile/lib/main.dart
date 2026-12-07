@@ -2856,7 +2856,12 @@ class _AdminHomePageState extends State<AdminHomePage>
       final asksCreateCloudflareResource = mentionsCloudflare &&
           <String>['أنشئ', 'انشئ', 'إنشاء', 'انشاء', 'create', 'provision']
               .any(normalizedPrompt.contains);
-      if (asksDeleteCloudflareResource || asksCreateCloudflareResource) {
+      final asksUpdateCloudflareResource = mentionsCloudflare &&
+          <String>['غيّر', 'غير', 'عدل', 'تعديل', 'update', 'change']
+              .any(normalizedPrompt.contains);
+      if (asksDeleteCloudflareResource ||
+          asksCreateCloudflareResource ||
+          asksUpdateCloudflareResource) {
         String action = '';
         Map<String, dynamic> args = {};
         final workerMatch = RegExp(
@@ -2873,7 +2878,22 @@ class _AdminHomePageState extends State<AdminHomePage>
           r'(?:r2|bucket|حاوية|حاويه)\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})',
           caseSensitive: false,
         ).firstMatch(prompt);
-        if (asksCreateCloudflareResource && databaseMatch != null) {
+        final storageClass = normalizedPrompt.contains('infrequentaccess') ||
+                normalizedPrompt.contains('الوصول غير المتكرر')
+            ? 'InfrequentAccess'
+            : normalizedPrompt.contains('standard') ||
+                    normalizedPrompt.contains('قياسي')
+                ? 'Standard'
+                : '';
+        if (asksUpdateCloudflareResource &&
+            bucketMatch != null &&
+            storageClass.isNotEmpty) {
+          action = 'update_r2_bucket';
+          args = {
+            'bucketName': bucketMatch.group(1),
+            'storageClass': storageClass,
+          };
+        } else if (asksCreateCloudflareResource && databaseMatch != null) {
           action = 'create_d1_database';
           args = {'databaseName': databaseMatch.group(1)};
         } else if (asksCreateCloudflareResource && bucketMatch != null) {
@@ -2924,6 +2944,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         } else {
           messageForBrain = '$prompt\n\n'
               'لم يُنشأ طلب بعد. لإنشاء مورد، حدد اسم قاعدة D1 أو حاوية R2؛ '
+              'ولتعديل تخزين R2، حدد اسم الحاوية وفئة Standard أو InfrequentAccess. ' 
               'وللحذف، حدد اسم Worker أو حاوية R2 أو معرّف قاعدة D1 الكامل (UUID). '
               'لم يتم تنفيذ أي عملية.';
         }
