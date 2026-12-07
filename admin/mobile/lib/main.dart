@@ -2776,15 +2776,15 @@ class _AdminHomePageState extends State<AdminHomePage>
         String action = '';
         Map<String, dynamic> args = {};
         final workerMatch = RegExp(
-          r'(?:worker|ووركر|العامل)\\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})',
+          r'(?:worker|ووركر|العامل)\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})',
           caseSensitive: false,
         ).firstMatch(prompt);
         final databaseMatch = RegExp(
-          r'(?:d1|database|قاعدة البيانات)\\s+([a-fA-F0-9-]{36})',
+          r'(?:d1|database|قاعدة البيانات)\s+([a-fA-F0-9-]{36})',
           caseSensitive: false,
         ).firstMatch(prompt);
         final bucketMatch = RegExp(
-          r'(?:r2|bucket|حاوية|حاويه)\\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})',
+          r'(?:r2|bucket|حاوية|حاويه)\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})',
           caseSensitive: false,
         ).firstMatch(prompt);
         if (workerMatch != null) {
@@ -2818,20 +2818,20 @@ class _AdminHomePageState extends State<AdminHomePage>
               approvalResult['approval'] is Map) {
             final pending = Map<String, dynamic>.from(
                 approvalResult['approval'] as Map);
-            messageForBrain = '$prompt\\n\\n'
+            messageForBrain = '$prompt\n\n'
                 'تم إنشاء طلب موافقة Cloudflare بحالة معلّق فقط. '
                 'رقم الطلب: ${pending['id']}. '
                 'العملية: $action. الموارد: ${jsonEncode(args)}. '
                 'لم يتم تنفيذ الحذف، ولا يجوز الادعاء بأنه نُفذ. '
                 'يجب أن يراجع المالك الطلب ويعتمده صراحةً من شاشة الموافقات.';
           } else {
-            messageForBrain = '$prompt\\n\\n'
+            messageForBrain = '$prompt\n\n'
                 'تعذر إنشاء طلب موافقة Cloudflare: '
                 '${approvalResult['error'] ?? approvalResponse.statusCode}. '
                 'لم يتم تنفيذ أي عملية.';
           }
         } else {
-          messageForBrain = '$prompt\\n\\n'
+          messageForBrain = '$prompt\n\n'
               'لم يُنشأ طلب بعد. اطلب من المالك اسم Worker أو اسم حاوية R2 '
               'أو معرّف قاعدة D1 الكامل (UUID) لتحديد مورد واحد بدقة. '
               'لم يتم تنفيذ أي عملية.';
@@ -3302,7 +3302,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                     ? '• ' + path
                     : '• ' + path + ' @ ' + revision;
               }).join('\\n');
-              content += '\\n\\nالمصادر التي استند إليها:\\n' + references;
+              content += '\n\nالمصادر التي استند إليها:\\n' + references;
             }
             messages.add({
               'role': (item['role'] ?? 'assistant').toString(),
