@@ -5,7 +5,7 @@ import { buildCloudflareOperation, runCloudflareOperation } from "./cloudflare_m
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, claimCloudflareApproval, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -2776,4 +2776,41 @@ test("Cloudflare destructive approvals are resource-bound and owner-audited", ()
       action: "delete_worker", args: { workerName: "../other" }
     }
   }).ok, false);
+});
+
+
+test("Cloudflare owner approval is claimed once and cannot be replayed", async () => {
+  const claimed = new Set();
+  const approved = new Set(["approval-1"]);
+  const db = {
+    prepare(sql) {
+      assert.match(sql, /INSERT OR IGNORE INTO admin_cloudflare_approval_claims/);
+      assert.match(sql, /status = 'approved'/);
+      assert.match(sql, /requested_by = \?/);
+      assert.match(sql, /decided_by = \?/);
+      return {
+        bind(...values) {
+          return { async run() {
+            const [approvalId, workspaceId, actor, action, argsJson,
+              checkedId, checkedWorkspace, requestedBy, decidedBy] = values;
+            assert.equal(checkedId, approvalId);
+            assert.equal(checkedWorkspace, workspaceId);
+            assert.equal(requestedBy, actor);
+            assert.equal(decidedBy, actor);
+            assert.equal(JSON.parse(argsJson).bucketName, "barq-media");
+            if (!approved.has(approvalId) || claimed.has(approvalId)) {
+              return { meta: { changes: 0 } };
+            }
+            claimed.add(approvalId);
+            return { meta: { changes: 1 } };
+          } };
+        }
+      };
+    }
+  };
+  const input = { approvalId: "approval-1", workspaceId: "workspace-1",
+    actorSubject: "owner-1", action: "delete_r2_bucket", args: { bucketName: "barq-media" } };
+  assert.equal(await claimCloudflareApproval(db, input), true);
+  assert.equal(await claimCloudflareApproval(db, input), false);
+  assert.equal(await claimCloudflareApproval(db, { ...input, approvalId: "not-approved" }), false);
 });
