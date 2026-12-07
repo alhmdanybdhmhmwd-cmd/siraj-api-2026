@@ -2464,6 +2464,81 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Future<void> _executeApprovedCloudflareApproval(
+      AdminApproval approval) async {
+    final preview = approval.preview;
+    final action = (preview['action'] ?? '').toString();
+    final args = preview['args'] is Map
+        ? Map<String, dynamic>.from(preview['args'] as Map)
+        : <String, dynamic>{};
+    if (approval.status != 'approved' ||
+        approval.actionType != 'cloudflare_resource_change' ||
+        preview['provider'] != 'cloudflare' ||
+        !['delete_worker', 'delete_d1_database', 'delete_r2_bucket']
+            .contains(action) ||
+        args.isEmpty) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تنفيذ طلب Cloudflare المعتمد'),
+        content: Text(
+          'أنت وافقت سابقًا على هذا الطلب. هل تريد الآن تنفيذ العملية $action؟ '
+          'لن يبدأ التنفيذ إلا بعد تأكيدك هنا.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('تنفيذ الآن'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      Future<http.Response> submit() => http
+          .post(
+            Uri.parse(_base + '/v1/platform/cloudflare/operation'),
+            headers: _headers,
+            body: jsonEncode({
+              'action': action,
+              'args': args,
+              'approvalId': approval.id,
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+      var result = await submit();
+      if (result.statusCode == 401 && await _refreshSession()) {
+        result = await submit();
+      }
+      final payload = result.body.isNotEmpty
+          ? Map<String, dynamic>.from(jsonDecode(result.body) as Map)
+          : <String, dynamic>{};
+      if (result.statusCode != 200 || payload['ok'] != true) {
+        throw Exception(
+          'تعذر تنفيذ الطلب: ${payload['error'] ?? result.statusCode}',
+        );
+      }
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم تنفيذ العملية المعتمدة')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
   Future<void> _logout() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -6167,6 +6242,24 @@ class _AdminHomePageState extends State<AdminHomePage>
                         style: const TextStyle(
                             color: Colors.white60, fontSize: 12),
                       ),
+                      if (approval.status == 'approved' &&
+                          approval.actionType == 'cloudflare_resource_change' &&
+                          approval.preview['provider'] == 'cloudflare' &&
+                          [
+                            'delete_worker',
+                            'delete_d1_database',
+                            'delete_r2_bucket'
+                          ].contains(approval.preview['action'])) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.tonal(
+                            onPressed: () =>
+                                _executeApprovedCloudflareApproval(approval),
+                            child: const Text('تنفيذ الطلب المعتمد'),
+                          ),
+                        ),
+                      ],
                       if (approval.status == 'pending') ...[
                         const SizedBox(height: 12),
                         Row(
