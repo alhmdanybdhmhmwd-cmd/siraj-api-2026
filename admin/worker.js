@@ -2814,6 +2814,68 @@ async function handle(request, env) {
     }
   }
 
+  if (url.pathname === "/v1/brain/cloudflare/approval-request" && request.method === "POST") {
+    const body = await readJson(request);
+    const action = typeof body?.action === "string" ? body.action : "";
+    const args = body?.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
+    try {
+      const operation = buildCloudflareOperation(action, args, { account_id: "00000000000000000000000000000000" });
+      if (!operation.mutating || operation.destructive !== true ||
+          !["delete_worker", "delete_d1_database", "delete_r2_bucket"].includes(action)) {
+        return response({ error: "brain_cloudflare_approval_action_not_allowed" }, 400, allowedOrigin);
+      }
+      const saved = await env.ADMIN_DB.prepare(
+        "SELECT ciphertext, nonce, key_version, account_id FROM admin_cloudflare_credentials WHERE workspace_id = ? LIMIT 1"
+      ).bind(workspace).first();
+      if (!saved) return response({ error: "cloudflare_not_connected" }, 409, allowedOrigin);
+      const token = await decryptCloudflareToken(saved, env.BARQ_ADMIN_JWT_SECRET);
+      const resourceAction = action === "delete_worker" ? "worker_details"
+        : action === "delete_d1_database" ? "d1_database" : "r2_bucket";
+      const resourceArgs = action === "delete_worker" ? { workerName: args.workerName }
+        : action === "delete_d1_database" ? { databaseId: args.databaseId }
+          : { bucketName: args.bucketName };
+      const resource = await runCloudflareOperation({
+        token, connection: saved, action: resourceAction, args: resourceArgs,
+        approved: false, fetchImpl: fetch
+      });
+      if (!resource.ok || !resource.data) {
+        await audit(env, workspace, actor, "brain.cloudflare.approval_request_failed", "platform",
+          action, { action, error: resource.error || "cloudflare_resource_not_found" });
+        return response({ error: resource.error || "cloudflare_resource_not_found" },
+          resource.status || 404, allowedOrigin);
+      }
+      const parsed = validateApprovalInput({
+        actionType: "cloudflare_resource_change",
+        preview: {
+          summary: "طلب حذف مورد Cloudflare: " + action,
+          target: "حساب Cloudflare المرتبط",
+          impact: "حذف " + action + " بعد مراجعة المالك: " + JSON.stringify(args),
+          environment: "external", provider: "cloudflare", action, args
+        }
+      });
+      if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+      const approvalId = crypto.randomUUID();
+      await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_approvals
+          (id, workspace_id, task_id, requested_by, action_type, action_preview_json)
+        VALUES (?, ?, NULL, ?, ?, ?)
+      `).bind(approvalId, workspace, actor.subject, parsed.value.actionType,
+        JSON.stringify(parsed.value.preview)).run();
+      await audit(env, workspace, actor, "brain.cloudflare.approval_requested",
+        "approval", approvalId, { action, args, executionStarted: false });
+      return response({
+        ok: true, approval: { id: approvalId, status: "pending", action, args },
+        executed: false, requiresOwnerApproval: true
+      }, 201, allowedOrigin);
+    } catch (error) {
+      const code = typeof error?.message === "string" && /^[a-z0-9_]{1,80}$/.test(error.message)
+        ? error.message : "brain_cloudflare_approval_request_failed";
+      await audit(env, workspace, actor, "brain.cloudflare.approval_request_failed",
+        "platform", action || "unknown", { action, error: code });
+      return response({ error: code }, 400, allowedOrigin);
+    }
+  }
+
   if (url.pathname === "/v1/brain/cloudflare/inspect" && request.method === "POST") {
     const body = await readJson(request);
     const action = typeof body?.action === "string" ? body.action : "";
