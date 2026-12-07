@@ -27,6 +27,12 @@ function requireBucketName(value) {
   if (name.length < 3 || name.length > 64) throw new TypeError("invalid_bucket_name");
   return name;
 }
+function requireSecretName(value) {
+  if (typeof value !== "string" || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(value)) {
+    throw new TypeError("invalid_worker_secret");
+  }
+  return value;
+}
 
 /**
  * Cloudflare is the only supported platform target for BARQ and BARQ Admin.
@@ -36,7 +42,7 @@ function requireBucketName(value) {
 export function buildCloudflareOperation(action, args = {}, connection = {}) {
   const accountId = requireAccountId(connection.account_id || connection.accountId);
   const workerName = args.workerName ? requireName(args.workerName, "worker_name") : "";
-  const secretName = args.secretName ? requireName(args.secretName, "secret_name") : "";
+  const secretName = args.secretName ? requireSecretName(args.secretName) : "";
   const databaseId = args.databaseId ? requireDatabaseId(args.databaseId) : "";
   const bucketName = args.bucketName ? requireBucketName(args.bucketName) : "";
   const databaseName = args.databaseName ? requireName(args.databaseName, "database_name") : "";
