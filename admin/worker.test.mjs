@@ -2584,6 +2584,24 @@ test("Cloudflare infrastructure mutations are routed through owner-approved oper
 });
 
 
+test("BARQ Brain can only create pending, resource-verified Cloudflare deletion approvals", () => {
+  const start = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/approval-request" && request.method === "POST")');
+  const end = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/inspect" && request.method === "POST")', start);
+  const route = source.slice(start, end);
+  assert.notEqual(start, -1);
+  assert.match(route, /buildCloudflareOperation/);
+  assert.match(route, /operation\.mutating/);
+  assert.match(route, /operation\.destructive !== true/);
+  assert.match(route, /runCloudflareOperation/);
+  assert.match(route, /approved: false/);
+  assert.match(route, /INSERT INTO admin_approvals/);
+  assert.match(route, /status: "pending"/);
+  assert.match(route, /executionStarted: false/);
+  assert.match(route, /requiresOwnerApproval: true/);
+  assert.doesNotMatch(route, /approved: true/);
+  assert.doesNotMatch(route, /platform\.cloudflare\.operation"/);
+});
+
 test("Cloudflare destructive approvals are resource-bound and owner-audited", () => {
   const valid = validateApprovalInput({
     actionType: "cloudflare_resource_change",
