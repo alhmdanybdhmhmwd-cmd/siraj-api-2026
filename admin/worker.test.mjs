@@ -2585,6 +2585,7 @@ test("Cloudflare infrastructure mutations are routed through owner-approved oper
 
 
 test("BARQ Brain can only create pending, resource-verified Cloudflare deletion approvals", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/approval-request" && request.method === "POST")');
   const end = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/inspect" && request.method === "POST")', start);
   const route = source.slice(start, end);
