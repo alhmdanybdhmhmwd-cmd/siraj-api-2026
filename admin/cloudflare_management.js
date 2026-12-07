@@ -60,9 +60,6 @@ export function buildCloudflareOperation(action, args = {}, connection = {}) {
     case "worker_secrets":
       if (!workerName) throw new TypeError("invalid_worker_name");
       return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/secrets", mutating: false };
-    case "worker_secret":
-      if (!workerName || !secretName) throw new TypeError("invalid_worker_secret");
-      return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/secrets/" + encodeURIComponent(secretName), mutating: false };
     case "worker_deployments":
       if (!workerName) throw new TypeError("invalid_worker_name");
       return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/deployments", mutating: false };
