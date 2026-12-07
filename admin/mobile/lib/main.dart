@@ -2882,8 +2882,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               )
               .timeout(const Duration(seconds: 25));
           var approvalResponse = await requestApproval();
-          if (approvalResponse.statusCode == 401 &&
-              await _refreshSession()) {
+          if (approvalResponse.statusCode == 401 && await _refreshSession()) {
             approvalResponse = await requestApproval();
           }
           final approvalResult = approvalResponse.body.isNotEmpty
@@ -2892,8 +2891,8 @@ class _AdminHomePageState extends State<AdminHomePage>
               : <String, dynamic>{};
           if (approvalResponse.statusCode == 201 &&
               approvalResult['approval'] is Map) {
-            final pending = Map<String, dynamic>.from(
-                approvalResult['approval'] as Map);
+            final pending =
+                Map<String, dynamic>.from(approvalResult['approval'] as Map);
             messageForBrain = '$prompt\n\n'
                 'تم إنشاء طلب موافقة Cloudflare بحالة معلّق فقط. '
                 'رقم الطلب: ${pending['id']}. '
