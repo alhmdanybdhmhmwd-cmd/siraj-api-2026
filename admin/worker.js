@@ -468,9 +468,11 @@ export function validateApprovalInput(value) {
     const allowedArgs = action === "delete_worker" ? ["workerName"]
       : action === "delete_d1_database" ? ["databaseId"]
       : action === "delete_r2_bucket" || action === "create_r2_bucket" ? ["bucketName"]
-      : action === "create_d1_database" ? ["databaseName"] : [];
+      : action === "create_d1_database" ? ["databaseName"]
+      : action === "update_r2_bucket" ? ["bucketName", "storageClass"] : [];
+    const expectedArgCount = action === "update_r2_bucket" ? 2 : 1;
     if (provider !== "cloudflare" || !allowedArgs.length ||
-        Object.keys(args).length !== 1 || Object.keys(args).some(key => !allowedArgs.includes(key)) ||
+        Object.keys(args).length !== expectedArgCount || Object.keys(args).some(key => !allowedArgs.includes(key)) ||
         Object.values(args).some(item => typeof item !== "string" || !item || item.length > 128)) {
       return { ok: false, error: "invalid_cloudflare_approval" };
     }
@@ -479,6 +481,9 @@ export function validateApprovalInput(value) {
           !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.bucketName)) ||
         (action === "create_d1_database" &&
           !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.databaseName)) ||
+        (action === "update_r2_bucket" &&
+          (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.bucketName) ||
+            !["Standard", "InfrequentAccess"].includes(args.storageClass))) ||
         (action === "delete_d1_database" &&
           !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(args.databaseId))) {
       return { ok: false, error: "invalid_cloudflare_approval" };
@@ -2827,10 +2832,11 @@ async function handle(request, env) {
       const operation = buildCloudflareOperation(action, args, { account_id: "00000000000000000000000000000000" });
       const deletionActions = ["delete_worker", "delete_d1_database", "delete_r2_bucket"];
       const creationActions = ["create_d1_database", "create_r2_bucket"];
+      const updateActions = ["update_r2_bucket"];
       if (!operation.mutating ||
           (deletionActions.includes(action) && operation.destructive !== true) ||
-          (creationActions.includes(action) && operation.destructive === true) ||
-          (!deletionActions.includes(action) && !creationActions.includes(action))) {
+          ((creationActions.includes(action) || updateActions.includes(action)) && operation.destructive === true) ||
+          (!deletionActions.includes(action) && !creationActions.includes(action) && !updateActions.includes(action))) {
         return response({ error: "brain_cloudflare_approval_action_not_allowed" }, 400, allowedOrigin);
       }
       const saved = await env.ADMIN_DB.prepare(
@@ -2876,9 +2882,9 @@ async function handle(request, env) {
       const parsed = validateApprovalInput({
         actionType: "cloudflare_resource_change",
         preview: {
-          summary: (creationActions.includes(action) ? "طلب إنشاء مورد Cloudflare: " : "طلب حذف مورد Cloudflare: ") + action,
+          summary: (creationActions.includes(action) ? "طلب إنشاء مورد Cloudflare: " : updateActions.includes(action) ? "طلب تعديل مورد Cloudflare: " : "طلب حذف مورد Cloudflare: ") + action,
           target: "حساب Cloudflare المرتبط",
-          impact: (creationActions.includes(action) ? "إنشاء " : "حذف ") + action + " بعد مراجعة المالك: " + JSON.stringify(args),
+          impact: (creationActions.includes(action) ? "إنشاء " : updateActions.includes(action) ? "تعديل " : "حذف ") + action + " بعد مراجعة المالك: " + JSON.stringify(args),
           environment: "external", provider: "cloudflare", action, args
         }
       });
