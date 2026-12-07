@@ -1,7 +1,7 @@
 import test from "node:test";
 import worker, { classifyAdminAiError } from "./worker.js";
 import { runSharedAdminScheduled } from "./shared_runtime.js";
-import { buildCloudflareOperation } from "./cloudflare_management.js";
+import { buildCloudflareOperation, runCloudflareOperation } from "./cloudflare_management.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -2625,6 +2625,37 @@ test("Cloudflare D1 and R2 creation operations are narrow POSTs and require appr
     { databaseName: "bad/name", extra: "ignored" }, connection), /invalid_database_name/);
   assert.throws(() => buildCloudflareOperation("create_r2_bucket",
     { bucketName: "bad/name" }, connection), /invalid_bucket_name/);
+});
+
+test("Cloudflare D1 and R2 creation sends JSON only after owner approval", async () => {
+  const connection = { account_id: "b".repeat(32) };
+  let calls = 0;
+  let captured = null;
+  const fetchImpl = async (url, init) => {
+    calls += 1;
+    captured = { url, init };
+    return { ok: true, status: 200, async json() {
+      return { success: true, result: { name: "barq-storage" } };
+    } };
+  };
+  const blocked = await runCloudflareOperation({
+    token: "t".repeat(32), connection, action: "create_r2_bucket",
+    args: { bucketName: "barq-storage" }, approved: false, fetchImpl
+  });
+  assert.equal(blocked.requiresApproval, true);
+  assert.equal(calls, 0);
+  const created = await runCloudflareOperation({
+    token: "t".repeat(32), connection, action: "create_r2_bucket",
+    args: { bucketName: "barq-storage" }, approved: true, fetchImpl
+  });
+  assert.equal(created.ok, true);
+  assert.equal(created.mutating, true);
+  assert.equal(created.destructive, false);
+  assert.equal(calls, 1);
+  assert.equal(captured.init.method, "POST");
+  assert.equal(captured.init.headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(captured.init.body), { name: "barq-storage" });
+  assert.match(captured.url, /\/accounts\/[b]{32}\/r2\/buckets$/);
 });
 
 test("Cloudflare creation approvals accept only exact resource names and reject malformed args", () => {
