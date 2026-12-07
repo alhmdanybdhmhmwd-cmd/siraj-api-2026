@@ -2626,6 +2626,10 @@ test("Cloudflare D1 and R2 creation operations are narrow POSTs and require appr
     { databaseName: "bad/name", extra: "ignored" }, connection), /invalid_database_name/);
   assert.throws(() => buildCloudflareOperation("create_r2_bucket",
     { bucketName: "bad/name" }, connection), /invalid_bucket_name/);
+  assert.throws(() => buildCloudflareOperation("create_r2_bucket",
+    { bucketName: "ab" }, connection), /invalid_bucket_name/);
+  assert.throws(() => buildCloudflareOperation("create_r2_bucket",
+    { bucketName: "a".repeat(65) }, connection), /invalid_bucket_name/);
 });
 
 test("Cloudflare D1 and R2 creation sends JSON only after owner approval", async () => {
