@@ -3,6 +3,11 @@ name: BARQ Cloudflare Wrangler deploy (guarded preview and production)
 on:
   pull_request:
     branches: ["main", "fix/barq-brain-contextual-memory-2026-12-05", "barq-admin-foundation-2026-11-23", "barq-admin-phase11-pilot-optimization-2026-12-01"]
+  # One-time owner-approved release trigger. The unique commit subject is
+  # checked again inside the production job; ordinary pushes never deploy.
+  push:
+    branches: ["fix/barq-brain-contextual-memory-2026-12-05"]
+    paths: [".github/workflows/barq-cloudflare-wrangler-deploy.yml"]
     paths:
       - "src/**"
       - "wrangler.toml"
@@ -27,12 +32,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: barq-cloudflare-wrangler-${{ github.event_name == 'workflow_dispatch' && inputs.deploy_production == true && inputs.deploy_preview == false && 'production' || 'preview-or-validation' }}
+  group: barq-cloudflare-wrangler-${{ ((github.event_name == 'workflow_dispatch' && inputs.deploy_production == true && inputs.deploy_preview == false) || (github.event_name == 'push' && github.event.head_commit.message == 'release(barq): approved Cloudflare production cutover 2026-12-07')) && 'production' || 'preview-or-validation' }}
   cancel-in-progress: false
 
 jobs:
   validate-production-bundle:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.head_commit.message == 'release(barq): approved Cloudflare production cutover 2026-12-07')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -170,11 +175,12 @@ jobs:
           curl --connect-timeout 5 --max-time 20 --silent --show-error --fail "${BARQ_PREVIEW_DEPLOYED_URL%/}/health/live"
 
   deploy-production:
+    needs: [validate-production-bundle]
     # Production runs only from an explicitly selected release branch and waits
     # on the barq-production Environment protection rules/reviewers. The current
     # integration/release line is fix/barq-brain-contextual-memory-2026-12-05;
     # main is also accepted for a future fast-forwarded release.
-    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/barq-brain-contextual-memory-2026-12-05') && inputs.deploy_production == true && inputs.deploy_preview == false
+    if: (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/barq-brain-contextual-memory-2026-12-05') && inputs.deploy_production == true && inputs.deploy_preview == false) || (github.event_name == 'push' && github.ref == 'refs/heads/fix/barq-brain-contextual-memory-2026-12-05' && github.event.head_commit.message == 'release(barq): approved Cloudflare production cutover 2026-12-07')
     environment:
       name: barq-production
     runs-on: ubuntu-latest
@@ -196,8 +202,14 @@ jobs:
             refs/heads/main|refs/heads/fix/barq-brain-contextual-memory-2026-12-05) ;;
             *) echo "::error::Production deploy is restricted to the approved release branches."; exit 1;;
           esac
-          test "${{ inputs.deploy_production }}" = "true"
-          test "${{ inputs.deploy_preview }}" = "false"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            test "${{ inputs.deploy_production }}" = "true"
+            test "${{ inputs.deploy_preview }}" = "false"
+          else
+            test "$GITHUB_EVENT_NAME" = "push"
+            test "$GITHUB_REF" = "refs/heads/fix/barq-brain-contextual-memory-2026-12-05"
+            test "$(jq -r '.head_commit.message' "$GITHUB_EVENT_PATH")" = "release(barq): approved Cloudflare production cutover 2026-12-07"
+          fi
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           test -n "$BARQ_PRODUCTION_HEALTH_URL"
