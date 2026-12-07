@@ -19,6 +19,12 @@ const _gold = Color(0xFFE8B95B);
 const _surface = Color(0xFF151E31);
 const _background = Color(0xFF0A1020);
 
+// Public BARQ gateway routes Admin requests to the shared Cloudflare Worker.
+const String adminApiBase = String.fromEnvironment(
+  'BARQ_ADMIN_API_BASE',
+  defaultValue: 'https://siraj-api-2026.vercel.app/api',
+);
+
 void main() => runApp(const BarqAdminApp());
 
 class BarqAdminApp extends StatelessWidget {
@@ -77,7 +83,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   static const _outboxKey = 'barq_admin_task_outbox';
   static const _cacheSavedAtKey = 'barq_admin_cache_saved_at';
 
-  String _apiBase = '';
+  String _apiBase = adminApiBase;
   String _token = '';
   String _refreshToken = '';
   String _sessionId = '';
@@ -340,7 +346,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _load() async {
     if (_loadInProgress) return;
     final prefs = await SharedPreferences.getInstance();
-    _apiBase = prefs.getString('barq_admin_api_base') ?? '';
+    _apiBase = prefs.getString('barq_admin_api_base') ?? adminApiBase;
+    if (_apiBase.trim().isEmpty) _apiBase = adminApiBase;
     _token = await _secure.read(key: 'barq_admin_owner_token') ?? '';
     _refreshToken = await _secure.read(key: 'barq_admin_refresh_token') ?? '';
     _sessionId = await _secure.read(key: 'barq_admin_session_id') ?? '';
