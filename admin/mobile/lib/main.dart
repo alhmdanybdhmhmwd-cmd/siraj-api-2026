@@ -2944,7 +2944,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         } else {
           messageForBrain = '$prompt\n\n'
               'لم يُنشأ طلب بعد. لإنشاء مورد، حدد اسم قاعدة D1 أو حاوية R2؛ '
-              'ولتعديل تخزين R2، حدد اسم الحاوية وفئة Standard أو InfrequentAccess. ' 
+              'ولتعديل تخزين R2، حدد اسم الحاوية وفئة Standard أو InfrequentAccess. '
               'وللحذف، حدد اسم Worker أو حاوية R2 أو معرّف قاعدة D1 الكامل (UUID). '
               'لم يتم تنفيذ أي عملية.';
         }
