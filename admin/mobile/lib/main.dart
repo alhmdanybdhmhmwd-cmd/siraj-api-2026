@@ -2770,8 +2770,20 @@ class _AdminHomePageState extends State<AdminHomePage>
           normalizedPrompt.contains('كلاودفلير') ||
           normalizedPrompt.contains('كلاود فلير');
       final asksToInspect = <String>[
-        'افحص', 'فحص', 'اعرض', 'عرض', 'تحقق', 'راجع', 'موارد',
-        'حالة', 'اتصال', 'inspect', 'check', 'show', 'list', 'status'
+        'افحص',
+        'فحص',
+        'اعرض',
+        'عرض',
+        'تحقق',
+        'راجع',
+        'موارد',
+        'حالة',
+        'اتصال',
+        'inspect',
+        'check',
+        'show',
+        'list',
+        'status'
       ].any(normalizedPrompt.contains);
       if (mentionsCloudflare && asksToInspect) {
         final requestedActions = <String>[];
@@ -2794,8 +2806,13 @@ class _AdminHomePageState extends State<AdminHomePage>
         if (asksAi) requestedActions.add('ai_models');
         if (asksAccount) requestedActions.add('account');
         if (requestedActions.isEmpty) {
-          requestedActions.addAll(
-              ['account', 'workers', 'd1_databases', 'r2_buckets', 'ai_models']);
+          requestedActions.addAll([
+            'account',
+            'workers',
+            'd1_databases',
+            'r2_buckets',
+            'ai_models'
+          ]);
         }
         final inspectionResults = <String, dynamic>{};
         for (final action in requestedActions) {
@@ -2810,8 +2827,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           if (inspection.statusCode == 401 && await _refreshSession()) {
             inspection = await inspect();
           }
-          final result = Map<String, dynamic>.from(
-              jsonDecode(inspection.body) as Map);
+          final result =
+              Map<String, dynamic>.from(jsonDecode(inspection.body) as Map);
           inspectionResults[action] = inspection.statusCode == 200
               ? result['data']
               : {'error': result['error'] ?? 'تعذر فحص المورد'};
