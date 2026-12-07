@@ -36,6 +36,7 @@ function requireBucketName(value) {
 export function buildCloudflareOperation(action, args = {}, connection = {}) {
   const accountId = requireAccountId(connection.account_id || connection.accountId);
   const workerName = args.workerName ? requireName(args.workerName, "worker_name") : "";
+  const secretName = args.secretName ? requireName(args.secretName, "secret_name") : "";
   const databaseId = args.databaseId ? requireDatabaseId(args.databaseId) : "";
   const bucketName = args.bucketName ? requireBucketName(args.bucketName) : "";
   const databaseName = args.databaseName ? requireName(args.databaseName, "database_name") : "";
@@ -47,6 +48,15 @@ export function buildCloudflareOperation(action, args = {}, connection = {}) {
     case "worker_details":
       if (!workerName) throw new TypeError("invalid_worker_name");
       return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/settings", mutating: false };
+    case "worker_script_settings":
+      if (!workerName) throw new TypeError("invalid_worker_name");
+      return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/script-settings", mutating: false };
+    case "worker_secrets":
+      if (!workerName) throw new TypeError("invalid_worker_name");
+      return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/secrets", mutating: false };
+    case "worker_secret":
+      if (!workerName || !secretName) throw new TypeError("invalid_worker_secret");
+      return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/secrets/" + encodeURIComponent(secretName), mutating: false };
     case "worker_deployments":
       if (!workerName) throw new TypeError("invalid_worker_name");
       return { method: "GET", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/deployments", mutating: false };
@@ -85,6 +95,9 @@ export function buildCloudflareOperation(action, args = {}, connection = {}) {
     case "delete_worker":
       if (!workerName) throw new TypeError("invalid_worker_name");
       return { method: "DELETE", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName), mutating: true, destructive: true };
+    case "delete_worker_secret":
+      if (!workerName || !secretName || Object.keys(args).length !== 2) throw new TypeError("invalid_worker_secret");
+      return { method: "DELETE", path: "/accounts/" + accountId + "/workers/scripts/" + encodeURIComponent(workerName) + "/secrets/" + encodeURIComponent(secretName), mutating: true, destructive: true };
     case "delete_d1_database":
       if (!databaseId) throw new TypeError("invalid_database_id");
       return { method: "DELETE", path: "/accounts/" + accountId + "/d1/database/" + databaseId, mutating: true, destructive: true };
