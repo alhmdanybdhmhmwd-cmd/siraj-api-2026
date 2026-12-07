@@ -1146,10 +1146,11 @@ class _AdminHomePageState extends State<AdminHomePage>
           OutlinedButton(
               onPressed: !connected || _cloudflareOperationBusy
                   ? null
-                  : () => _runCloudflareOperation('worker_script_settings', extra: {
-                        'workerName':
-                            _cloudflareWorkerNameController.text.trim()
-                      }),
+                  : () => _runCloudflareOperation('worker_script_settings',
+                          extra: {
+                            'workerName':
+                                _cloudflareWorkerNameController.text.trim()
+                          }),
               child: const Text('إعدادات التشغيل')),
         ]),
         const SizedBox(height: 8),
@@ -2922,7 +2923,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           action = 'create_r2_bucket';
           args = {'bucketName': bucketMatch.group(1)};
         } else if (asksDeleteCloudflareResource &&
-            workerMatch != null && secretMatch != null) {
+            workerMatch != null &&
+            secretMatch != null) {
           action = 'delete_worker_secret';
           args = {
             'workerName': workerMatch.group(1),
