@@ -268,8 +268,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
-  // BARQ API hosts Admin under the isolated /admin namespace.
-  // The user enters the service origin; every Admin API request is routed here.
+  // The configured base may be the public /api gateway; the shared Worker
+  // serves Admin below its isolated /admin namespace.
   String get _base {
     final root = _apiBase.endsWith('/')
         ? _apiBase.substring(0, _apiBase.length - 1)
