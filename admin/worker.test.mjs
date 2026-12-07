@@ -1,6 +1,7 @@
 import test from "node:test";
 import worker, { classifyAdminAiError } from "./worker.js";
 import { runSharedAdminScheduled } from "./shared_runtime.js";
+import { buildCloudflareOperation } from "./cloudflare_management.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -2584,7 +2585,7 @@ test("Cloudflare infrastructure mutations are routed through owner-approved oper
 });
 
 
-test("BARQ Brain can only create pending, resource-verified Cloudflare deletion approvals", () => {
+test("BARQ Brain creates pending Cloudflare approvals only for allowlisted verified mutations", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const start = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/approval-request" && request.method === "POST")');
   const end = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/inspect" && request.method === "POST")', start);
@@ -2592,7 +2593,10 @@ test("BARQ Brain can only create pending, resource-verified Cloudflare deletion 
   assert.notEqual(start, -1);
   assert.match(route, /buildCloudflareOperation/);
   assert.match(route, /operation\.mutating/);
-  assert.match(route, /operation\.destructive !== true/);
+  assert.match(route, /deletionActions/);
+  assert.match(route, /creationActions/);
+  assert.match(route, /cloudflare_resource_already_exists/);
+  assert.match(route, /cloudflare_resource_list_unavailable/);
   assert.match(route, /runCloudflareOperation/);
   assert.match(route, /approved: false/);
   assert.match(route, /INSERT INTO admin_approvals/);
@@ -2601,6 +2605,55 @@ test("BARQ Brain can only create pending, resource-verified Cloudflare deletion 
   assert.match(route, /requiresOwnerApproval: true/);
   assert.doesNotMatch(route, /approved: true/);
   assert.doesNotMatch(route, /platform\.cloudflare\.operation"/);
+});
+
+test("Cloudflare D1 and R2 creation operations are narrow POSTs and require approval", () => {
+  const connection = { account_id: "a".repeat(32) };
+  const d1 = buildCloudflareOperation("create_d1_database", { databaseName: "barq-admin-test" }, connection);
+  assert.equal(d1.method, "POST");
+  assert.equal(d1.path, "/accounts/" + "a".repeat(32) + "/d1/database");
+  assert.deepEqual(d1.body, { name: "barq-admin-test" });
+  assert.equal(d1.mutating, true);
+  assert.equal(d1.destructive, false);
+  const r2 = buildCloudflareOperation("create_r2_bucket", { bucketName: "barq-admin-test" }, connection);
+  assert.equal(r2.method, "POST");
+  assert.equal(r2.path, "/accounts/" + "a".repeat(32) + "/r2/buckets");
+  assert.deepEqual(r2.body, { name: "barq-admin-test" });
+  assert.equal(r2.mutating, true);
+  assert.equal(r2.destructive, false);
+  assert.throws(() => buildCloudflareOperation("create_d1_database",
+    { databaseName: "bad/name", extra: "ignored" }, connection), /invalid_database_name/);
+  assert.throws(() => buildCloudflareOperation("create_r2_bucket",
+    { bucketName: "bad/name" }, connection), /invalid_bucket_name/);
+});
+
+test("Cloudflare creation approvals accept only exact resource names and reject malformed args", () => {
+  for (const [action, args] of [
+    ["create_d1_database", { databaseName: "barq-core" }],
+    ["create_r2_bucket", { bucketName: "barq-media-2" }]
+  ]) {
+    const parsed = validateApprovalInput({
+      actionType: "cloudflare_resource_change",
+      preview: {
+        summary: "Create Cloudflare resource", target: "BARQ Cloudflare account",
+        impact: "Create only after owner approval", environment: "external",
+        provider: "cloudflare", action, args
+      }
+    });
+    assert.equal(parsed.ok, true);
+    assert.deepEqual(parsed.value.preview.args, args);
+  }
+  for (const [action, args] of [
+    ["create_d1_database", { databaseName: "../outside" }],
+    ["create_r2_bucket", { bucketName: "bad/name" }],
+    ["create_r2_bucket", { bucketName: "valid-name", extra: "value" }]
+  ]) {
+    assert.equal(validateApprovalInput({
+      actionType: "cloudflare_resource_change",
+      preview: { summary: "Create", target: "Cloudflare", impact: "Create", environment: "external",
+        provider: "cloudflare", action, args }
+    }).ok, false);
+  }
 });
 
 test("Cloudflare destructive approvals are resource-bound and owner-audited", () => {
