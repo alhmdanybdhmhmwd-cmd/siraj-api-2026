@@ -2476,6 +2476,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         preview['provider'] != 'cloudflare' ||
         ![
           'delete_worker',
+          'delete_worker_secret',
           'delete_d1_database',
           'delete_r2_bucket',
           'create_d1_database',
@@ -2869,6 +2870,10 @@ class _AdminHomePageState extends State<AdminHomePage>
           r'(?:worker|ووركر|العامل)\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})',
           caseSensitive: false,
         ).firstMatch(prompt);
+        final secretMatch = RegExp(
+          r'(?:secret|سر)\\s+([A-Za-z_][A-Za-z0-9_]{0,127})',
+          caseSensitive: false,
+        ).firstMatch(prompt);
         final databaseMatch = RegExp(
           asksCreateCloudflareResource
               ? r'(?:d1|database|قاعدة البيانات)\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})'
@@ -2900,6 +2905,13 @@ class _AdminHomePageState extends State<AdminHomePage>
         } else if (asksCreateCloudflareResource && bucketMatch != null) {
           action = 'create_r2_bucket';
           args = {'bucketName': bucketMatch.group(1)};
+        } else if (asksDeleteCloudflareResource &&
+            workerMatch != null && secretMatch != null) {
+          action = 'delete_worker_secret';
+          args = {
+            'workerName': workerMatch.group(1),
+            'secretName': secretMatch.group(1),
+          };
         } else if (asksDeleteCloudflareResource && workerMatch != null) {
           action = 'delete_worker';
           args = {'workerName': workerMatch.group(1)};
