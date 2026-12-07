@@ -1135,6 +1135,22 @@ class _AdminHomePageState extends State<AdminHomePage>
                             _cloudflareWorkerNameController.text.trim()
                       }),
               child: const Text('الإصدارات')),
+          OutlinedButton(
+              onPressed: !connected || _cloudflareOperationBusy
+                  ? null
+                  : () => _runCloudflareOperation('worker_secrets', extra: {
+                        'workerName':
+                            _cloudflareWorkerNameController.text.trim()
+                      }),
+              child: const Text('أسماء الأسرار')),
+          OutlinedButton(
+              onPressed: !connected || _cloudflareOperationBusy
+                  ? null
+                  : () => _runCloudflareOperation('worker_script_settings', extra: {
+                        'workerName':
+                            _cloudflareWorkerNameController.text.trim()
+                      }),
+              child: const Text('إعدادات التشغيل')),
         ]),
         const SizedBox(height: 8),
         TextField(
