@@ -486,17 +486,21 @@ export function validateApprovalInput(value) {
     const args = preview.args && typeof preview.args === "object" && !Array.isArray(preview.args)
       ? preview.args : {};
     const allowedArgs = action === "delete_worker" ? ["workerName"]
+      : action === "delete_worker_secret" ? ["workerName", "secretName"]
       : action === "delete_d1_database" ? ["databaseId"]
       : action === "delete_r2_bucket" || action === "create_r2_bucket" ? ["bucketName"]
       : action === "create_d1_database" ? ["databaseName"]
       : action === "update_r2_bucket" ? ["bucketName", "storageClass"] : [];
-    const expectedArgCount = action === "update_r2_bucket" ? 2 : 1;
+    const expectedArgCount = ["update_r2_bucket", "delete_worker_secret"].includes(action) ? 2 : 1;
     if (provider !== "cloudflare" || !allowedArgs.length ||
         Object.keys(args).length !== expectedArgCount || Object.keys(args).some(key => !allowedArgs.includes(key)) ||
         Object.values(args).some(item => typeof item !== "string" || !item || item.length > 128)) {
       return { ok: false, error: "invalid_cloudflare_approval" };
     }
     if ((action === "delete_worker" && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.workerName)) ||
+        (action === "delete_worker_secret" &&
+          (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.workerName) ||
+            !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(args.secretName))) ||
         ((action === "delete_r2_bucket" || action === "create_r2_bucket") &&
           !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.bucketName)) ||
         (action === "create_d1_database" &&
@@ -2850,7 +2854,7 @@ async function handle(request, env) {
     const args = body?.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
     try {
       const operation = buildCloudflareOperation(action, args, { account_id: "00000000000000000000000000000000" });
-      const deletionActions = ["delete_worker", "delete_d1_database", "delete_r2_bucket"];
+      const deletionActions = ["delete_worker", "delete_worker_secret", "delete_d1_database", "delete_r2_bucket"];
       const creationActions = ["create_d1_database", "create_r2_bucket"];
       const updateActions = ["update_r2_bucket"];
       if (!operation.mutating ||
@@ -2884,8 +2888,10 @@ async function handle(request, env) {
         }
       } else {
         const resourceAction = action === "delete_worker" ? "worker_details"
+          : action === "delete_worker_secret" ? "worker_secret"
           : action === "delete_d1_database" ? "d1_database" : "r2_bucket";
         const resourceArgs = action === "delete_worker" ? { workerName: args.workerName }
+          : action === "delete_worker_secret" ? { workerName: args.workerName, secretName: args.secretName }
           : action === "delete_d1_database" ? { databaseId: args.databaseId }
             : { bucketName: args.bucketName };
         const resource = await runCloudflareOperation({
@@ -2936,8 +2942,8 @@ async function handle(request, env) {
     const action = typeof body?.action === "string" ? body.action : "";
     const args = body?.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
     const readOnlyActions = new Set([
-      "account", "workers", "worker_details", "worker_deployments", "worker_versions",
-      "d1_databases", "d1_database", "r2_buckets", "r2_bucket", "ai_models"
+      "account", "workers", "worker_details", "worker_script_settings", "worker_secrets", "worker_secret",
+      "worker_deployments", "worker_versions", "d1_databases", "d1_database", "r2_buckets", "r2_bucket", "ai_models"
     ]);
     if (!readOnlyActions.has(action)) {
       return response({ error: "brain_cloudflare_action_not_allowed", readOnly: true }, 400, allowedOrigin);
