@@ -3,11 +3,6 @@ name: BARQ Cloudflare Wrangler deploy (guarded preview and production)
 on:
   pull_request:
     branches: ["main", "fix/barq-brain-contextual-memory-2026-12-05", "barq-admin-foundation-2026-11-23", "barq-admin-phase11-pilot-optimization-2026-12-01"]
-  # One-time owner-approved release trigger. The unique commit subject is
-  # checked again inside the production job; ordinary pushes never deploy.
-  push:
-    branches: ["fix/barq-brain-contextual-memory-2026-12-05"]
-    paths: [".github/workflows/barq-cloudflare-wrangler-deploy.yml"]
     paths:
       - "src/**"
       - "wrangler.toml"
@@ -15,6 +10,11 @@ on:
       - "package.json"
       - "migrations/**"
       - ".github/workflows/barq-cloudflare-wrangler-deploy.yml"
+  # One-time owner-approved release trigger. The unique commit subject is
+  # checked again inside the production job; ordinary pushes never deploy.
+  push:
+    branches: ["fix/barq-brain-contextual-memory-2026-12-05"]
+    paths: [".github/workflows/barq-cloudflare-wrangler-deploy.yml"]
   workflow_dispatch:
     inputs:
       deploy_preview:
