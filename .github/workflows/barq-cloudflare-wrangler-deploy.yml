@@ -170,9 +170,11 @@ jobs:
           curl --connect-timeout 5 --max-time 20 --silent --show-error --fail "${BARQ_PREVIEW_DEPLOYED_URL%/}/health/live"
 
   deploy-production:
-    # Production runs only from the protected default branch and wait on the
-    # repository's barq-production Environment protection rules/reviewers.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && inputs.deploy_preview == false
+    # Production runs only from an explicitly selected release branch and waits
+    # on the barq-production Environment protection rules/reviewers. The current
+    # integration/release line is fix/barq-brain-contextual-memory-2026-12-05;
+    # main is also accepted for a future fast-forwarded release.
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/barq-brain-contextual-memory-2026-12-05') && inputs.deploy_production == true && inputs.deploy_preview == false
     environment:
       name: barq-production
     runs-on: ubuntu-latest
@@ -190,7 +192,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "${{ github.ref }}" = "refs/heads/main"
+          case "${{ github.ref }}" in
+            refs/heads/main|refs/heads/fix/barq-brain-contextual-memory-2026-12-05) ;;
+            *) echo "::error::Production deploy is restricted to the approved release branches."; exit 1;;
+          esac
           test "${{ inputs.deploy_production }}" = "true"
           test "${{ inputs.deploy_preview }}" = "false"
           test -n "$CLOUDFLARE_API_TOKEN"
