@@ -21,6 +21,26 @@ const TRANSITIONS = {
 };
 const MAX_JSON_BYTES = 32 * 1024;
 
+export async function claimCloudflareApproval(db, {
+  approvalId, workspaceId, actorSubject, action, args
+}) {
+  if (!db || typeof approvalId !== "string" || typeof workspaceId !== "string" ||
+      typeof actorSubject !== "string" || typeof action !== "string" ||
+      !args || typeof args !== "object" || Array.isArray(args)) return false;
+  const result = await db.prepare(`
+    INSERT OR IGNORE INTO admin_cloudflare_approval_claims
+      (approval_id, workspace_id, actor_subject, action, args_json)
+    SELECT ?, ?, ?, ?, ?
+    WHERE EXISTS (
+      SELECT 1 FROM admin_approvals
+      WHERE id = ? AND workspace_id = ? AND status = 'approved'
+        AND requested_by = ? AND decided_by = ?
+    )
+  `).bind(approvalId, workspaceId, actorSubject, action, JSON.stringify(args),
+    approvalId, workspaceId, actorSubject, actorSubject).run();
+  return result?.meta?.changes === 1;
+}
+
 async function guardianRepairProposalHash(diagnosisId, proposal) {
   const canonical = JSON.stringify({ diagnosisId, proposal });
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(canonical));
@@ -2983,6 +3003,13 @@ async function handle(request, env) {
             preview?.provider !== "cloudflare" || preview?.action !== action ||
             JSON.stringify(preview?.args || {}) !== JSON.stringify(args)) {
           return response({ error: "owner_approval_required", requiresApproval: true }, 409, allowedOrigin);
+        }
+        const claimed = await claimCloudflareApproval(env.ADMIN_DB, {
+          approvalId, workspaceId: workspace, actorSubject: actor.subject, action, args
+        });
+        if (!claimed) {
+          return response({ error: "cloudflare_approval_already_used", requiresOwnerApproval: true },
+            409, allowedOrigin);
         }
         approved = true;
       }
