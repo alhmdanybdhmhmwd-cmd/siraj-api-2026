@@ -67,6 +67,14 @@ export function buildCloudflareOperation(action, args = {}, connection = {}) {
     case "create_r2_bucket":
       if (!bucketName || Object.keys(args).length !== 1) throw new TypeError("invalid_bucket_name");
       return { method: "POST", path: "/accounts/" + accountId + "/r2/buckets", body: { name: bucketName }, mutating: true, destructive: false };
+    case "update_r2_bucket": {
+      if (!bucketName || Object.keys(args).length !== 2 ||
+          !["Standard", "InfrequentAccess"].includes(args.storageClass)) {
+        throw new TypeError("invalid_r2_storage_class");
+      }
+      return { method: "PATCH", path: "/accounts/" + accountId + "/r2/buckets/" + encodeURIComponent(bucketName),
+        headers: { "cf-r2-storage-class": args.storageClass }, mutating: true, destructive: false };
+    }
     case "ai_models":
       return { method: "GET", path: "/accounts/" + accountId + "/ai/models/search", mutating: false };
     case "delete_worker":
@@ -102,6 +110,7 @@ export async function runCloudflareOperation({
     const response = await fetchImpl(CLOUDFLARE_API + operation.path, {
       method: operation.method,
       headers: { Authorization: "Bearer " + token, Accept: "application/json",
+        ...(operation.headers || {}),
         ...(operation.body ? { "Content-Type": "application/json" } : {}) },
       ...(operation.body ? { body: JSON.stringify(operation.body) } : {}),
       redirect: "error",
