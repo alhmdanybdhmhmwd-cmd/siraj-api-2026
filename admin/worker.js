@@ -2888,21 +2888,28 @@ async function handle(request, env) {
         }
       } else {
         const resourceAction = action === "delete_worker" ? "worker_details"
-          : action === "delete_worker_secret" ? "worker_secret"
+          : action === "delete_worker_secret" ? "worker_secrets"
           : action === "delete_d1_database" ? "d1_database" : "r2_bucket";
         const resourceArgs = action === "delete_worker" ? { workerName: args.workerName }
-          : action === "delete_worker_secret" ? { workerName: args.workerName, secretName: args.secretName }
+          : action === "delete_worker_secret" ? { workerName: args.workerName }
           : action === "delete_d1_database" ? { databaseId: args.databaseId }
             : { bucketName: args.bucketName };
         const resource = await runCloudflareOperation({
           token, connection: saved, action: resourceAction, args: resourceArgs,
           approved: false, fetchImpl: fetch
         });
-        if (!resource.ok || !resource.data) {
+        const secretInventory = action === "delete_worker_secret"
+          ? (Array.isArray(resource.data) ? resource.data
+            : Array.isArray(resource.data?.secrets) ? resource.data.secrets : null)
+          : null;
+        const resourceExists = action === "delete_worker_secret"
+          ? Array.isArray(secretInventory) && secretInventory.some(item => item?.name === args.secretName)
+          : Boolean(resource.data);
+        if (!resource.ok || !resourceExists) {
+          const error = resource.error || "cloudflare_resource_not_found";
           await audit(env, workspace, actor, "brain.cloudflare.approval_request_failed", "platform",
-            action, { action, error: resource.error || "cloudflare_resource_not_found" });
-          return response({ error: resource.error || "cloudflare_resource_not_found" },
-            resource.status || 404, allowedOrigin);
+            action, { action, error });
+          return response({ error }, resource.status || 404, allowedOrigin);
         }
       }
       const parsed = validateApprovalInput({
@@ -2942,7 +2949,7 @@ async function handle(request, env) {
     const action = typeof body?.action === "string" ? body.action : "";
     const args = body?.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
     const readOnlyActions = new Set([
-      "account", "workers", "worker_details", "worker_script_settings", "worker_secrets", "worker_secret",
+      "account", "workers", "worker_details", "worker_script_settings", "worker_secrets",
       "worker_deployments", "worker_versions", "d1_databases", "d1_database", "r2_buckets", "r2_bucket", "ai_models"
     ]);
     if (!readOnlyActions.has(action)) {
