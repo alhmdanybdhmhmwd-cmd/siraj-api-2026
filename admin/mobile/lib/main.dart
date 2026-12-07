@@ -2474,8 +2474,13 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (approval.status != 'approved' ||
         approval.actionType != 'cloudflare_resource_change' ||
         preview['provider'] != 'cloudflare' ||
-        !['delete_worker', 'delete_d1_database', 'delete_r2_bucket']
-            .contains(action) ||
+        ![
+          'delete_worker',
+          'delete_d1_database',
+          'delete_r2_bucket',
+          'create_d1_database',
+          'create_r2_bucket',
+        ].contains(action) ||
         args.isEmpty) {
       return;
     }
@@ -2848,7 +2853,10 @@ class _AdminHomePageState extends State<AdminHomePage>
       final asksDeleteCloudflareResource = mentionsCloudflare &&
           <String>['احذف', 'حذف', 'delete', 'remove']
               .any(normalizedPrompt.contains);
-      if (asksDeleteCloudflareResource) {
+      final asksCreateCloudflareResource = mentionsCloudflare &&
+          <String>['أنشئ', 'انشئ', 'إنشاء', 'انشاء', 'create', 'provision']
+              .any(normalizedPrompt.contains);
+      if (asksDeleteCloudflareResource || asksCreateCloudflareResource) {
         String action = '';
         Map<String, dynamic> args = {};
         final workerMatch = RegExp(
@@ -2856,20 +2864,28 @@ class _AdminHomePageState extends State<AdminHomePage>
           caseSensitive: false,
         ).firstMatch(prompt);
         final databaseMatch = RegExp(
-          r'(?:d1|database|قاعدة البيانات)\s+([a-fA-F0-9-]{36})',
+          asksCreateCloudflareResource
+              ? r'(?:d1|database|قاعدة البيانات)\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})'
+              : r'(?:d1|database|قاعدة البيانات)\s+([a-fA-F0-9-]{36})',
           caseSensitive: false,
         ).firstMatch(prompt);
         final bucketMatch = RegExp(
           r'(?:r2|bucket|حاوية|حاويه)\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})',
           caseSensitive: false,
         ).firstMatch(prompt);
-        if (workerMatch != null) {
+        if (asksCreateCloudflareResource && databaseMatch != null) {
+          action = 'create_d1_database';
+          args = {'databaseName': databaseMatch.group(1)};
+        } else if (asksCreateCloudflareResource && bucketMatch != null) {
+          action = 'create_r2_bucket';
+          args = {'bucketName': bucketMatch.group(1)};
+        } else if (asksDeleteCloudflareResource && workerMatch != null) {
           action = 'delete_worker';
           args = {'workerName': workerMatch.group(1)};
-        } else if (databaseMatch != null) {
+        } else if (asksDeleteCloudflareResource && databaseMatch != null) {
           action = 'delete_d1_database';
           args = {'databaseId': databaseMatch.group(1)};
-        } else if (bucketMatch != null) {
+        } else if (asksDeleteCloudflareResource && bucketMatch != null) {
           action = 'delete_r2_bucket';
           args = {'bucketName': bucketMatch.group(1)};
         }
@@ -2897,7 +2913,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 'تم إنشاء طلب موافقة Cloudflare بحالة معلّق فقط. '
                 'رقم الطلب: ${pending['id']}. '
                 'العملية: $action. الموارد: ${jsonEncode(args)}. '
-                'لم يتم تنفيذ الحذف، ولا يجوز الادعاء بأنه نُفذ. '
+                'لم يتم تنفيذ العملية، ولا يجوز الادعاء بأنها نُفذت. '
                 'يجب أن يراجع المالك الطلب ويعتمده صراحةً من شاشة الموافقات.';
           } else {
             messageForBrain = '$prompt\n\n'
@@ -2907,8 +2923,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           }
         } else {
           messageForBrain = '$prompt\n\n'
-              'لم يُنشأ طلب بعد. اطلب من المالك اسم Worker أو اسم حاوية R2 '
-              'أو معرّف قاعدة D1 الكامل (UUID) لتحديد مورد واحد بدقة. '
+              'لم يُنشأ طلب بعد. لإنشاء مورد، حدد اسم قاعدة D1 أو حاوية R2؛ '
+              'وللحذف، حدد اسم Worker أو حاوية R2 أو معرّف قاعدة D1 الكامل (UUID). '
               'لم يتم تنفيذ أي عملية.';
         }
       }
