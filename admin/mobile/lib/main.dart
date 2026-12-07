@@ -2871,7 +2871,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           caseSensitive: false,
         ).firstMatch(prompt);
         final secretMatch = RegExp(
-          r'(?:secret|سر)\\s+([A-Za-z_][A-Za-z0-9_]{0,127})',
+          r'(?:secret|سر)\s+([A-Za-z_][A-Za-z0-9_]{0,127})',
           caseSensitive: false,
         ).firstMatch(prompt);
         final databaseMatch = RegExp(
