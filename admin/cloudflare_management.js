@@ -33,6 +33,7 @@ export function buildCloudflareOperation(action, args = {}, connection = {}) {
   const workerName = args.workerName ? requireName(args.workerName, "worker_name") : "";
   const databaseId = args.databaseId ? requireDatabaseId(args.databaseId) : "";
   const bucketName = args.bucketName ? requireName(args.bucketName, "bucket_name") : "";
+  const databaseName = args.databaseName ? requireName(args.databaseName, "database_name") : "";
   switch (action) {
     case "account":
       return { method: "GET", path: "/accounts/" + accountId, mutating: false };
@@ -55,11 +56,17 @@ export function buildCloudflareOperation(action, args = {}, connection = {}) {
     case "d1_database":
       if (!databaseId) throw new TypeError("invalid_database_id");
       return { method: "GET", path: "/accounts/" + accountId + "/d1/database/" + databaseId, mutating: false };
+    case "create_d1_database":
+      if (!databaseName || Object.keys(args).length !== 1) throw new TypeError("invalid_database_name");
+      return { method: "POST", path: "/accounts/" + accountId + "/d1/database", body: { name: databaseName }, mutating: true, destructive: false };
     case "r2_buckets":
       return { method: "GET", path: "/accounts/" + accountId + "/r2/buckets", mutating: false };
     case "r2_bucket":
       if (!bucketName) throw new TypeError("invalid_bucket_name");
       return { method: "GET", path: "/accounts/" + accountId + "/r2/buckets/" + encodeURIComponent(bucketName), mutating: false };
+    case "create_r2_bucket":
+      if (!bucketName || Object.keys(args).length !== 1) throw new TypeError("invalid_bucket_name");
+      return { method: "POST", path: "/accounts/" + accountId + "/r2/buckets", body: { name: bucketName }, mutating: true, destructive: false };
     case "ai_models":
       return { method: "GET", path: "/accounts/" + accountId + "/ai/models/search", mutating: false };
     case "delete_worker":
@@ -94,7 +101,9 @@ export async function runCloudflareOperation({
   try {
     const response = await fetchImpl(CLOUDFLARE_API + operation.path, {
       method: operation.method,
-      headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+      headers: { Authorization: "Bearer " + token, Accept: "application/json",
+        ...(operation.body ? { "Content-Type": "application/json" } : {}) },
+      ...(operation.body ? { body: JSON.stringify(operation.body) } : {}),
       redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
