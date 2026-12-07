@@ -2595,6 +2595,7 @@ test("BARQ Brain creates pending Cloudflare approvals only for allowlisted verif
   assert.match(route, /operation\.mutating/);
   assert.match(route, /deletionActions/);
   assert.match(route, /creationActions/);
+  assert.match(route, /updateActions/);
   assert.match(route, /cloudflare_resource_already_exists/);
   assert.match(route, /cloudflare_resource_list_unavailable/);
   assert.match(route, /runCloudflareOperation/);
@@ -2656,6 +2657,66 @@ test("Cloudflare D1 and R2 creation sends JSON only after owner approval", async
   assert.equal(captured.init.headers["Content-Type"], "application/json");
   assert.deepEqual(JSON.parse(captured.init.body), { name: "barq-storage" });
   assert.match(captured.url, /\/accounts\/[b]{32}\/r2\/buckets$/);
+});
+
+test("R2 storage class updates are narrow PATCHes and require owner approval", async () => {
+  const connection = { account_id: "c".repeat(32) };
+  const operation = buildCloudflareOperation("update_r2_bucket", {
+    bucketName: "barq-media", storageClass: "InfrequentAccess"
+  }, connection);
+  assert.equal(operation.method, "PATCH");
+  assert.equal(operation.path, "/accounts/" + "c".repeat(32) + "/r2/buckets/barq-media");
+  assert.deepEqual(operation.headers, { "cf-r2-storage-class": "InfrequentAccess" });
+  assert.equal(operation.mutating, true);
+  assert.equal(operation.destructive, false);
+  assert.throws(() => buildCloudflareOperation("update_r2_bucket", {
+    bucketName: "barq-media", storageClass: "unknown"
+  }, connection), /invalid_r2_storage_class/);
+  let calls = 0;
+  let captured;
+  const fetchImpl = async (url, init) => {
+    calls += 1;
+    captured = { url, init };
+    return { ok: true, status: 200, async json() {
+      return { success: true, result: { name: "barq-media", storage_class: "InfrequentAccess" } };
+    } };
+  };
+  const blocked = await runCloudflareOperation({
+    token: "t".repeat(32), connection, action: "update_r2_bucket",
+    args: { bucketName: "barq-media", storageClass: "InfrequentAccess" },
+    approved: false, fetchImpl
+  });
+  assert.equal(blocked.requiresApproval, true);
+  assert.equal(calls, 0);
+  const updated = await runCloudflareOperation({
+    token: "t".repeat(32), connection, action: "update_r2_bucket",
+    args: { bucketName: "barq-media", storageClass: "InfrequentAccess" },
+    approved: true, fetchImpl
+  });
+  assert.equal(updated.ok, true);
+  assert.equal(calls, 1);
+  assert.equal(captured.init.method, "PATCH");
+  assert.equal(captured.init.headers["cf-r2-storage-class"], "InfrequentAccess");
+  assert.equal(captured.init.body, undefined);
+});
+
+test("R2 storage class approval accepts only the bucket and supported class", () => {
+  const base = {
+    actionType: "cloudflare_resource_change",
+    preview: {
+      summary: "Update R2 storage class", target: "Cloudflare",
+      impact: "Update after owner approval", environment: "external",
+      provider: "cloudflare", action: "update_r2_bucket",
+      args: { bucketName: "barq-media", storageClass: "Standard" }
+    }
+  };
+  assert.equal(validateApprovalInput(base).ok, true);
+  assert.equal(validateApprovalInput({
+    ...base, preview: { ...base.preview, args: { bucketName: "barq-media", storageClass: "invalid" } }
+  }).ok, false);
+  assert.equal(validateApprovalInput({
+    ...base, preview: { ...base.preview, args: { bucketName: "barq-media", storageClass: "Standard", extra: "x" } }
+  }).ok, false);
 });
 
 test("Cloudflare creation approvals accept only exact resource names and reject malformed args", () => {
