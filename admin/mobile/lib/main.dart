@@ -2769,6 +2769,74 @@ class _AdminHomePageState extends State<AdminHomePage>
       final mentionsCloudflare = normalizedPrompt.contains('cloudflare') ||
           normalizedPrompt.contains('كلاودفلير') ||
           normalizedPrompt.contains('كلاود فلير');
+      final asksDeleteCloudflareResource = mentionsCloudflare &&
+          <String>['احذف', 'حذف', 'delete', 'remove']
+              .any(normalizedPrompt.contains);
+      if (asksDeleteCloudflareResource) {
+        String action = '';
+        Map<String, dynamic> args = {};
+        final workerMatch = RegExp(
+          r'(?:worker|ووركر|العامل)\\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})',
+          caseSensitive: false,
+        ).firstMatch(prompt);
+        final databaseMatch = RegExp(
+          r'(?:d1|database|قاعدة البيانات)\\s+([a-fA-F0-9-]{36})',
+          caseSensitive: false,
+        ).firstMatch(prompt);
+        final bucketMatch = RegExp(
+          r'(?:r2|bucket|حاوية|حاويه)\\s+([A-Za-z0-9][A-Za-z0-9._-]{0,127})',
+          caseSensitive: false,
+        ).firstMatch(prompt);
+        if (workerMatch != null) {
+          action = 'delete_worker';
+          args = {'workerName': workerMatch.group(1)};
+        } else if (databaseMatch != null) {
+          action = 'delete_d1_database';
+          args = {'databaseId': databaseMatch.group(1)};
+        } else if (bucketMatch != null) {
+          action = 'delete_r2_bucket';
+          args = {'bucketName': bucketMatch.group(1)};
+        }
+        if (action.isNotEmpty) {
+          Future<http.Response> requestApproval() => http
+              .post(
+                Uri.parse(_base + '/v1/brain/cloudflare/approval-request'),
+                headers: _headers,
+                body: jsonEncode({'action': action, 'args': args}),
+              )
+              .timeout(const Duration(seconds: 25));
+          var approvalResponse = await requestApproval();
+          if (approvalResponse.statusCode == 401 &&
+              await _refreshSession()) {
+            approvalResponse = await requestApproval();
+          }
+          final approvalResult = approvalResponse.body.isNotEmpty
+              ? Map<String, dynamic>.from(
+                  jsonDecode(approvalResponse.body) as Map)
+              : <String, dynamic>{};
+          if (approvalResponse.statusCode == 201 &&
+              approvalResult['approval'] is Map) {
+            final pending = Map<String, dynamic>.from(
+                approvalResult['approval'] as Map);
+            messageForBrain = '$prompt\\n\\n'
+                'تم إنشاء طلب موافقة Cloudflare بحالة معلّق فقط. '
+                'رقم الطلب: ${pending['id']}. '
+                'العملية: $action. الموارد: ${jsonEncode(args)}. '
+                'لم يتم تنفيذ الحذف، ولا يجوز الادعاء بأنه نُفذ. '
+                'يجب أن يراجع المالك الطلب ويعتمده صراحةً من شاشة الموافقات.';
+          } else {
+            messageForBrain = '$prompt\\n\\n'
+                'تعذر إنشاء طلب موافقة Cloudflare: '
+                '${approvalResult['error'] ?? approvalResponse.statusCode}. '
+                'لم يتم تنفيذ أي عملية.';
+          }
+        } else {
+          messageForBrain = '$prompt\\n\\n'
+              'لم يُنشأ طلب بعد. اطلب من المالك اسم Worker أو اسم حاوية R2 '
+              'أو معرّف قاعدة D1 الكامل (UUID) لتحديد مورد واحد بدقة. '
+              'لم يتم تنفيذ أي عملية.';
+        }
+      }
       final asksToInspect = <String>[
         'افحص',
         'فحص',
