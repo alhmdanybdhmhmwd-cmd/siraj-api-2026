@@ -2627,7 +2627,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
     if (!mounted) return;
     setState(() {
-      _apiBase = '';
+      _apiBase = prefs.getString('barq_admin_api_base') ?? adminApiBase;
+      if (_apiBase.trim().isEmpty) _apiBase = adminApiBase;
       _token = '';
       _refreshToken = '';
       _sessionId = '';
@@ -2662,7 +2663,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text(
-                  'أدخل عنوان خادم الإدارة. ستستخدم رمز المالك الرئيسي لتسجيل الدخول.',
+                  'بوابة BARQ العامة جاهزة تلقائيًا. يمكنك تغيير عنوان HTTPS إذا لزم؛ مسار الإدارة يُضاف تلقائيًا.',
                 ),
                 const SizedBox(height: 16),
                 TextField(
@@ -2671,7 +2672,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   autocorrect: false,
                   decoration: const InputDecoration(
                     labelText: 'عنوان خادم BARQ Admin',
-                    hintText: 'https://example.com/admin',
+                    hintText: 'https://siraj-api-2026.vercel.app/api',
                   ),
                 ),
               ],
