@@ -2480,6 +2480,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           'delete_r2_bucket',
           'create_d1_database',
           'create_r2_bucket',
+          'update_r2_bucket',
         ].contains(action) ||
         args.isEmpty) {
       return;
