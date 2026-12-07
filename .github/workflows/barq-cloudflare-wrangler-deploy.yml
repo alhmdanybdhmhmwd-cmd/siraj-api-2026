@@ -223,6 +223,21 @@ jobs:
             echo "::error::Production R2 bucket barq-media is missing. Do not create or migrate production storage automatically."
             exit 1
           }
+      - name: Verify live production D1 identity and existing BARQ schema (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          DATABASE_INFO="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0")"
+          echo "$DATABASE_INFO" | jq -e '.success == true and .result.name == "siraj-db" and .result.uuid == "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"' >/dev/null
+          SCHEMA="$(npx --yes wrangler@4 d1 execute siraj-db --remote --config wrangler.toml --json \
+            --command "SELECT CASE WHEN COUNT(DISTINCT name) = 6 THEN 'BARQ_PRODUCTION_SCHEMA_OK' ELSE 'BARQ_PRODUCTION_SCHEMA_MISMATCH' END AS status FROM sqlite_master WHERE type IN ('table','view') AND name IN ('users','messages','groups','group_members','group_messages','media_assets')")"
+          printf '%s' "$SCHEMA" | grep -Fq "BARQ_PRODUCTION_SCHEMA_OK" || {
+            echo "::error::Production D1 schema does not match the expected BARQ baseline. No migrations were run."
+            exit 1
+          }
+          echo "Cloudflare account token authenticated; production D1 identity and required base tables verified read-only."
       - name: Apply canonical BARQ production D1 migrations
         shell: bash
         run: npx --yes wrangler@4 d1 migrations apply siraj-db --remote --config wrangler.toml
