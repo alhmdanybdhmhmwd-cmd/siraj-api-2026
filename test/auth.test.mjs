@@ -20,13 +20,13 @@ workerSource = workerSource.replace(
     .replace('import { createPushProvider } from "./runtime_adapters.js";', '')
     .replaceAll("export async function ", "async function ")
 );
-workerSource = workerSource.replace('import { AwsClient } from "aws4fetch";', `
-class AwsClient {
-  async fetch(url, options) {
-    return globalThis.__fakeTigrisHandler(url, options);
-  }
-}
-`);
+workerSource = workerSource.replace(
+  'import { createR2ObjectStorageProvider } from "./r2_storage.js";',
+  `const createR2ObjectStorageProvider = () => ({
+    fetch: (url, options) => globalThis.__fakeR2Handler(url, options),
+    delete: (key) => globalThis.__fakeR2Handler("https://r2.internal/" + String(key).split("/").map(encodeURIComponent).join("/"), { method: "DELETE" })
+  });`
+);
 workerSource = workerSource.replace(
   'import { handleResumableMediaUpload, cleanupExpiredUploadSessions } from "./media_multipart_routes.js";',
   'const handleResumableMediaUpload = async () => null; const cleanupExpiredUploadSessions = async () => ({ expired: 0 });'
@@ -482,7 +482,7 @@ test("profile photo upload rejects mismatched image bytes before contacting stor
   const db = new FakeDB();
   const token = await worker.signToken(user, secret, 0);
   let storageCalled = false;
-  globalThis.__fakeTigrisHandler = async () => {
+  globalThis.__fakeR2Handler = async () => {
     storageCalled = true;
     return new Response(null, { status: 200 });
   };
@@ -500,13 +500,12 @@ test("profile photo upload rejects mismatched image bytes before contacting stor
     ), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 415);
     assert.equal(storageCalled, false);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -515,7 +514,7 @@ test("profile photo upload enforces the 4 MiB limit before storage", async () =>
   const db = new FakeDB();
   const token = await worker.signToken(user, secret, 0);
   let storageCalled = false;
-  globalThis.__fakeTigrisHandler = async () => {
+  globalThis.__fakeR2Handler = async () => {
     storageCalled = true;
     return new Response(null, { status: 200 });
   };
@@ -534,14 +533,13 @@ test("profile photo upload enforces the 4 MiB limit before storage", async () =>
       }
     ), {
       DB: db, JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 413);
     assert.equal(storageCalled, false);
     assert.match((await response.json()).error, /4 MiB/);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -598,7 +596,7 @@ test("profile photo reads deny non-friends when the target profile is private", 
   db.friendshipAllowed = false;
   db.targetPrivacy = { searchable: 0 };
   let storageCalled = false;
-  globalThis.__fakeTigrisHandler = async () => {
+  globalThis.__fakeR2Handler = async () => {
     storageCalled = true;
     return new Response(Uint8Array.from([0xff, 0xd8, 0xff]));
   };
@@ -609,13 +607,12 @@ test("profile photo reads deny non-friends when the target profile is private", 
       { headers: { Authorization: "Bearer " + token } }
     ), {
       DB: db, JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 403);
     assert.equal(storageCalled, false);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -629,7 +626,7 @@ test("discoverable public profiles can show photos without a friendship", async 
     updated_at: "2026-11-20 12:00:00"
   };
   const image = Uint8Array.from([0xff, 0xd8, 0xff, 0x01]);
-  globalThis.__fakeTigrisHandler = async () => new Response(image, { status: 200 });
+  globalThis.__fakeR2Handler = async () => new Response(image, { status: 200 });
   try {
     const token = await worker.signToken(user, secret, 0);
     const response = await worker.default.fetch(new Request(
@@ -637,13 +634,12 @@ test("discoverable public profiles can show photos without a friendship", async 
       { headers: { Authorization: "Bearer " + token } }
     ), {
       DB: db, JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 200);
     assert.deepEqual(new Uint8Array(await response.arrayBuffer()), image);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -657,7 +653,7 @@ test("shared group members can view each other's private profile photos", async 
     updated_at: "2026-11-20 12:00:00"
   };
   const image = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
-  globalThis.__fakeTigrisHandler = async () => new Response(image, { status: 200 });
+  globalThis.__fakeR2Handler = async () => new Response(image, { status: 200 });
   try {
     const token = await worker.signToken(user, secret, 0);
     const response = await worker.default.fetch(new Request(
@@ -665,14 +661,13 @@ test("shared group members can view each other's private profile photos", async 
       { headers: { Authorization: "Bearer " + token } }
     ), {
       DB: db, JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "image/webp");
     assert.deepEqual(new Uint8Array(await response.arrayBuffer()), image);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -685,7 +680,7 @@ test("authorized friends receive private profile photo bytes with safe cache hea
   };
   const image = Uint8Array.from([0xff, 0xd8, 0xff, 0x01]);
   let requestedUrl = "";
-  globalThis.__fakeTigrisHandler = async (url, options) => {
+  globalThis.__fakeR2Handler = async (url, options) => {
     requestedUrl = url;
     assert.equal(options.method, "GET");
     return new Response(image, { status: 200 });
@@ -697,8 +692,7 @@ test("authorized friends receive private profile photo bytes with safe cache hea
       { headers: { Authorization: "Bearer " + token } }
     ), {
       DB: db, JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "image/jpeg");
@@ -713,7 +707,7 @@ test("authorized friends receive private profile photo bytes with safe cache hea
     assert.ok(requestedUrl.includes("profiles/friend-2/photo-object"));
     assert.deepEqual(new Uint8Array(await response.arrayBuffer()), image);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -1062,7 +1056,7 @@ test("password recovery rate limits repeated attempts", async () => {
   assert.equal(status, 429);
 });
 
-test("failed attachment message persistence deletes the uploaded Tigris object", async () => {
+test("failed attachment message persistence deletes the uploaded R2 object", async () => {
   const db = new FakeDB();
   const originalPrepare = db.prepare.bind(db);
   db.prepare = sql => {
@@ -1079,7 +1073,7 @@ test("failed attachment message persistence deletes the uploaded Tigris object",
   };
   const token = await worker.signToken(user, secret, 0);
   const calls = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     calls.push(options.method);
     return new Response(null, { status: options.method === "PUT" ? 200 : 204 });
   };
@@ -1096,13 +1090,12 @@ test("failed attachment message persistence deletes the uploaded Tigris object",
     }), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 500);
     assert.deepEqual(calls, ["PUT", "DELETE"]);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -1128,9 +1121,9 @@ test("failed storage rollback revokes access but retains expiration record for r
   };
   const token = await worker.signToken(user, secret, 0);
   const calls = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     calls.push(options.method);
-    if (options.method === "DELETE") throw new Error("simulated Tigris deletion outage");
+    if (options.method === "DELETE") throw new Error("simulated R2 deletion outage");
     return new Response(null, { status: 200 });
   };
   try {
@@ -1146,15 +1139,14 @@ test("failed storage rollback revokes access but retains expiration record for r
     }), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 500);
     assert.deepEqual(calls, ["PUT", "DELETE"]);
     assert.ok(cleanupStatements.some(sql => sql.includes("DELETE FROM media_access")));
     assert.ok(!cleanupStatements.some(sql => sql.includes("DELETE FROM media_expirations")));
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -1163,7 +1155,7 @@ test("media download checks authorization before fetching object bytes", async (
   const db = new FakeDB();
   const token = await worker.signToken(user, secret, 0);
   const calls = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     calls.push(options.method);
     return new Response(null, {
       status: 200,
@@ -1181,13 +1173,12 @@ test("media download checks authorization before fetching object bytes", async (
     }), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 403);
     assert.deepEqual(calls, ["HEAD"]);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -1195,7 +1186,7 @@ test("authorized media download fetches bytes only after owner metadata is verif
   const db = new FakeDB();
   const token = await worker.signToken(user, secret, 0);
   const calls = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     calls.push(options.method);
     if (options.method === "HEAD") {
       return new Response(null, {
@@ -1215,8 +1206,7 @@ test("authorized media download fetches bytes only after owner metadata is verif
     }), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 200);
     assert.deepEqual(calls, ["HEAD", "GET"]);
@@ -1224,7 +1214,7 @@ test("authorized media download fetches bytes only after owner metadata is verif
     assert.match(response.headers.get("content-disposition"), /photo%20one\.jpg/);
     assert.equal(await response.text(), "image-bytes");
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -2111,7 +2101,7 @@ test("chat attachments are retained without automatic 72-hour expiry", async () 
   };
   const token = await worker.signToken(user, secret, 0);
   let storageExpiry = null;
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     if (options.method === "PUT") storageExpiry = options.headers["x-amz-meta-expiresat"];
     return new Response(null, { status: 200 });
   };
@@ -2128,8 +2118,7 @@ test("chat attachments are retained without automatic 72-hour expiry", async () 
     }), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 201);
     const permanentExpiry = "9999-12-31T23:59:59.999Z";
@@ -2148,7 +2137,7 @@ test("chat attachments are retained without automatic 72-hour expiry", async () 
     assert.equal(savedAccess.params[6], permanentExpiry);
     assert.equal(Date.parse(savedAccess.params[6]), Date.parse(permanentExpiry));
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -2171,7 +2160,7 @@ test("group attachment upload persists permanent group-scoped access without a p
   };
   const token = await worker.signToken(user, secret, 0);
   const storageCalls = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     storageCalls.push({ method: options.method, headers: options.headers });
     return new Response(null, { status: 200 });
   };
@@ -2188,8 +2177,7 @@ test("group attachment upload persists permanent group-scoped access without a p
     }), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 201);
     const result = await response.json();
@@ -2209,7 +2197,7 @@ test("group attachment upload persists permanent group-scoped access without a p
     assert.equal(storageCalls[0].headers["x-amz-meta-groupid"], "group-42");
     assert.equal(storageCalls[0].headers["x-amz-meta-expiresat"], savedAccess[6]);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -2238,7 +2226,7 @@ test("attachment upload rolls back the stored object and D1 access rows when mes
   };
   const token = await worker.signToken(user, secret, 0);
   const storageMethods = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     storageMethods.push(options.method);
     return new Response(null, { status: options.method === "DELETE" ? 204 : 200 });
   };
@@ -2254,15 +2242,14 @@ test("attachment upload rolls back the stored object and D1 access rows when mes
     }), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 500);
     assert.deepEqual(storageMethods, ["PUT", "DELETE"]);
     assert.ok(cleanupStatements.some(sql => sql.includes("DELETE FROM media_access")));
     assert.ok(cleanupStatements.some(sql => sql.includes("DELETE FROM media_expirations")));
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -2277,7 +2264,7 @@ test("attachment upload stops before storage when the destination friendship is 
   };
   const token = await worker.signToken(user, secret, 0);
   const storageMethods = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     storageMethods.push(options.method);
     return new Response(null, { status: 200 });
   };
@@ -2293,13 +2280,12 @@ test("attachment upload stops before storage when the destination friendship is 
     }), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 403);
     assert.deepEqual(storageMethods, []);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -2307,7 +2293,7 @@ test("expired attachment is denied and deleted before any media bytes are downlo
   const db = new FakeDB();
   const token = await worker.signToken(user, secret, 0);
   const methods = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     methods.push(options.method);
     if (options.method === "HEAD") {
       return new Response(null, {
@@ -2327,18 +2313,17 @@ test("expired attachment is denied and deleted before any media bytes are downlo
     ), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 410);
     assert.deepEqual(await response.json(), { error: "Attachment has expired" });
     assert.deepEqual(methods, ["HEAD", "DELETE"]);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
-test("expired attachment cleanup record is retained when Tigris deletion fails", async () => {
+test("expired attachment cleanup record is retained when R2 deletion fails", async () => {
   const db = new FakeDB();
   const originalPrepare = db.prepare.bind(db);
   db.expirationRowDeletes = 0;
@@ -2352,7 +2337,7 @@ test("expired attachment cleanup record is retained when Tigris deletion fails",
     return statement;
   };
   const token = await worker.signToken(user, secret, 0);
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     if (options.method === "HEAD") {
       return new Response(null, {
         status: 200,
@@ -2371,13 +2356,12 @@ test("expired attachment cleanup record is retained when Tigris deletion fails",
     ), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 410);
     assert.equal(db.expirationRowDeletes, 0);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -2407,15 +2391,14 @@ test("media expiration cleanup deletes only objects whose individual 72-hour dea
     }
   };
   const deletedObjects = [];
-  globalThis.__fakeTigrisHandler = async (url, options) => {
+  globalThis.__fakeR2Handler = async (url, options) => {
     deletedObjects.push({ url: String(url), method: options.method });
     return new Response(null, { status: 204 });
   };
   try {
     const result = await worker.cleanupExpiredMedia({
       DB: db,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     }, cutoff);
     assert.deepEqual(result, { checked: 1, deleted: 1 });
     assert.equal(deletedObjects.length, 1);
@@ -2423,7 +2406,7 @@ test("media expiration cleanup deletes only objects whose individual 72-hour dea
     assert.deepEqual(removedRows, ["user-1/expired-video"]);
     assert.deepEqual(removedAccessRows, ["user-1/expired-video"]);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -2502,7 +2485,7 @@ test("media expiration cleanup continues after one storage deletion fails", asyn
     }
   };
   const attempted = [];
-  globalThis.__fakeTigrisHandler = async (url, options) => {
+  globalThis.__fakeR2Handler = async (url, options) => {
     const key = String(url).split("/").pop();
     attempted.push(key);
     if (key === "failing-video") throw new Error("temporary storage failure");
@@ -2510,7 +2493,7 @@ test("media expiration cleanup continues after one storage deletion fails", asyn
   };
   try {
     const result = await worker.cleanupExpiredMedia({
-      DB: db, TIGRIS_ACCESS_KEY_ID: "test-access", TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      DB: db, MEDIA_BUCKET: {}
     }, cutoff);
     assert.deepEqual(result, { checked: 2, deleted: 1 });
     assert.deepEqual(attempted, ["failing-video", "expired-photo"]);
@@ -2518,7 +2501,7 @@ test("media expiration cleanup continues after one storage deletion fails", asyn
     assert.deepEqual(removedAccessRows, ["user-1/expired-photo"]);
     assert.ok(!removedAccessRows.includes("user-1/failing-video"));
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -2526,7 +2509,7 @@ test("unauthorized users cannot trigger deletion of an expired attachment", asyn
   const db = new FakeDB();
   const token = await worker.signToken(user, secret, 0);
   const methods = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     methods.push(options.method);
     if (options.method === "HEAD") {
       return new Response(null, { status: 200, headers: {
@@ -2543,12 +2526,12 @@ test("unauthorized users cannot trigger deletion of an expired attachment", asyn
       { headers: { Authorization: "Bearer " + token } }
     ), {
       DB: db, JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access", TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 403);
     assert.deepEqual(methods, ["HEAD"]);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -2557,7 +2540,7 @@ test("media expiration cleanup schedule runs every 15 minutes", async () => {
   assert.match(config, /crons\s*=\s*\["\*\/15 \* \* \* \*"\]/);
 });
 
-test("oversized media Content-Length is rejected before Tigris upload", async () => {
+test("oversized media Content-Length is rejected before R2 upload", async () => {
   const db = new FakeDB();
   const originalPrepare = db.prepare.bind(db);
   db.prepare = sql => {
@@ -2569,7 +2552,7 @@ test("oversized media Content-Length is rejected before Tigris upload", async ()
   };
   const token = await worker.signToken(user, secret, 0);
   const calls = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     calls.push(options.method);
     return new Response(null, { status: 200 });
   };
@@ -2586,14 +2569,13 @@ test("oversized media Content-Length is rejected before Tigris upload", async ()
     }), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 413);
     assert.deepEqual(await response.json(), { error: "File must be between 1 byte and 60 MB" });
     assert.deepEqual(calls, []);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -3108,7 +3090,7 @@ test("new media downloads authorize owner, private recipient, and group member b
   for (const item of cases) {
     const db = new MediaAccessTestDB(item.row, item.options);
     const methods = [];
-    globalThis.__fakeTigrisHandler = async (_url, options) => {
+    globalThis.__fakeR2Handler = async (_url, options) => {
       methods.push(options.method);
       if (options.method === "HEAD") {
         return new Response(null, { status: 200, headers: {
@@ -3124,13 +3106,12 @@ test("new media downloads authorize owner, private recipient, and group member b
         { headers: { Authorization: "Bearer " + token } }
       ), {
         DB: db, JWT_SECRET: secret,
-        TIGRIS_ACCESS_KEY_ID: "test-access",
-        TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+        MEDIA_BUCKET: {}
       });
       assert.equal(response.status, item.expected, item.name);
       assert.deepEqual(methods, ["HEAD", "GET"], item.name);
     } finally {
-      delete globalThis.__fakeTigrisHandler;
+      delete globalThis.__fakeR2Handler;
     }
   }
 });
@@ -3146,7 +3127,7 @@ test("new media download denies outsiders before making any storage request", as
   }, { friendshipAllowed: false, groupMemberAllowed: false });
   const token = await worker.signToken(user, secret, 0);
   const methods = [];
-  globalThis.__fakeTigrisHandler = async (_url, options) => {
+  globalThis.__fakeR2Handler = async (_url, options) => {
     methods.push(options.method);
     return new Response(null, { status: 200 });
   };
@@ -3156,13 +3137,12 @@ test("new media download denies outsiders before making any storage request", as
       { headers: { Authorization: "Bearer " + token } }
     ), {
       DB: db, JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 403);
     assert.deepEqual(methods, []);
   } finally {
-    delete globalThis.__fakeTigrisHandler;
+    delete globalThis.__fakeR2Handler;
   }
 });
 
@@ -3256,8 +3236,8 @@ test("private memory photo upload verifies memory ownership before touching stor
     }
   };
   let storageCalls = 0;
-  const previousHandler = globalThis.__fakeTigrisHandler;
-  globalThis.__fakeTigrisHandler = async () => {
+  const previousHandler = globalThis.__fakeR2Handler;
+  globalThis.__fakeR2Handler = async () => {
     storageCalls++;
     return new Response(null, { status: 204 });
   };
@@ -3277,15 +3257,14 @@ test("private memory photo upload verifies memory ownership before touching stor
     ), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 404);
     assert.equal(storageCalls, 0);
     assert.ok(statements.some(item => item.sql.includes("CREATE TABLE IF NOT EXISTS private_memory_media")));
   } finally {
-    if (previousHandler === undefined) delete globalThis.__fakeTigrisHandler;
-    else globalThis.__fakeTigrisHandler = previousHandler;
+    if (previousHandler === undefined) delete globalThis.__fakeR2Handler;
+    else globalThis.__fakeR2Handler = previousHandler;
   }
 });
 
@@ -3320,8 +3299,8 @@ test("deleted private memory photos cannot be read while storage cleanup is pend
     }
   };
   let storageCalls = 0;
-  const previousHandler = globalThis.__fakeTigrisHandler;
-  globalThis.__fakeTigrisHandler = async () => {
+  const previousHandler = globalThis.__fakeR2Handler;
+  globalThis.__fakeR2Handler = async () => {
     storageCalls++;
     return new Response(null, { status: 200 });
   };
@@ -3333,14 +3312,13 @@ test("deleted private memory photos cannot be read while storage cleanup is pend
     ), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 404);
     assert.equal(storageCalls, 0);
   } finally {
-    if (previousHandler === undefined) delete globalThis.__fakeTigrisHandler;
-    else globalThis.__fakeTigrisHandler = previousHandler;
+    if (previousHandler === undefined) delete globalThis.__fakeR2Handler;
+    else globalThis.__fakeR2Handler = previousHandler;
   }
 });
 
@@ -3503,8 +3481,8 @@ test("private memory photo upload stores the owner-scoped record and access meta
     }
   };
   const storageCalls = [];
-  const previousHandler = globalThis.__fakeTigrisHandler;
-  globalThis.__fakeTigrisHandler = async (url, options) => {
+  const previousHandler = globalThis.__fakeR2Handler;
+  globalThis.__fakeR2Handler = async (url, options) => {
     storageCalls.push({ url: String(url), method: options.method, headers: options.headers });
     return new Response(null, { status: 200 });
   };
@@ -3524,8 +3502,7 @@ test("private memory photo upload stores the owner-scoped record and access meta
     ), {
       DB: db,
       JWT_SECRET: secret,
-      TIGRIS_ACCESS_KEY_ID: "test-access",
-      TIGRIS_SECRET_ACCESS_KEY: "test-secret"
+      MEDIA_BUCKET: {}
     });
     assert.equal(response.status, 201);
     const body = await response.json();
@@ -3539,8 +3516,8 @@ test("private memory photo upload stores the owner-scoped record and access meta
     assert.ok(batches[0].some(item => item.sql.includes("INSERT INTO media_access")));
     assert.ok(batches[0].every(item => item.params.includes("owner-1")));
   } finally {
-    if (previousHandler === undefined) delete globalThis.__fakeTigrisHandler;
-    else globalThis.__fakeTigrisHandler = previousHandler;
+    if (previousHandler === undefined) delete globalThis.__fakeR2Handler;
+    else globalThis.__fakeR2Handler = previousHandler;
   }
 });
 

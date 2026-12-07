@@ -29,7 +29,7 @@ export async function runSharedAdminScheduled(controller, env, fetchImpl = fetch
   const sharedEnv = createSharedAdminEnvironment(env);
   const scheduledAt = new Date(controller?.scheduledTime ?? Date.now());
   const results = await Promise.allSettled([
-    runScheduledPlatformChecks(sharedEnv, scheduledAt),
+    runScheduledPlatformChecks(sharedEnv, scheduledAt, fetchImpl),
     runScheduledGuardianChecks(sharedEnv, scheduledAt, fetchImpl)
   ]);
   for (const [index, result] of results.entries()) {

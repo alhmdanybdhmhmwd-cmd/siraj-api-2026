@@ -1,10 +1,11 @@
 import test from "node:test";
 import worker, { classifyAdminAiError } from "./worker.js";
 import { runSharedAdminScheduled } from "./shared_runtime.js";
+import { buildCloudflareOperation, runCloudflareOperation } from "./cloudflare_management.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, claimCloudflareApproval, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -19,7 +20,7 @@ test("Guardian safe recovery executes only a bounded verified read-only probe", 
   let calls = 0;
   const recovered = await executeGuardianSafeRecovery(
     "probe_barq_api_health",
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => {
       calls++;
       return calls === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
@@ -110,7 +111,7 @@ test("Guardian safe recovery never reports verification when bounded probe remai
   let calls = 0;
   const result = await executeGuardianSafeRecovery(
     "probe_barq_api_health",
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => {
       calls++;
       return { ok: false, status: 503 };
@@ -169,7 +170,7 @@ test("shared BARQ Worker cron invokes Admin monitoring while preserving isolated
         };
       }
     },
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready"
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready"
   };
   const results = await runSharedAdminScheduled(
     { scheduledTime: Date.parse("2026-12-05T12:15:00.000Z") },
@@ -198,9 +199,9 @@ test("the deployed BARQ Worker cron delegates background checks to BARQ Admin wi
 });
 
 test("Guardian accepts only an HTTPS readiness endpoint without credentials or query strings", () => {
-  assert.equal(validateGuardianHealthUrl("https://barq-api-preview.up.railway.app/health/ready").ok, true);
+  assert.equal(validateGuardianHealthUrl("https://siraj-api.example.workers.dev/health/ready").ok, true);
   for (const value of [
-    "http://barq-api-preview.up.railway.app/health/ready",
+    "http://siraj-api.example.workers.dev/health/ready",
     "https://user:pass@example.com/health/ready",
     "https://example.com/health/ready?token=secret",
     "https://example.com/",
@@ -211,7 +212,7 @@ test("Guardian accepts only an HTTPS readiness endpoint without credentials or q
 test("Guardian retries one transient API 503 and accepts recovery", async () => {
   let calls = 0;
   const result = await probeBarqApiHealth(
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => {
       calls++;
       return calls === 1 ? { ok: false, status: 503 } : { ok: true, status: 200 };
@@ -226,7 +227,7 @@ test("Guardian retries one transient API 503 and accepts recovery", async () => 
 test("Guardian retries one transient network failure and accepts recovery", async () => {
   let calls = 0;
   const result = await probeBarqApiHealth(
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => {
       calls++;
       if (calls === 1) throw new TypeError("temporary network failure");
@@ -242,7 +243,7 @@ test("Guardian retries one transient network failure and accepts recovery", asyn
 test("Guardian stops after two failed network probe attempts", async () => {
   let calls = 0;
   const result = await probeBarqApiHealth(
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => { calls++; throw new TypeError("network unavailable"); }
   );
   assert.equal(calls, 2);
@@ -254,7 +255,7 @@ test("Guardian stops after two failed network probe attempts", async () => {
 test("Guardian does not retry permanent client errors", async () => {
   let calls = 0;
   const result = await probeBarqApiHealth(
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => { calls++; return { ok: false, status: 404 }; }
   );
   assert.equal(calls, 1);
@@ -266,7 +267,7 @@ test("Guardian does not retry permanent client errors", async () => {
 test("Guardian records a successful BARQ API readiness probe without affecting chat prompts", async () => {
   const writes = [];
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         return {
@@ -342,7 +343,7 @@ test("Guardian continues checking later workspaces when one audit write fails", 
   let auditAttempts = 0;
   const observationWrites = [];
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         return {
@@ -388,7 +389,7 @@ test("Guardian scheduler opens a critical incident after repeated API probe fail
   const writes = [];
   let probeCalls = 0;
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         return {
@@ -546,7 +547,7 @@ test("Guardian refuses to create incidents for healthy or invalid states", async
 test("Guardian audits failed observation writes without claiming a completed check", async () => {
   const writes = [];
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         return {
@@ -586,7 +587,7 @@ test("Guardian audits failed observation writes without claiming a completed che
 
 test("Guardian detects mobile app failures even when the API probe target is not configured", async () => {
   const down = await probeBarqApiHealth(
-    { BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready" },
+    { BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready" },
     async () => { throw new Error("network unavailable"); }
   );
   assert.deepEqual(down, {
@@ -621,7 +622,7 @@ test("Guardian detects mobile app failures even when the API probe target is not
 test("Guardian does not downgrade platform health for one isolated mobile error", async () => {
   const writes = [];
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         return {
@@ -710,7 +711,7 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /completed SUCCESS/);
   assert.doesNotMatch(system, /configured \/health\/ready check succeeded/);
   assert.match(system, /PR51 deployment .* completed SUCCESS/);
-  assert.match(system, /BARQ API Preview is Online with one running replica/);
+  assert.match(system, /BARQ API Preview was Online with one running replica/);
   assert.match(system, /zero active warning\/critical notifications/);
   assert.match(system, /transcription_rate_limits/);
   assert.match(system, /storage credentials/i);
@@ -788,7 +789,7 @@ test("BARQ Brain treats owner recap and next-step wording as explicit progress i
     []
   );
   assert.match(recap[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
-  assert.match(recap[0].content, /Latest verified Railway Preview checkpoint dated 2026-12-05: PR51 deployment/);
+  assert.match(recap[0].content, /Latest verified isolated Preview checkpoint dated 2026-12-05: PR51 deployment/);
   assert.match(recap[0].content, /one actual post-PR51 Brain conversation test/i);
   assert.match(recap[0].content, /did not pass accuracy acceptance/);
 
@@ -865,7 +866,7 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /BARQ ROADMAP STATUS SNAPSHOT/);
   assert.match(system, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
-  assert.match(system, /Latest verified Railway Preview checkpoint dated 2026-12-05: PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5/);
+  assert.match(system, /Latest verified isolated Preview checkpoint dated 2026-12-05: PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5/);
   assert.match(system, /commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434/);
   assert.match(system, /Historical checkpoints: PR50 deployment dc64dc2d-31ac-4605-881a-37d9604f9e1d/);
   assert.match(system, /commit 8e2c8984542cf9b490e1535d16fb16724eb9f116 preceded PR51/);
@@ -1063,9 +1064,13 @@ test("platform configuration inventory exposes presence flags only and is owner-
   assert.match(route, /adminDatabaseConfigured: Boolean\(env\.ADMIN_DB\)/);
   assert.match(route, /aiBindingConfigured: await hasConfiguredAdminAi\(env, workspace\)/);
   assert.match(route, /taskQueueConfigured: Boolean\(env\.ADMIN_TASK_QUEUE\)/);
-  assert.match(route, /mediaBucketVariableConfigured: Boolean\(env\.TIGRIS_BUCKET\)/);
+  assert.match(route, /mediaBucketVariableConfigured: Boolean\(env\.MEDIA_BUCKET\)/);
   assert.match(route, /ownerIdentityConfigured: Boolean\(env\.BARQ_ADMIN_OWNER_EMAIL \|\| env\.BARQ_ADMIN_OWNER_SUBJECT\)/);
   assert.match(route, /signingSecretConfigured: Boolean\(env\.BARQ_ADMIN_JWT_SECRET\)/);
+  assert.match(route, /cloudflareAccountConfigured/);
+  assert.match(route, /accountConfigured: cloudflareAccountConfigured/);
+  assert.match(route, /workersBindingConfigured: Boolean\(env\.AI\)/);
+  assert.match(route, /databaseBindingConfigured: Boolean\(env\.DB\)/);
   assert.match(route, /platform\.configuration\.viewed/);
   assert.doesNotMatch(route, /env\.BARQ_ADMIN_JWT_SECRET\s*[,}]|env\.BARQ_ADMIN_OWNER_EMAIL\s*[,}]|env\.BARQ_ADMIN_ALLOWED_ORIGIN\s*[,}]/);
   assert.doesNotMatch(route, /SELECT .*password|token_value|secret_value|private_key|INSERT INTO|UPDATE |DELETE FROM/);
@@ -2375,7 +2380,7 @@ test("platform audit listing is searchable, bounded, paginated, and omits actor 
 test("Guardian scheduled run is limited to health reads and append-only audit observations", async () => {
   const statements = [];
   const env = {
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
     ADMIN_DB: {
       prepare(sql) {
         statements.push(String(sql).replace(/\s+/g, " ").trim());
@@ -2532,4 +2537,318 @@ test("Guardian GitHub device linking is owner-authenticated, repository-fixed, a
   assert.match(source, /guardian_github_device_sessions/);
   assert.match(source, /guardian_github_credentials/);
   assert.match(source, /GITHUB_APP_USER_ACCESS_TOKEN/);
+});
+
+test("Cloudflare account connection verifies the account and encrypts API credentials", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (url.pathname === "/v1/platform/cloudflare/connection" && request.method === "PUT")');
+  const end = source.indexOf('if (url.pathname === "/v1/platform/cloudflare/connection" && request.method === "DELETE")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /api\.cloudflare\.com\/client\/v4\/accounts/);
+  assert.match(route, /encryptCloudflareToken\(token/);
+  assert.match(route, /admin_cloudflare_credentials/);
+  assert.match(route, /cloudflare_token_rejected/);
+  assert.doesNotMatch(route, /console\.log\([^)]*token/);
+});
+
+test("BARQ Brain Cloudflare inspection exposes only bounded read-only inventory actions", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/inspect" && request.method === "POST")');
+  const end = source.indexOf('if (url.pathname === "/v1/platform/cloudflare/operation" && request.method === "POST")', start);
+  const route = source.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  for (const action of ["account", "workers", "worker_details", "worker_deployments",
+    "worker_versions", "d1_databases", "d1_database", "r2_buckets", "r2_bucket", "ai_models"]) {
+    assert.match(route, new RegExp('"'+action+'"'));
+  }
+  assert.match(route, /runCloudflareOperation/);
+  assert.match(route, /approved: false/);
+  assert.match(route, /result\.mutating \|\| result\.destructive/);
+  assert.match(route, /brain_cloudflare_action_not_allowed/);
+  assert.match(route, /brain_cloudflare_result_too_large/);
+  assert.match(route, /brain\.cloudflare\.inspected/);
+});
+
+test("Cloudflare infrastructure mutations are routed through owner-approved operations", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (url.pathname === "/v1/platform/cloudflare/operation" && request.method === "POST")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/platform/configuration")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /decryptCloudflareToken/);
+  assert.match(route, /runCloudflareOperation/);
+  assert.match(route, /approvalId/);
+  assert.match(route, /cloudflare_resource_change/);
+  assert.match(route, /result\.requiresApproval/);
+  assert.match(route, /platform\.cloudflare\.operation/);
+});
+
+
+test("BARQ Brain creates pending Cloudflare approvals only for allowlisted verified mutations", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/approval-request" && request.method === "POST")');
+  const end = source.indexOf('if (url.pathname === "/v1/brain/cloudflare/inspect" && request.method === "POST")', start);
+  const route = source.slice(start, end);
+  assert.notEqual(start, -1);
+  assert.match(route, /buildCloudflareOperation/);
+  assert.match(route, /operation\.mutating/);
+  assert.match(route, /deletionActions/);
+  assert.match(route, /creationActions/);
+  assert.match(route, /updateActions/);
+  assert.match(route, /cloudflare_resource_already_exists/);
+  assert.match(route, /cloudflare_resource_list_unavailable/);
+  assert.match(route, /runCloudflareOperation/);
+  assert.match(route, /approved: false/);
+  assert.match(route, /INSERT INTO admin_approvals/);
+  assert.match(route, /status: "pending"/);
+  assert.match(route, /executionStarted: false/);
+  assert.match(route, /requiresOwnerApproval: true/);
+  assert.doesNotMatch(route, /approved: true/);
+  assert.doesNotMatch(route, /platform\.cloudflare\.operation"/);
+});
+
+test("Cloudflare D1 and R2 creation operations are narrow POSTs and require approval", () => {
+  const connection = { account_id: "a".repeat(32) };
+  const d1 = buildCloudflareOperation("create_d1_database", { databaseName: "barq-admin-test" }, connection);
+  assert.equal(d1.method, "POST");
+  assert.equal(d1.path, "/accounts/" + "a".repeat(32) + "/d1/database");
+  assert.deepEqual(d1.body, { name: "barq-admin-test" });
+  assert.equal(d1.mutating, true);
+  assert.equal(d1.destructive, false);
+  const r2 = buildCloudflareOperation("create_r2_bucket", { bucketName: "barq-admin-test" }, connection);
+  assert.equal(r2.method, "POST");
+  assert.equal(r2.path, "/accounts/" + "a".repeat(32) + "/r2/buckets");
+  assert.deepEqual(r2.body, { name: "barq-admin-test" });
+  assert.equal(r2.mutating, true);
+  assert.equal(r2.destructive, false);
+  assert.throws(() => buildCloudflareOperation("create_d1_database",
+    { databaseName: "bad/name", extra: "ignored" }, connection), /invalid_database_name/);
+  assert.throws(() => buildCloudflareOperation("create_r2_bucket",
+    { bucketName: "bad/name" }, connection), /invalid_bucket_name/);
+  assert.throws(() => buildCloudflareOperation("create_r2_bucket",
+    { bucketName: "ab" }, connection), /invalid_bucket_name/);
+  assert.throws(() => buildCloudflareOperation("create_r2_bucket",
+    { bucketName: "a".repeat(65) }, connection), /invalid_bucket_name/);
+});
+
+test("Cloudflare D1 and R2 creation sends JSON only after owner approval", async () => {
+  const connection = { account_id: "b".repeat(32) };
+  let calls = 0;
+  let captured = null;
+  const fetchImpl = async (url, init) => {
+    calls += 1;
+    captured = { url, init };
+    return { ok: true, status: 200, async json() {
+      return { success: true, result: { name: "barq-storage" } };
+    } };
+  };
+  const blocked = await runCloudflareOperation({
+    token: "t".repeat(32), connection, action: "create_r2_bucket",
+    args: { bucketName: "barq-storage" }, approved: false, fetchImpl
+  });
+  assert.equal(blocked.requiresApproval, true);
+  assert.equal(calls, 0);
+  const created = await runCloudflareOperation({
+    token: "t".repeat(32), connection, action: "create_r2_bucket",
+    args: { bucketName: "barq-storage" }, approved: true, fetchImpl
+  });
+  assert.equal(created.ok, true);
+  assert.equal(created.mutating, true);
+  assert.equal(created.destructive, false);
+  assert.equal(calls, 1);
+  assert.equal(captured.init.method, "POST");
+  assert.equal(captured.init.headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(captured.init.body), { name: "barq-storage" });
+  assert.match(captured.url, /\/accounts\/[b]{32}\/r2\/buckets$/);
+});
+
+test("R2 storage class updates are narrow PATCHes and require owner approval", async () => {
+  const connection = { account_id: "c".repeat(32) };
+  const operation = buildCloudflareOperation("update_r2_bucket", {
+    bucketName: "barq-media", storageClass: "InfrequentAccess"
+  }, connection);
+  assert.equal(operation.method, "PATCH");
+  assert.equal(operation.path, "/accounts/" + "c".repeat(32) + "/r2/buckets/barq-media");
+  assert.deepEqual(operation.headers, { "cf-r2-storage-class": "InfrequentAccess" });
+  assert.equal(operation.mutating, true);
+  assert.equal(operation.destructive, false);
+  assert.throws(() => buildCloudflareOperation("update_r2_bucket", {
+    bucketName: "barq-media", storageClass: "unknown"
+  }, connection), /invalid_r2_storage_class/);
+  let calls = 0;
+  let captured;
+  const fetchImpl = async (url, init) => {
+    calls += 1;
+    captured = { url, init };
+    return { ok: true, status: 200, async json() {
+      return { success: true, result: { name: "barq-media", storage_class: "InfrequentAccess" } };
+    } };
+  };
+  const blocked = await runCloudflareOperation({
+    token: "t".repeat(32), connection, action: "update_r2_bucket",
+    args: { bucketName: "barq-media", storageClass: "InfrequentAccess" },
+    approved: false, fetchImpl
+  });
+  assert.equal(blocked.requiresApproval, true);
+  assert.equal(calls, 0);
+  const updated = await runCloudflareOperation({
+    token: "t".repeat(32), connection, action: "update_r2_bucket",
+    args: { bucketName: "barq-media", storageClass: "InfrequentAccess" },
+    approved: true, fetchImpl
+  });
+  assert.equal(updated.ok, true);
+  assert.equal(calls, 1);
+  assert.equal(captured.init.method, "PATCH");
+  assert.equal(captured.init.headers["cf-r2-storage-class"], "InfrequentAccess");
+  assert.equal(captured.init.body, undefined);
+});
+
+test("R2 storage class approval accepts only the bucket and supported class", () => {
+  const base = {
+    actionType: "cloudflare_resource_change",
+    preview: {
+      summary: "Update R2 storage class", target: "Cloudflare",
+      impact: "Update after owner approval", environment: "external",
+      provider: "cloudflare", action: "update_r2_bucket",
+      args: { bucketName: "barq-media", storageClass: "Standard" }
+    }
+  };
+  assert.equal(validateApprovalInput(base).ok, true);
+  assert.equal(validateApprovalInput({
+    ...base, preview: { ...base.preview, args: { bucketName: "barq-media", storageClass: "invalid" } }
+  }).ok, false);
+  assert.equal(validateApprovalInput({
+    ...base, preview: { ...base.preview, args: { bucketName: "barq-media", storageClass: "Standard", extra: "x" } }
+  }).ok, false);
+});
+
+test("Cloudflare creation approvals accept only exact resource names and reject malformed args", () => {
+  for (const [action, args] of [
+    ["create_d1_database", { databaseName: "barq-core" }],
+    ["create_r2_bucket", { bucketName: "barq-media-2" }]
+  ]) {
+    const parsed = validateApprovalInput({
+      actionType: "cloudflare_resource_change",
+      preview: {
+        summary: "Create Cloudflare resource", target: "BARQ Cloudflare account",
+        impact: "Create only after owner approval", environment: "external",
+        provider: "cloudflare", action, args
+      }
+    });
+    assert.equal(parsed.ok, true);
+    assert.deepEqual(parsed.value.preview.args, args);
+  }
+  for (const [action, args] of [
+    ["create_d1_database", { databaseName: "../outside" }],
+    ["create_r2_bucket", { bucketName: "bad/name" }],
+    ["create_r2_bucket", { bucketName: "valid-name", extra: "value" }]
+  ]) {
+    assert.equal(validateApprovalInput({
+      actionType: "cloudflare_resource_change",
+      preview: { summary: "Create", target: "Cloudflare", impact: "Create", environment: "external",
+        provider: "cloudflare", action, args }
+    }).ok, false);
+  }
+});
+
+test("Cloudflare destructive approvals are resource-bound and owner-audited", () => {
+  const valid = validateApprovalInput({
+    actionType: "cloudflare_resource_change",
+    preview: {
+      summary: "Delete Cloudflare Worker",
+      target: "BARQ Cloudflare account",
+      impact: "Remove worker siraj-api",
+      environment: "external",
+      provider: "cloudflare",
+      action: "delete_worker",
+      args: { workerName: "siraj-api" }
+    }
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.value.preview.action, "delete_worker");
+  assert.equal(valid.value.preview.args.workerName, "siraj-api");
+  assert.equal(validateApprovalInput({
+    actionType: "cloudflare_resource_change",
+    preview: {
+      summary: "Delete Cloudflare Worker", target: "BARQ Cloudflare account",
+      impact: "Remove worker", environment: "external", provider: "cloudflare",
+      action: "delete_worker", args: { workerName: "../other" }
+    }
+  }).ok, false);
+});
+
+
+test("Cloudflare owner approval is claimed once and cannot be replayed", async () => {
+  const claimed = new Set();
+  const approved = new Set(["approval-1"]);
+  const db = {
+    prepare(sql) {
+      assert.match(sql, /INSERT OR IGNORE INTO admin_cloudflare_approval_claims/);
+      assert.match(sql, /status = 'approved'/);
+      assert.match(sql, /requested_by = \?/);
+      assert.match(sql, /decided_by = \?/);
+      return {
+        bind(...values) {
+          return { async run() {
+            const [approvalId, workspaceId, actor, action, argsJson,
+              checkedId, checkedWorkspace, requestedBy, decidedBy] = values;
+            assert.equal(checkedId, approvalId);
+            assert.equal(checkedWorkspace, workspaceId);
+            assert.equal(requestedBy, actor);
+            assert.equal(decidedBy, actor);
+            assert.equal(JSON.parse(argsJson).bucketName, "barq-media");
+            if (!approved.has(approvalId) || claimed.has(approvalId)) {
+              return { meta: { changes: 0 } };
+            }
+            claimed.add(approvalId);
+            return { meta: { changes: 1 } };
+          } };
+        }
+      };
+    }
+  };
+  const input = { approvalId: "approval-1", workspaceId: "workspace-1",
+    actorSubject: "owner-1", action: "delete_r2_bucket", args: { bucketName: "barq-media" } };
+  assert.equal(await claimCloudflareApproval(db, input), true);
+  assert.equal(await claimCloudflareApproval(db, input), false);
+  assert.equal(await claimCloudflareApproval(db, { ...input, approvalId: "not-approved" }), false);
+});
+
+
+test("Cloudflare Worker secret inventory is read-only and secret deletion requires exact owner approval", async () => {
+  const connection = { account_id: "c".repeat(32) };
+  const listing = buildCloudflareOperation("worker_secrets", { workerName: "siraj-api" }, connection);
+  assert.equal(listing.method, "GET");
+  assert.match(listing.path, /\/workers\/scripts\/siraj-api\/secrets$/);
+  assert.equal(listing.mutating, false);
+  const settings = buildCloudflareOperation("worker_script_settings", { workerName: "siraj-api" }, connection);
+  assert.equal(settings.method, "GET");
+  assert.match(settings.path, /\/script-settings$/);
+  const deletion = buildCloudflareOperation("delete_worker_secret",
+    { workerName: "siraj-api", secretName: "GEMINI_API_KEY" }, connection);
+  assert.equal(deletion.method, "DELETE");
+  assert.match(deletion.path, /\/secrets\/GEMINI_API_KEY$/);
+  assert.equal(deletion.mutating, true);
+  assert.equal(deletion.destructive, true);
+  assert.throws(() => buildCloudflareOperation("delete_worker_secret",
+    { workerName: "siraj-api", secretName: "bad/name" }, connection), /invalid_worker_secret/);
+  assert.throws(() => buildCloudflareOperation("delete_worker_secret",
+    { workerName: "siraj-api", secretName: "GEMINI_API_KEY", extra: true }, connection), /invalid_worker_secret/);
+  const approval = validateApprovalInput({ actionType: "cloudflare_resource_change", preview: {
+    summary: "Delete Worker secret", target: "Cloudflare Worker", impact: "Remove secret binding",
+    environment: "external", provider: "cloudflare", action: "delete_worker_secret",
+    args: { workerName: "siraj-api", secretName: "GEMINI_API_KEY" }
+  } });
+  assert.equal(approval.ok, true);
+  const invalid = validateApprovalInput({ actionType: "cloudflare_resource_change", preview: {
+    summary: "Delete Worker secret", target: "Cloudflare Worker", impact: "Remove secret binding",
+    environment: "external", provider: "cloudflare", action: "delete_worker_secret",
+    args: { workerName: "siraj-api", secretName: "GEMINI_API_KEY", token: "must-not-be-accepted" }
+  } });
+  assert.equal(invalid.ok, false);
+  const blocked = await runCloudflareOperation({ token: "x".repeat(32), connection,
+    action: "delete_worker_secret", args: { workerName: "siraj-api", secretName: "GEMINI_API_KEY" },
+    approved: false, fetchImpl: async () => { throw new Error("must_not_call"); } });
+  assert.equal(blocked.requiresApproval, true);
 });

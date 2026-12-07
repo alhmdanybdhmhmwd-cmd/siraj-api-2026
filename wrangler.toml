@@ -9,8 +9,9 @@ database_name = "siraj-db"
 database_id = "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
 migrations_dir = "migrations/production"
 
-[vars]
-TIGRIS_BUCKET = "siraj-media"
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "barq-media"
 
 [ai]
 binding = "AI"

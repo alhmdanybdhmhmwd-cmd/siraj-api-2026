@@ -61,6 +61,40 @@ test("preview proxy selects the isolated Preview upstream", async () => {
   }
 });
 
+test("Admin requests pass through the public gateway to the shared Worker /admin namespace", async () => {
+  const originalFetch = globalThis.fetch;
+  let calledUrl;
+  try {
+    globalThis.fetch = async (url) => {
+      calledUrl = String(url);
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200, headers: { "content-type": "application/json" }
+      });
+    };
+    const res = makeResponse();
+    await handler(makeRequest({ url: "/api/admin/v1/workspace?limit=10" }), res);
+    assert.equal(calledUrl, "https://barq-api-phase2-fallback-test.alhmdanybdhmhmwd.workers.dev/admin/v1/workspace?limit=10");
+    assert.equal(res.statusCode, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("ordinary BARQ API paths retain their /api prefix", async () => {
+  const originalFetch = globalThis.fetch;
+  let calledUrl;
+  try {
+    globalThis.fetch = async (url) => {
+      calledUrl = String(url);
+      return new Response("ok");
+    };
+    await handler(makeRequest({ url: "/api/messages" }), makeResponse());
+    assert.equal(calledUrl, "https://barq-api-phase2-fallback-test.alhmdanybdhmhmwd.workers.dev/api/messages");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("preview proxy forwards only supported request headers and body", async () => {
   const originalFetch = globalThis.fetch;
   let captured;

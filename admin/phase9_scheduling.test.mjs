@@ -89,16 +89,20 @@ test("scheduled checks execute once per workspace and scheduled slot", async () 
   };
   const env = { ADMIN_DB: db, ADMIN_TASK_QUEUE: {}, ADMIN_AI: {} };
   const now = new Date("2026-12-01T00:01:00.000Z");
+  const probeFetch = async () => new Response("", { status: 200 });
 
-  const first = await runScheduledPlatformChecks(env, now);
-  const duplicate = await runScheduledPlatformChecks(env, now);
+  const first = await runScheduledPlatformChecks(env, now, probeFetch);
+  const duplicate = await runScheduledPlatformChecks(env, now, probeFetch);
 
   assert.deepEqual(first, { processed: 1, considered: 1 });
   assert.deepEqual(duplicate, { processed: 0, considered: 1 });
-  assert.equal(observations.length, 3);
+  assert.equal(observations.length, 4);
   assert.equal(observations[0][2], "admin_database");
-  assert.equal(observations[1][3], "unknown");
+  assert.equal(observations[1][2], "barq_api");
+  assert.equal(observations[1][3], "unknown",
+    "the Cloudflare-hosted BARQ API probe stays unknown when no health URL is configured");
   assert.equal(observations[2][3], "unknown");
+  assert.equal(observations[3][3], "unknown");
 });
 
 test("scheduling migration is workspace-scoped, opt-in and duplicate-safe", () => {

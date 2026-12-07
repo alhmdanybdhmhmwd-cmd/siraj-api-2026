@@ -1,0 +1,144 @@
+name: BARQ legacy media to Cloudflare R2 (non-destructive)
+
+on:
+  workflow_dispatch:
+    inputs:
+      execute_copy:
+        description: "Copy legacy objects into barq-media (never deletes source or destination objects)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: barq-r2-legacy-media-migration
+  cancel-in-progress: false
+
+jobs:
+  inventory-and-optional-copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment:
+      name: barq-media-migration
+    env:
+      TIGRIS_ENDPOINT: ${{ vars.TIGRIS_ENDPOINT }}
+      TIGRIS_BUCKET: ${{ vars.TIGRIS_BUCKET }}
+      TIGRIS_ACCESS_KEY_ID: ${{ secrets.TIGRIS_ACCESS_KEY_ID }}
+      TIGRIS_SECRET_ACCESS_KEY: ${{ secrets.TIGRIS_SECRET_ACCESS_KEY }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.BARQ_CLOUDFLARE_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.BARQ_R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.BARQ_R2_SECRET_ACCESS_KEY }}
+      EXECUTE_COPY: ${{ inputs.execute_copy }}
+    steps:
+      - name: Validate migration credentials and targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in TIGRIS_ENDPOINT TIGRIS_BUCKET TIGRIS_ACCESS_KEY_ID TIGRIS_SECRET_ACCESS_KEY CLOUDFLARE_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required migration setting: $name. No objects were changed."
+              exit 1
+            fi
+          done
+          case "$TIGRIS_ENDPOINT" in https://*) ;; *) echo "::error::TIGRIS_ENDPOINT must use HTTPS"; exit 1;; esac
+          [[ "$TIGRIS_BUCKET" != "barq-media" ]] || { echo "::error::Legacy source bucket cannot equal destination"; exit 1; }
+          echo "Credentials are present; secret values are never printed."
+
+      - name: Install rclone
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --connect-timeout 10 --max-time 60 --silent --show-error --fail https://rclone.org/install.sh | sudo bash
+          rclone version
+
+      - name: Configure private source and destination remotes
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$TIGRIS_ACCESS_KEY_ID"
+          echo "::add-mask::$TIGRIS_SECRET_ACCESS_KEY"
+          echo "::add-mask::$R2_ACCESS_KEY_ID"
+          echo "::add-mask::$R2_SECRET_ACCESS_KEY"
+          {
+            echo "RCLONE_CONFIG_TIGRIS_TYPE=s3"
+            echo "RCLONE_CONFIG_TIGRIS_PROVIDER=Other"
+            echo "RCLONE_CONFIG_TIGRIS_ACCESS_KEY_ID=$TIGRIS_ACCESS_KEY_ID"
+            echo "RCLONE_CONFIG_TIGRIS_SECRET_ACCESS_KEY=$TIGRIS_SECRET_ACCESS_KEY"
+            echo "RCLONE_CONFIG_TIGRIS_ENDPOINT=$TIGRIS_ENDPOINT"
+            echo "RCLONE_CONFIG_TIGRIS_REGION=auto"
+            echo "RCLONE_CONFIG_TIGRIS_ENV_AUTH=false"
+            echo "RCLONE_CONFIG_R2_TYPE=s3"
+            echo "RCLONE_CONFIG_R2_PROVIDER=Cloudflare"
+            echo "RCLONE_CONFIG_R2_ACCESS_KEY_ID=$R2_ACCESS_KEY_ID"
+            echo "RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=$R2_SECRET_ACCESS_KEY"
+            echo "RCLONE_CONFIG_R2_ENDPOINT=https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com"
+            echo "RCLONE_CONFIG_R2_REGION=auto"
+            echo "RCLONE_CONFIG_R2_ENV_AUTH=false"
+          } >> "$GITHUB_ENV"
+
+      - name: Confirm source and destination buckets are reachable
+        shell: bash
+        run: |
+          set -euo pipefail
+          rclone lsd "tigris:$TIGRIS_BUCKET" >/dev/null
+          rclone lsd "r2:barq-media" >/dev/null
+          echo "Both object stores are reachable. No objects have been changed."
+
+      - name: Create source inventory and destination baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p migration-report
+          rclone size "tigris:$TIGRIS_BUCKET" --json > migration-report/source-size.json
+          rclone lsjson "tigris:$TIGRIS_BUCKET" --recursive --hash > migration-report/source-objects.json
+          rclone size "r2:barq-media" --json > migration-report/destination-before-size.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          source = json.loads(Path("migration-report/source-size.json").read_text())
+          dest = json.loads(Path("migration-report/destination-before-size.json").read_text())
+          objects = json.loads(Path("migration-report/source-objects.json").read_text())
+          print("Legacy source: %s objects, %s bytes" % (source.get("count"), source.get("bytes")))
+          print("R2 destination before copy: %s objects, %s bytes" % (dest.get("count"), dest.get("bytes")))
+          print("Source inventory entries: %s" % len(objects))
+          PY
+
+      - name: Preview copy plan without modifying objects
+        if: inputs.execute_copy == false
+        shell: bash
+        run: |
+          set -euo pipefail
+          rclone copy "tigris:$TIGRIS_BUCKET" "r2:barq-media" --metadata --checksum --dry-run --transfers 4 --checkers 8
+          echo "Inventory and dry-run completed. No objects were copied or deleted."
+
+      - name: Copy legacy objects without deleting either side
+        if: inputs.execute_copy == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          rclone copy "tigris:$TIGRIS_BUCKET" "r2:barq-media" --metadata --checksum --transfers 4 --checkers 8 --retries 5 --low-level-retries 10
+          echo "Copy command completed. Source and destination objects were not deleted."
+
+      - name: Verify copied objects by downloading and hashing both sides
+        if: inputs.execute_copy == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          rclone check "tigris:$TIGRIS_BUCKET" "r2:barq-media" --one-way --download --combined migration-report/check-results.txt --log-level INFO
+          rclone size "r2:barq-media" --json > migration-report/destination-after-size.json
+          echo "All source objects matched their R2 copies using downloaded content hashes."
+
+      - name: Upload migration inventory and verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: barq-r2-media-migration-report
+          path: migration-report/
+          if-no-files-found: ignore
+          retention-days: 30
+
+# This workflow is manual only. execute_copy defaults to false.
+# It never deletes legacy Tigris objects, R2 objects, or changes production traffic.
+# After verified copy, a separate owner-approved cutover and rollback plan is required.

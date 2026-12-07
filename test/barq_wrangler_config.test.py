@@ -31,8 +31,11 @@ assert test_db["database_id"] == "5bfada32-4f9b-4edb-85dd-3b3b30ab73b0"
 assert test_db["database_id"] != prod_db["database_id"]
 assert test_db["database_id"] != "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
 assert prod_db["database_name"] == "siraj-db"
-assert test_config["vars"]["TIGRIS_BUCKET"] == "barq-preview-media"
-assert test_config["vars"]["TIGRIS_BUCKET"] != prod_config["vars"]["TIGRIS_BUCKET"]
+assert test_config["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+assert test_config["r2_buckets"][0]["bucket_name"] == "barq-preview-media"
+assert prod_config["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+assert prod_config["r2_buckets"][0]["bucket_name"] == "barq-media"
+assert test_config["r2_buckets"][0]["bucket_name"] != prod_config["r2_buckets"][0]["bucket_name"]
 assert "routes" not in test_config, "Test config must not target production routes."
 assert test_config["triggers"]["crons"] == ["*/15 * * * *"]
 print("BARQ Preview config is isolated from production DB, media bucket, and routes.")

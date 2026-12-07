@@ -8,6 +8,10 @@ let workerSource = await readFile(workerPath, "utf8");
 const summarySource = await readFile(new URL("../src/src/conversation_summary.js", import.meta.url), "utf8");
 const adapterSource = await readFile(new URL("../src/src/runtime_adapters.js", import.meta.url), "utf8");
 const notificationSource = await readFile(new URL("../src/src/notification_service.js", import.meta.url), "utf8");
+workerSource = workerSource.replace(
+  'import { prepareConversationSummaryTranscript, buildConversationSummaryMessages, extractConversationSummaryText } from "./conversation_summary.js";',
+  summarySource
+);
 const runtimeAdapterImport = workerSource.split("\n").find(line => line.includes("runtime_adapters.js"));
 workerSource = workerSource.replace(runtimeAdapterImport, adapterSource.replaceAll("export function ", "function "));
 workerSource = workerSource.replace(
@@ -16,14 +20,13 @@ workerSource = workerSource.replace(
     .replace('import { createPushProvider } from "./runtime_adapters.js";', '')
     .replaceAll("export async function ", "async function ")
 );
-workerSource = workerSource.replace('import { AwsClient } from "aws4fetch";', "class AwsClient {}");
-workerSource = workerSource.replace(
-  'import { prepareConversationSummaryTranscript, buildConversationSummaryMessages, extractConversationSummaryText } from "./conversation_summary.js";',
-  summarySource
-);
 workerSource = workerSource.replace(
   'import { handleResumableMediaUpload, cleanupExpiredUploadSessions } from "./media_multipart_routes.js";',
   'const handleResumableMediaUpload = async () => null; const cleanupExpiredUploadSessions = async () => ({ expired: 0 });'
+);
+workerSource = workerSource.replace(
+  'import { createR2ObjectStorageProvider } from "./r2_storage.js";',
+  'const createR2ObjectStorageProvider = () => ({ fetch: async () => new Response("", { status: 503 }), delete: async () => new Response("", { status: 204 }) });'
 );
 const workerModulePath = `/tmp/barq-health-worker-${process.pid}.mjs`;
 await writeFile(workerModulePath, workerSource, "utf8");

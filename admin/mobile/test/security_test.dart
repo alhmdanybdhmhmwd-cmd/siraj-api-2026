@@ -6,6 +6,10 @@ void main() {
   test('accepts HTTPS Admin API URLs with an optional path', () {
     expect(isValidAdminApiBase('https://admin.example.com'), isTrue);
     expect(isValidAdminApiBase('https://admin.example.com/api/v1'), isTrue);
+    expect(
+      isValidAdminApiBase('https://siraj-api-2026.vercel.app/api'),
+      isTrue,
+    );
   });
 
   test('rejects insecure or ambiguous Admin API URLs', () {

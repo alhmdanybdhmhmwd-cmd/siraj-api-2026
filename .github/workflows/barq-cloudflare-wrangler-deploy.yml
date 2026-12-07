@@ -2,7 +2,7 @@ name: BARQ Cloudflare Wrangler deploy (guarded preview and production)
 
 on:
   pull_request:
-    branches: ["main", "barq-admin-foundation-2026-11-23", "barq-admin-phase11-pilot-optimization-2026-12-01"]
+    branches: ["main", "fix/barq-brain-contextual-memory-2026-12-05", "barq-admin-foundation-2026-11-23", "barq-admin-phase11-pilot-optimization-2026-12-01"]
     paths:
       - "src/**"
       - "wrangler.toml"
@@ -55,7 +55,8 @@ jobs:
           assert cfg["d1_databases"][0]["database_name"] == "siraj-db"
           assert cfg["d1_databases"][0]["database_id"] == "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
           assert cfg["d1_databases"][0]["migrations_dir"] == "migrations/production"
-          assert cfg["vars"]["TIGRIS_BUCKET"] == "siraj-media"
+          assert cfg["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+          assert cfg["r2_buckets"][0]["bucket_name"] == "barq-media"
           assert cfg["ai"]["binding"] == "AI"
           assert cfg["triggers"]["crons"] == ["*/15 * * * *"]
           print("Production config identity verified. No database migrations or deployment are performed by this job.")
@@ -88,8 +89,9 @@ jobs:
           assert db["database_id"] == "5bfada32-4f9b-4edb-85dd-3b3b30ab73b0"
           assert db["database_id"] != "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
           assert db["migrations_dir"] == "migrations"
-          assert cfg["vars"]["TIGRIS_BUCKET"] == "barq-preview-media"
-          assert cfg["vars"]["TIGRIS_BUCKET"] != "siraj-media"
+          assert cfg["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+          assert cfg["r2_buckets"][0]["bucket_name"] == "barq-preview-media"
+          assert cfg["r2_buckets"][0]["bucket_name"] != "barq-media"
           assert cfg["ai"]["binding"] == "AI"
           print("Isolated Preview identity verified. No D1 migrations or deployment are performed by this job.")
           PY
@@ -127,13 +129,32 @@ jobs:
           assert db["database_id"] == "5bfada32-4f9b-4edb-85dd-3b3b30ab73b0"
           assert db["database_id"] != "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
           assert db["migrations_dir"] == "migrations"
-          assert cfg["vars"]["TIGRIS_BUCKET"] == "barq-preview-media"
-          print("Preview target guard passed. No migrations are run.")
+          assert cfg["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+          assert cfg["r2_buckets"][0]["bucket_name"] == "barq-preview-media"
+          print("Preview target guard passed. Only isolated Preview D1 and R2 may be changed.")
           PY
       - name: Install Worker dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Authenticate Wrangler
         run: npx --yes wrangler@4 whoami
+      - name: Ensure isolated Cloudflare R2 Preview bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets")"
+          echo "$BUCKETS" | jq -e '.success == true' >/dev/null
+          if ! echo "$BUCKETS" | jq -e '.result | any(.name == "barq-preview-media")' >/dev/null; then
+            curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+              -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" --data '{"name":"barq-preview-media"}' \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" | jq -e '.success == true' >/dev/null
+          fi
+      - name: Apply isolated Preview BARQ D1 migrations
+        run: npx --yes wrangler@4 d1 migrations apply barq-phase2-test-2026-11-20 --remote --config wrangler.test.toml
+      - name: Apply isolated Preview BARQ Admin D1 migrations
+        run: bash scripts/apply-admin-d1-migrations.sh barq-phase2-test-2026-11-20 wrangler.test.toml
       - name: Deploy isolated Preview Worker and capture its workers.dev URL
         shell: bash
         run: |
@@ -149,9 +170,11 @@ jobs:
           curl --connect-timeout 5 --max-time 20 --silent --show-error --fail "${BARQ_PREVIEW_DEPLOYED_URL%/}/health/live"
 
   deploy-production:
-    # Production runs only from the protected default branch and wait on the
-    # repository's barq-production Environment protection rules/reviewers.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && inputs.deploy_preview == false
+    # Production runs only from an explicitly selected release branch and waits
+    # on the barq-production Environment protection rules/reviewers. The current
+    # integration/release line is fix/barq-brain-contextual-memory-2026-12-05;
+    # main is also accepted for a future fast-forwarded release.
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/barq-brain-contextual-memory-2026-12-05') && inputs.deploy_production == true && inputs.deploy_preview == false
     environment:
       name: barq-production
     runs-on: ubuntu-latest
@@ -169,7 +192,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "${{ github.ref }}" = "refs/heads/main"
+          case "${{ github.ref }}" in
+            refs/heads/main|refs/heads/fix/barq-brain-contextual-memory-2026-12-05) ;;
+            *) echo "::error::Production deploy is restricted to the approved release branches."; exit 1;;
+          esac
           test "${{ inputs.deploy_production }}" = "true"
           test "${{ inputs.deploy_preview }}" = "false"
           test -n "$CLOUDFLARE_API_TOKEN"
@@ -182,14 +208,47 @@ jobs:
           cfg = tomllib.loads(Path("wrangler.toml").read_text())
           assert cfg["name"] == "siraj-api"
           assert cfg["d1_databases"][0]["database_id"] == "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
-          assert cfg["vars"]["TIGRIS_BUCKET"] == "siraj-media"
+          assert cfg["r2_buckets"][0]["bucket_name"] == "barq-media"
           assert cfg["d1_databases"][0]["migrations_dir"] == "migrations/production"
-          print("Production target guard passed. Existing production D1 schema will not be migrated.")
+          print("Production target guard passed. Admin schema changes remain behind this protected manual production gate.")
           PY
       - name: Install Worker dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Authenticate Wrangler
         run: npx --yes wrangler@4 whoami
+      - name: Verify production Cloudflare R2 bucket exists before deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets")"
+          echo "$BUCKETS" | jq -e '.success == true' >/dev/null
+          echo "$BUCKETS" | jq -e '.result | any(.name == "barq-media")' >/dev/null || {
+            echo "::error::Production R2 bucket barq-media is missing. Do not create or migrate production storage automatically."
+            exit 1
+          }
+      - name: Verify live production D1 identity and existing BARQ schema (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          DATABASE_INFO="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0")"
+          echo "$DATABASE_INFO" | jq -e '.success == true and .result.name == "siraj-db" and .result.uuid == "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"' >/dev/null
+          SCHEMA="$(npx --yes wrangler@4 d1 execute siraj-db --remote --config wrangler.toml --json \
+            --command "SELECT CASE WHEN COUNT(DISTINCT name) = 6 THEN 'BARQ_PRODUCTION_SCHEMA_OK' ELSE 'BARQ_PRODUCTION_SCHEMA_MISMATCH' END AS status FROM sqlite_master WHERE type IN ('table','view') AND name IN ('users','messages','groups','group_members','group_messages','media_assets')")"
+          printf '%s' "$SCHEMA" | grep -Fq "BARQ_PRODUCTION_SCHEMA_OK" || {
+            echo "::error::Production D1 schema does not match the expected BARQ baseline. No migrations were run."
+            exit 1
+          }
+          echo "Cloudflare account token authenticated; production D1 identity and required base tables verified read-only."
+      - name: Apply canonical BARQ production D1 migrations
+        shell: bash
+        run: npx --yes wrangler@4 d1 migrations apply siraj-db --remote --config wrangler.toml
+      - name: Apply BARQ Admin schema to protected production D1
+        shell: bash
+        run: bash scripts/apply-admin-d1-migrations.sh siraj-db wrangler.toml
       - name: Deploy Worker through GitHub Actions (bypasses Cloudflare Builds)
         run: npx --yes wrangler@4 deploy --config wrangler.toml
       - name: Verify deployed Worker health

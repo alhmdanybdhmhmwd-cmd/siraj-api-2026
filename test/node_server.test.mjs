@@ -14,20 +14,20 @@ test("standalone startup Guardian probe runs only in Preview and emits a privacy
   const runCheck = async (controller, env) => {
     calls++;
     assert.equal(controller.scheduledTime > 0, true);
-    assert.equal(env.RAILWAY_ENVIRONMENT_NAME, "preview");
+    assert.equal(env.BARQ_RUNTIME_ENVIRONMENT, "preview");
     return [{
       status: "fulfilled",
       value: { processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 0 }
     }];
   };
   const skipped = await runPreviewStartupGuardianCheck(
-    { RAILWAY_ENVIRONMENT_NAME: "production" }, runCheck, { log: (...args) => logs.push(args) }
+    { BARQ_RUNTIME_ENVIRONMENT: "production" }, runCheck, { log: (...args) => logs.push(args) }
   );
   assert.deepEqual(skipped, { skipped: "not_preview" });
   assert.equal(calls, 0);
 
   const results = await runPreviewStartupGuardianCheck(
-    { RAILWAY_ENVIRONMENT_NAME: "preview" }, runCheck, { log: (...args) => logs.push(args) }
+    { BARQ_RUNTIME_ENVIRONMENT: "preview" }, runCheck, { log: (...args) => logs.push(args) }
   );
   assert.equal(calls, 1);
   assert.equal(results[0].status, "fulfilled");
@@ -65,8 +65,7 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     await mkdir(migrationDirectory);
     for (const name of [
       "0019_ai_provider_secrets.sql",
-      "0020_brain_gemini_groq_credentials.sql",
-      "0021_remove_legacy_openai_provider.sql"
+      "0020_brain_gemini_groq_credentials.sql"
     ]) {
       const migration = await readFile(
         new URL("../admin/migrations/" + name, import.meta.url),
@@ -76,10 +75,25 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     }
     const first = await applyAdminPreviewMigrations(client, migrationDirectory);
     const second = await applyAdminPreviewMigrations(client, migrationDirectory);
-    assert.equal(first, 3);
-    assert.equal(second, 3);
-    const legacyColumns = await client.execute("PRAGMA table_info(admin_ai_provider_secrets)");
-    assert.equal(legacyColumns.rows.length, 0, "retired OpenAI credential table must be dropped");
+    assert.equal(first, 2);
+    assert.equal(second, 2);
+    await client.execute("INSERT INTO admin_workspaces (id, owner_subject) VALUES ('workspace-legacy', 'owner-legacy')");
+    await client.execute({
+      sql: "INSERT INTO admin_ai_provider_secrets (workspace_id, provider, ciphertext, nonce, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)",
+      args: ["workspace-legacy", "openai_compatible", "legacy-ciphertext", "legacy-nonce", "owner-legacy", "owner-legacy"]
+    });
+    const retirementMigration = await readFile(
+      new URL("../admin/migrations/0021_remove_legacy_openai_provider.sql", import.meta.url),
+      "utf8"
+    );
+    await writeFile(join(migrationDirectory, "0021_remove_legacy_openai_provider.sql"), retirementMigration);
+    const retired = await applyAdminPreviewMigrations(client, migrationDirectory);
+    const repeated = await applyAdminPreviewMigrations(client, migrationDirectory);
+    assert.equal(retired, 3);
+    assert.equal(repeated, 3);
+    const legacy = await client.execute("SELECT ciphertext, nonce FROM admin_ai_provider_secrets WHERE workspace_id = ?", ["workspace-legacy"]);
+    assert.equal(legacy.rows.length, 1, "retired provider credential history must be preserved");
+    assert.equal(legacy.rows[0].ciphertext, "legacy-ciphertext");
     const columns = await client.execute("PRAGMA table_info(admin_ai_provider_credentials)");
     assert.ok(columns.rows.some(row => row.name === "provider"));
     assert.ok(columns.rows.some(row => row.name === "ciphertext"));
@@ -148,12 +162,12 @@ test("BARQ mobile diagnostics targeted migration is Preview-only", async () => {
     LIBSQL_URL: "file:" + join(directory, "production.db"),
     JWT_SECRET: "isolated-node-admin-production-test-secret",
     BARQ_MOBILE_DIAGNOSTICS_MIGRATE: "true",
-    RAILWAY_ENVIRONMENT_NAME: "production"
+    BARQ_RUNTIME_ENVIRONMENT: "production"
   });
   try {
     await assert.rejects(
       () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
-      /restricted to Railway Preview/
+      /restricted to isolated Preview/
     );
     const table = await env.__databaseClient.execute(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'barq_mobile_diagnostics'"
@@ -200,23 +214,23 @@ test("standalone environment requires a database URL and JWT secret", async () =
     "obsolete OpenAI environment keys must not configure BARQ Brain");
   assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gemini-3.8-flash");
   assert.equal(configured.GITHUB_APP_CLIENT_ID, "Iv1.test-client-id-0123456789",
-    "Railway Node runtime must expose the public GitHub App Client ID to the Admin Device Flow");
+    "Local Worker-compatible runtime must expose the public GitHub App Client ID to the Admin Device Flow");
 
   const previewHealth = createNodeEnvironment({
     JWT_SECRET: "test-secret",
-    RAILWAY_PUBLIC_DOMAIN: "barq-api-preview.up.railway.app"
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready"
   }, { DB: { prepare() {} } });
   assert.equal(previewHealth.BARQ_API_HEALTH_URL,
-    "https://barq-api-preview.up.railway.app/health/ready",
-    "Guardian must receive a readiness URL derived from Railway public domain");
+    "https://siraj-api.example.workers.dev/health/ready",
+    "Guardian must receive a readiness URL derived from Cloudflare Worker endpoint");
 
   const explicitHealth = createNodeEnvironment({
     JWT_SECRET: "test-secret",
-    RAILWAY_PUBLIC_DOMAIN: "barq-api-preview.up.railway.app",
-    BARQ_API_HEALTH_URL: "https://barq-api-preview.up.railway.app/health/live"
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/live"
   }, { DB: { prepare() {} } });
   assert.equal(explicitHealth.BARQ_API_HEALTH_URL,
-    "https://barq-api-preview.up.railway.app/health/live",
+    "https://siraj-api.example.workers.dev/health/live",
     "An explicit Guardian health target must override the derived default");
 });
 
@@ -297,12 +311,12 @@ test("Guardian GitHub targeted migration is Preview-only", async () => {
     LIBSQL_URL: "file:" + join(directory, "production.db"),
     JWT_SECRET: "isolated-node-admin-production-test-secret",
     BARQ_ADMIN_GITHUB_DEVICE_MIGRATE: "true",
-    RAILWAY_ENVIRONMENT_NAME: "production"
+    BARQ_RUNTIME_ENVIRONMENT: "production"
   });
   try {
     await assert.rejects(
       () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
-      /restricted to Railway Preview/
+      /restricted to isolated Preview/
     );
     const tables = await env.__databaseClient.execute(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'admin_guardian_github_%'"
@@ -377,7 +391,7 @@ test("standalone Node API serves real Worker readiness over a local libSQL datab
   }
 });
 
-test("Railway Preview startup applies Admin migrations and exposes the /admin route", async () => {
+test("isolated Preview startup applies Admin migrations and exposes the /admin route", async () => {
   const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-"));
   let instance;
   try {
@@ -385,7 +399,7 @@ test("Railway Preview startup applies Admin migrations and exposes the /admin ro
       LIBSQL_URL: "file:" + join(directory, "barq-admin-test.db"),
       JWT_SECRET: "isolated-node-admin-test-secret",
       BARQ_ADMIN_AUTO_MIGRATE: "true",
-      RAILWAY_ENVIRONMENT_NAME: "preview"
+      BARQ_RUNTIME_ENVIRONMENT: "preview"
     });
     instance = await startNodeApiServer({
       env,
@@ -400,26 +414,26 @@ test("Railway Preview startup applies Admin migrations and exposes the /admin ro
     const applied = await env.__databaseClient.execute(
       "SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name"
     );
-    assert.equal(applied.rows.length, 22);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0022_guardian_github_device_authorization.sql");
+    assert.equal(applied.rows.length, 24);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0025_cloudflare_approval_execution_claims.sql");
   } finally {
     await instance?.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test("automatic Admin migrations are rejected outside Railway Preview", async () => {
+test("automatic Admin migrations are rejected outside isolated Preview", async () => {
   const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-production-"));
   const env = createNodeEnvironment({
     LIBSQL_URL: "file:" + join(directory, "barq-admin-production-test.db"),
     JWT_SECRET: "isolated-node-admin-test-secret",
     BARQ_ADMIN_AUTO_MIGRATE: "true",
-    RAILWAY_ENVIRONMENT_NAME: "production"
+    BARQ_RUNTIME_ENVIRONMENT: "production"
   });
   try {
     await assert.rejects(
       () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
-      /restricted to Railway Preview/
+      /restricted to isolated Preview/
     );
     await assert.rejects(
       () => env.__databaseClient.execute("SELECT migration_name FROM admin_schema_migrations"),
@@ -438,11 +452,16 @@ test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview
   try {
     const first = await applyAdminPreviewMigrations(client);
     const second = await applyAdminPreviewMigrations(client);
-    assert.equal(first, 22);
-    assert.equal(second, 22);
+    assert.equal(first, 24);
+    assert.equal(second, 24);
     const applied = await client.execute("SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name");
-    assert.equal(applied.rows.length, 22);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0022_guardian_github_device_authorization.sql");
+    assert.equal(applied.rows.length, 24);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0025_cloudflare_approval_execution_claims.sql");
+    const cloudflareCredentials = await client.execute("PRAGMA table_info(admin_cloudflare_credentials)");
+    assert.ok(cloudflareCredentials.rows.some(row => row.name === "ciphertext"));
+    assert.ok(cloudflareCredentials.rows.some(row => row.name === "account_id"));
+    const approvalClaims = await client.execute("PRAGMA table_info(admin_cloudflare_approval_claims)");
+    assert.ok(approvalClaims.rows.some(row => row.name === "approval_id"));
     const credentials = await client.execute("PRAGMA table_info(admin_guardian_github_credentials)");
     const sessions = await client.execute("PRAGMA table_info(admin_guardian_github_device_sessions)");
     assert.ok(credentials.rows.some(row => row.name === "ciphertext"));
@@ -454,3 +473,5 @@ test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+

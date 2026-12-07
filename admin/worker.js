@@ -1,9 +1,12 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
+import { encryptCloudflareToken, decryptCloudflareToken } from "./cloudflare_token_secrets.js";
 import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest, validateGuardianRepairRequest } from "./guardian_github_app.js";
 import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "./guardian_repair_engine.js";
+import { probeBarqApiReadiness } from "./cloudflare_ops.js";
+import { buildCloudflareOperation, runCloudflareOperation } from "./cloudflare_management.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -17,6 +20,26 @@ const TRANSITIONS = {
   cancelled: new Set()
 };
 const MAX_JSON_BYTES = 32 * 1024;
+
+export async function claimCloudflareApproval(db, {
+  approvalId, workspaceId, actorSubject, action, args
+}) {
+  if (!db || typeof approvalId !== "string" || typeof workspaceId !== "string" ||
+      typeof actorSubject !== "string" || typeof action !== "string" ||
+      !args || typeof args !== "object" || Array.isArray(args)) return false;
+  const result = await db.prepare(`
+    INSERT OR IGNORE INTO admin_cloudflare_approval_claims
+      (approval_id, workspace_id, actor_subject, action, args_json)
+    SELECT ?, ?, ?, ?, ?
+    WHERE EXISTS (
+      SELECT 1 FROM admin_approvals
+      WHERE id = ? AND workspace_id = ? AND status = 'approved'
+        AND requested_by = ? AND decided_by = ?
+    )
+  `).bind(approvalId, workspaceId, actorSubject, action, JSON.stringify(args),
+    approvalId, workspaceId, actorSubject, actorSubject).run();
+  return result?.meta?.changes === 1;
+}
 
 async function guardianRepairProposalHash(diagnosisId, proposal) {
   const canonical = JSON.stringify({ diagnosisId, proposal });
@@ -436,7 +459,7 @@ export function validateCheckpointInput(value) {
 
 const APPROVAL_ACTIONS = new Set([
   "production_deploy", "data_mutation", "public_publish", "paid_campaign",
-  "store_listing_change", "creator_outreach", "secret_rotation", "bulk_moderation"
+  "store_listing_change", "creator_outreach", "secret_rotation", "bulk_moderation", "cloudflare_resource_change"
 ]);
 
 export function validateApprovalInput(value) {
@@ -456,7 +479,44 @@ export function validateApprovalInput(value) {
   }
   const taskId = typeof value.taskId === "string" && /^[0-9a-f-]{36}$/i.test(value.taskId) ? value.taskId : null;
   if (value.taskId !== undefined && value.taskId !== null && !taskId) return { ok: false, error: "invalid_task_id" };
-  return { ok: true, value: { actionType, taskId, preview: { summary, target, impact, environment } } };
+  const normalizedPreview = { summary, target, impact, environment };
+  if (actionType === "cloudflare_resource_change") {
+    const provider = preview.provider;
+    const action = preview.action;
+    const args = preview.args && typeof preview.args === "object" && !Array.isArray(preview.args)
+      ? preview.args : {};
+    const allowedArgs = action === "delete_worker" ? ["workerName"]
+      : action === "delete_worker_secret" ? ["workerName", "secretName"]
+      : action === "delete_d1_database" ? ["databaseId"]
+      : action === "delete_r2_bucket" || action === "create_r2_bucket" ? ["bucketName"]
+      : action === "create_d1_database" ? ["databaseName"]
+      : action === "update_r2_bucket" ? ["bucketName", "storageClass"] : [];
+    const expectedArgCount = ["update_r2_bucket", "delete_worker_secret"].includes(action) ? 2 : 1;
+    if (provider !== "cloudflare" || !allowedArgs.length ||
+        Object.keys(args).length !== expectedArgCount || Object.keys(args).some(key => !allowedArgs.includes(key)) ||
+        Object.values(args).some(item => typeof item !== "string" || !item || item.length > 128)) {
+      return { ok: false, error: "invalid_cloudflare_approval" };
+    }
+    if ((action === "delete_worker" && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.workerName)) ||
+        (action === "delete_worker_secret" &&
+          (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.workerName) ||
+            !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(args.secretName))) ||
+        ((action === "delete_r2_bucket" || action === "create_r2_bucket") &&
+          !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.bucketName)) ||
+        (action === "create_d1_database" &&
+          !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.databaseName)) ||
+        (action === "update_r2_bucket" &&
+          (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.bucketName) ||
+            !["Standard", "InfrequentAccess"].includes(args.storageClass))) ||
+        (action === "delete_d1_database" &&
+          !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(args.databaseId))) {
+      return { ok: false, error: "invalid_cloudflare_approval" };
+    }
+    normalizedPreview.provider = provider;
+    normalizedPreview.action = action;
+    normalizedPreview.args = args;
+  }
+  return { ok: true, value: { actionType, taskId, preview: normalizedPreview } };
 }
 
 export function validateApprovalDecision(value) {
@@ -534,7 +594,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     "Stage 12 — release readiness: started, not accepted; Preview isolation, health/API smoke tests, Cloudflare build diagnosis, integration regression, Android 8, rollback/monitoring and owner acceptance gates remain open. No APK/release is proven or authorized by this snapshot.",
     "Stage numbering is inclusive: Stage 0 through Stage 12 means 13 numbered stages. Never describe this roadmap as only 12 stages.",
     "Workspace label clarification: admin-foundation is the current workspace label only; it is not Stage 0, not a numbered stage, and does not declare one roadmap stage as the sole current stage. Describe the individual stage statuses from this ledger.",
-    "Latest verified Railway Preview checkpoint dated 2026-12-05: PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5 for commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434 on branch fix/barq-brain-contextual-memory-2026-12-05 completed SUCCESS in the preview environment. BARQ API Preview is Online with one running replica, zero active warning/critical notifications, and no pending deployment work. This is deployment evidence only, not proof that every Brain response is accurate or that the phone app is accepted. The owner performed one actual post-PR51 Brain conversation test; it exposed stale PR50 deployment information and incorrectly described unresolved cleanup issues as handled. Record this as a behavioral test performed with accuracy defects, not as a passed acceptance test. The known cleanup issues remain unresolved: scheduled maintenance can encounter a missing optional transcription_rate_limits table, and media cleanup lacks configured storage credentials. No database or secret changes have been made.",
+    "Latest verified isolated Preview checkpoint dated 2026-12-05: PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5 for commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434 on branch fix/barq-brain-contextual-memory-2026-12-05 completed SUCCESS in the isolated Preview environment. BARQ API Preview was Online with one running replica, zero active warning/critical notifications, and no pending deployment work. This is deployment evidence only, not proof that every Brain response is accurate or that the phone app is accepted. The owner performed one actual post-PR51 Brain conversation test; it exposed stale PR50 deployment information and incorrectly described unresolved cleanup issues as handled. Record this as a behavioral test performed with accuracy defects, not as a passed acceptance test. The known cleanup issues remain unresolved: scheduled maintenance can encounter a missing optional transcription_rate_limits table, and media cleanup lacks configured storage credentials. No database or secret changes have been made.",
     "Historical checkpoints: PR50 deployment dc64dc2d-31ac-4605-881a-37d9604f9e1d for commit 8e2c8984542cf9b490e1535d16fb16724eb9f116 preceded PR51. PR49 deployment b22e9d3d-3897-4e9c-810a-f615671262ee and PR48 deployment 9631fd92-e5f2-4526-a997-c6fb0cb18017 are older. Never present PR50, PR49, or PR48 as the latest deployment while PR51 remains the latest verified Preview deployment.",
     "Post-PR51 behavior evidence: one real owner-submitted conversation was performed after PR51 deployment. It did not pass factual-accuracy review because Brain repeated the old PR50 checkpoint and mischaracterized unresolved cleanup issues. Say that a conversation test was performed and exposed these defects; do not claim the Brain passed behavioral acceptance. Further corrected conversation tests, real-device acceptance, and owner acceptance remain open.",
     "Current BARQ Brain work checkpoint: contextual-memory improvements are on isolated branch fix/barq-brain-contextual-memory-2026-12-05. Its current deployed Preview commit is 1d101101449c5ef4f4f1690a1c79ef1516c9c434 (PR51). Follow-up accuracy fixes are being prepared on this same branch after the owner's post-deployment test. Do not confuse an additional un-deployed branch commit with the currently deployed PR51 commit."
@@ -2725,7 +2785,281 @@ async function handle(request, env) {
     }
   }
 
+  if (url.pathname === "/v1/platform/cloudflare/connection" && request.method === "GET") {
+    try {
+      const saved = await env.ADMIN_DB.prepare(
+        "SELECT account_id, account_name, connected_at, updated_at FROM admin_cloudflare_credentials WHERE workspace_id = ? LIMIT 1"
+      ).bind(workspace).first();
+      return response({ connection: {
+        connected: Boolean(saved), accountId: saved?.account_id || "",
+        accountName: saved?.account_name || "", connectedAt: saved?.connected_at || null,
+        updatedAt: saved?.updated_at || null
+      } }, 200, allowedOrigin);
+    } catch {
+      return response({ error: "cloudflare_connection_unavailable" }, 503, allowedOrigin);
+    }
+  }
+
+  if (url.pathname === "/v1/platform/cloudflare/connection" && request.method === "PUT") {
+    if (typeof env.BARQ_ADMIN_JWT_SECRET !== "string" || env.BARQ_ADMIN_JWT_SECRET.length < 32) {
+      return response({ error: "cloudflare_encryption_unavailable" }, 503, allowedOrigin);
+    }
+    const body = await readJson(request);
+    const token = typeof body?.apiToken === "string" ? body.apiToken.trim() : "";
+    const accountId = typeof body?.accountId === "string" ? body.accountId.trim().toLowerCase() : "";
+    if (token.length < 20 || token.length > 4096 || /\\s/.test(token) ||
+        !/^[a-f0-9]{32}$/.test(accountId)) {
+      return response({ error: "invalid_cloudflare_connection" }, 400, allowedOrigin);
+    }
+    try {
+      const upstream = await fetch("https://api.cloudflare.com/client/v4/accounts/" + accountId, {
+        headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+        redirect: "error", signal: AbortSignal.timeout(10000)
+      });
+      const payload = await upstream.json();
+      if (!upstream.ok || payload?.success !== true || payload?.result?.id !== accountId) {
+        return response({ error: upstream.status === 401 || upstream.status === 403
+          ? "cloudflare_token_rejected" : "cloudflare_account_verification_failed" }, 502, allowedOrigin);
+      }
+      const encrypted = await encryptCloudflareToken(token, env.BARQ_ADMIN_JWT_SECRET);
+      await env.ADMIN_DB.prepare("INSERT INTO admin_cloudflare_credentials (workspace_id, ciphertext, nonce, key_version, account_id, account_name, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(workspace_id) DO UPDATE SET ciphertext = excluded.ciphertext, nonce = excluded.nonce, key_version = excluded.key_version, account_id = excluded.account_id, account_name = excluded.account_name, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP")
+        .bind(workspace, encrypted.ciphertext, encrypted.nonce, encrypted.keyVersion,
+          accountId, String(payload.result.name || "").slice(0, 160), actor.subject, actor.subject).run();
+      await audit(env, workspace, actor, "platform.cloudflare.connected", "platform", accountId, {
+        accountId, accountName: String(payload.result.name || "").slice(0, 120)
+      });
+      return response({ ok: true, connected: true, account: {
+        id: accountId, name: String(payload.result.name || "").slice(0, 160)
+      } }, 200, allowedOrigin);
+    } catch (error) {
+      console.error("BARQ Admin Cloudflare connection failed:", error?.name || "unknown");
+      return response({ error: "cloudflare_connection_failed" }, 503, allowedOrigin);
+    }
+  }
+
+  if (url.pathname === "/v1/platform/cloudflare/connection" && request.method === "DELETE") {
+    try {
+      await env.ADMIN_DB.prepare("DELETE FROM admin_cloudflare_credentials WHERE workspace_id = ?")
+        .bind(workspace).run();
+      await audit(env, workspace, actor, "platform.cloudflare.disconnected", "platform", "cloudflare", {});
+      return response({ ok: true, connected: false }, 200, allowedOrigin);
+    } catch {
+      return response({ error: "cloudflare_disconnect_failed" }, 503, allowedOrigin);
+    }
+  }
+
+  if (url.pathname === "/v1/brain/cloudflare/approval-request" && request.method === "POST") {
+    const body = await readJson(request);
+    const action = typeof body?.action === "string" ? body.action : "";
+    const args = body?.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
+    try {
+      const operation = buildCloudflareOperation(action, args, { account_id: "00000000000000000000000000000000" });
+      const deletionActions = ["delete_worker", "delete_worker_secret", "delete_d1_database", "delete_r2_bucket"];
+      const creationActions = ["create_d1_database", "create_r2_bucket"];
+      const updateActions = ["update_r2_bucket"];
+      if (!operation.mutating ||
+          (deletionActions.includes(action) && operation.destructive !== true) ||
+          ((creationActions.includes(action) || updateActions.includes(action)) && operation.destructive === true) ||
+          (!deletionActions.includes(action) && !creationActions.includes(action) && !updateActions.includes(action))) {
+        return response({ error: "brain_cloudflare_approval_action_not_allowed" }, 400, allowedOrigin);
+      }
+      const saved = await env.ADMIN_DB.prepare(
+        "SELECT ciphertext, nonce, key_version, account_id FROM admin_cloudflare_credentials WHERE workspace_id = ? LIMIT 1"
+      ).bind(workspace).first();
+      if (!saved) return response({ error: "cloudflare_not_connected" }, 409, allowedOrigin);
+      const token = await decryptCloudflareToken(saved, env.BARQ_ADMIN_JWT_SECRET);
+      if (creationActions.includes(action)) {
+        const listAction = action === "create_d1_database" ? "d1_databases" : "r2_buckets";
+        const requestedName = action === "create_d1_database" ? args.databaseName : args.bucketName;
+        const listing = await runCloudflareOperation({
+          token, connection: saved, action: listAction, args: {}, approved: false, fetchImpl: fetch
+        });
+        const resources = action === "create_d1_database"
+          ? (Array.isArray(listing.data) ? listing.data
+            : Array.isArray(listing.data?.databases) ? listing.data.databases : null)
+          : (Array.isArray(listing.data?.buckets) ? listing.data.buckets
+            : Array.isArray(listing.data) ? listing.data : null);
+        if (!listing.ok || !resources) {
+          return response({ error: listing.error || "cloudflare_resource_list_unavailable" },
+            listing.status || 503, allowedOrigin);
+        }
+        if (resources.some(item => item && item.name === requestedName)) {
+          return response({ error: "cloudflare_resource_already_exists" }, 409, allowedOrigin);
+        }
+      } else {
+        const resourceAction = action === "delete_worker" ? "worker_details"
+          : action === "delete_worker_secret" ? "worker_secrets"
+          : action === "delete_d1_database" ? "d1_database" : "r2_bucket";
+        const resourceArgs = action === "delete_worker" ? { workerName: args.workerName }
+          : action === "delete_worker_secret" ? { workerName: args.workerName }
+          : action === "delete_d1_database" ? { databaseId: args.databaseId }
+            : { bucketName: args.bucketName };
+        const resource = await runCloudflareOperation({
+          token, connection: saved, action: resourceAction, args: resourceArgs,
+          approved: false, fetchImpl: fetch
+        });
+        const secretInventory = action === "delete_worker_secret"
+          ? (Array.isArray(resource.data) ? resource.data
+            : Array.isArray(resource.data?.secrets) ? resource.data.secrets : null)
+          : null;
+        const resourceExists = action === "delete_worker_secret"
+          ? Array.isArray(secretInventory) && secretInventory.some(item => item?.name === args.secretName)
+          : Boolean(resource.data);
+        if (!resource.ok || !resourceExists) {
+          const error = resource.error || "cloudflare_resource_not_found";
+          await audit(env, workspace, actor, "brain.cloudflare.approval_request_failed", "platform",
+            action, { action, error });
+          return response({ error }, resource.status || 404, allowedOrigin);
+        }
+      }
+      const parsed = validateApprovalInput({
+        actionType: "cloudflare_resource_change",
+        preview: {
+          summary: (creationActions.includes(action) ? "طلب إنشاء مورد Cloudflare: " : updateActions.includes(action) ? "طلب تعديل مورد Cloudflare: " : "طلب حذف مورد Cloudflare: ") + action,
+          target: "حساب Cloudflare المرتبط",
+          impact: (creationActions.includes(action) ? "إنشاء " : updateActions.includes(action) ? "تعديل " : "حذف ") + action + " بعد مراجعة المالك: " + JSON.stringify(args),
+          environment: "external", provider: "cloudflare", action, args
+        }
+      });
+      if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+      const approvalId = crypto.randomUUID();
+      await env.ADMIN_DB.prepare(`
+        INSERT INTO admin_approvals
+          (id, workspace_id, task_id, requested_by, action_type, action_preview_json)
+        VALUES (?, ?, NULL, ?, ?, ?)
+      `).bind(approvalId, workspace, actor.subject, parsed.value.actionType,
+        JSON.stringify(parsed.value.preview)).run();
+      await audit(env, workspace, actor, "brain.cloudflare.approval_requested",
+        "approval", approvalId, { action, args, executionStarted: false });
+      return response({
+        ok: true, approval: { id: approvalId, status: "pending", action, args },
+        executed: false, requiresOwnerApproval: true
+      }, 201, allowedOrigin);
+    } catch (error) {
+      const code = typeof error?.message === "string" && /^[a-z0-9_]{1,80}$/.test(error.message)
+        ? error.message : "brain_cloudflare_approval_request_failed";
+      await audit(env, workspace, actor, "brain.cloudflare.approval_request_failed",
+        "platform", action || "unknown", { action, error: code });
+      return response({ error: code }, 400, allowedOrigin);
+    }
+  }
+
+  if (url.pathname === "/v1/brain/cloudflare/inspect" && request.method === "POST") {
+    const body = await readJson(request);
+    const action = typeof body?.action === "string" ? body.action : "";
+    const args = body?.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
+    const readOnlyActions = new Set([
+      "account", "workers", "worker_details", "worker_script_settings", "worker_secrets",
+      "worker_deployments", "worker_versions", "d1_databases", "d1_database", "r2_buckets", "r2_bucket", "ai_models"
+    ]);
+    if (!readOnlyActions.has(action)) {
+      return response({ error: "brain_cloudflare_action_not_allowed", readOnly: true }, 400, allowedOrigin);
+    }
+    try {
+      const saved = await env.ADMIN_DB.prepare(
+        "SELECT ciphertext, nonce, key_version, account_id FROM admin_cloudflare_credentials WHERE workspace_id = ? LIMIT 1"
+      ).bind(workspace).first();
+      if (!saved) return response({ error: "cloudflare_not_connected" }, 409, allowedOrigin);
+      const token = await decryptCloudflareToken(saved, env.BARQ_ADMIN_JWT_SECRET);
+      const result = await runCloudflareOperation({
+        token, connection: saved, action, args, approved: false, fetchImpl: fetch
+      });
+      if (!result.ok) {
+        await audit(env, workspace, actor, "brain.cloudflare.inspect_failed", "platform",
+          action, { action, error: result.error });
+        return response({ error: result.error }, result.status || 400, allowedOrigin);
+      }
+      if (result.mutating || result.destructive) {
+        return response({ error: "brain_cloudflare_read_only_violation" }, 500, allowedOrigin);
+      }
+      const serialized = JSON.stringify(result.data ?? null);
+      if (serialized.length > 64000) {
+        return response({ error: "brain_cloudflare_result_too_large" }, 413, allowedOrigin);
+      }
+      await audit(env, workspace, actor, "brain.cloudflare.inspected", "platform", action, {
+        action, readOnly: true, resultBytes: serialized.length
+      });
+      return response({ ok: true, action, data: result.data, readOnly: true }, 200, allowedOrigin);
+    } catch (error) {
+      const code = typeof error?.message === "string" && /^[a-z0-9_]{1,80}$/.test(error.message)
+        ? error.message : "brain_cloudflare_inspection_failed";
+      await audit(env, workspace, actor, "brain.cloudflare.inspect_failed", "platform",
+        action || "unknown", { action, error: code });
+      return response({ error: code }, 503, allowedOrigin);
+    }
+  }
+
+  if (url.pathname === "/v1/platform/cloudflare/operation" && request.method === "POST") {
+    const body = await readJson(request);
+    const action = typeof body?.action === "string" ? body.action : "";
+    const args = body?.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
+    try {
+      const saved = await env.ADMIN_DB.prepare(
+        "SELECT ciphertext, nonce, key_version, account_id FROM admin_cloudflare_credentials WHERE workspace_id = ? LIMIT 1"
+      ).bind(workspace).first();
+      if (!saved) return response({ error: "cloudflare_not_connected" }, 409, allowedOrigin);
+      const token = await decryptCloudflareToken(saved, env.BARQ_ADMIN_JWT_SECRET);
+      const operation = buildCloudflareOperation(action, args, saved);
+      let approved = false;
+      if (operation.mutating) {
+        const approvalId = typeof body?.approvalId === "string" ? body.approvalId : "";
+        if (!/^[0-9a-f-]{36}$/i.test(approvalId)) {
+          return response({ error: "owner_approval_required", requiresApproval: true }, 409, allowedOrigin);
+        }
+        const approval = await env.ADMIN_DB.prepare(
+          "SELECT id, requested_by, action_type, action_preview_json, status, decided_by FROM admin_approvals WHERE id = ? AND workspace_id = ? LIMIT 1"
+        ).bind(approvalId, workspace).first();
+        let preview = null;
+        try { preview = JSON.parse(approval?.action_preview_json || "null"); } catch {}
+        if (!approval || approval.status !== "approved" || approval.requested_by !== actor.subject ||
+            approval.decided_by !== actor.subject || approval.action_type !== "cloudflare_resource_change" ||
+            preview?.provider !== "cloudflare" || preview?.action !== action ||
+            JSON.stringify(preview?.args || {}) !== JSON.stringify(args)) {
+          return response({ error: "owner_approval_required", requiresApproval: true }, 409, allowedOrigin);
+        }
+        const claimed = await claimCloudflareApproval(env.ADMIN_DB, {
+          approvalId, workspaceId: workspace, actorSubject: actor.subject, action, args
+        });
+        if (!claimed) {
+          return response({ error: "cloudflare_approval_already_used", requiresOwnerApproval: true },
+            409, allowedOrigin);
+        }
+        approved = true;
+      }
+      const result = await runCloudflareOperation({
+        token, connection: saved, action, args, approved, fetchImpl: fetch
+      });
+      if (!result.ok) {
+        if (result.requiresApproval) return response({ error: result.error, requiresApproval: true }, 409, allowedOrigin);
+        await audit(env, workspace, actor, "platform.cloudflare.operation_failed", "platform",
+          action || "unknown", { action, error: result.error });
+        return response({ error: result.error, details: result.details || undefined },
+          result.status === 401 ? 502 : result.status || 400, allowedOrigin);
+      }
+      await audit(env, workspace, actor, "platform.cloudflare.operation", "platform", action, {
+        action, mutating: result.mutating === true, destructive: result.destructive === true
+      });
+      return response({ ok: true, action, data: result.data, mutating: result.mutating,
+        destructive: result.destructive }, 200, allowedOrigin);
+    } catch (error) {
+      const code = typeof error?.message === "string" && /^[a-z0-9_]{1,80}$/.test(error.message)
+        ? error.message : "cloudflare_operation_failed";
+      await audit(env, workspace, actor, "platform.cloudflare.operation_failed", "platform",
+        action || "unknown", { action, error: code });
+      return response({ error: code }, 400, allowedOrigin);
+    }
+  }
+
   if (request.method === "GET" && url.pathname === "/v1/platform/configuration") {
+    let cloudflareAccountConfigured = false;
+    try {
+      const cloudflareCredential = await env.ADMIN_DB.prepare(
+        "SELECT account_id FROM admin_cloudflare_credentials WHERE workspace_id = ? LIMIT 1"
+      ).bind(workspace).first();
+      cloudflareAccountConfigured = Boolean(cloudflareCredential?.account_id);
+    } catch {
+      cloudflareAccountConfigured = false;
+    }
     const configuration = {
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview",
       bindings: {
@@ -2733,18 +3067,26 @@ async function handle(request, env) {
         aiBindingConfigured: await hasConfiguredAdminAi(env, workspace),
         taskQueueConfigured: Boolean(env.ADMIN_TASK_QUEUE),
         deadLetterQueueNameConfigured: Boolean(env.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME),
-        mediaBucketVariableConfigured: Boolean(env.TIGRIS_BUCKET)
+        mediaBucketVariableConfigured: Boolean(env.MEDIA_BUCKET)
       },
       ownerAccess: {
         allowedOriginConfigured: Boolean(env.BARQ_ADMIN_ALLOWED_ORIGIN),
         ownerIdentityConfigured: Boolean(env.BARQ_ADMIN_OWNER_EMAIL || env.BARQ_ADMIN_OWNER_SUBJECT),
         signingSecretConfigured: Boolean(env.BARQ_ADMIN_JWT_SECRET)
+      },
+      cloudflareManagement: {
+        accountConfigured: cloudflareAccountConfigured,
+        apiTokenConfigured: cloudflareAccountConfigured,
+        workersBindingConfigured: Boolean(env.AI),
+        databaseBindingConfigured: Boolean(env.DB),
+        mediaBucketConfigured: Boolean(env.MEDIA_BUCKET)
       }
     };
     await audit(env, workspace, actor, "platform.configuration.viewed", "platform", "configuration", {
       runtimeMode: configuration.runtimeMode,
       bindings: configuration.bindings,
-      ownerAccess: configuration.ownerAccess
+      ownerAccess: configuration.ownerAccess,
+      cloudflareManagement: configuration.cloudflareManagement
     });
     return response({ configuration, collectedAt: new Date().toISOString() }, 200, allowedOrigin);
   }
@@ -2866,6 +3208,7 @@ async function handle(request, env) {
       }
     }
 
+    const barqApiReadiness = await probeBarqApiReadiness(env);
     const health = {
       adminDatabase: { status: databaseStatus, checkedAt },
       aiBinding: {
@@ -2876,6 +3219,8 @@ async function handle(request, env) {
         checkedAt
       },
       taskQueue: { status: env.ADMIN_TASK_QUEUE ? "configured_unverified" : "not_configured" },
+      barqApi: { status: barqApiReadiness.status, reason: barqApiReadiness.reasonCode,
+        confidence: barqApiReadiness.confidence, checkedAt },
       deployment: { status: "unknown", reason: "deployment_provider_not_connected" },
       runtimeMode: env.BARQ_ADMIN_RUNTIME_MODE === "shared" ? "shared" : "preview"
     };
@@ -2883,7 +3228,7 @@ async function handle(request, env) {
       await audit(env, workspace, actor, "platform.health.checked", "platform", "health", {
         correlationId, databaseStatus, aiBindingStatus: health.aiBinding.status,
         aiReason, aiDurationMs,
-        taskQueueStatus: health.taskQueue.status, deploymentStatus: health.deployment.status
+        taskQueueStatus: health.taskQueue.status, barqApiStatus: health.barqApi.status, deploymentStatus: health.deployment.status
       });
     } catch {
       console.error("BARQ Admin health audit write failed:", correlationId);
@@ -4825,7 +5170,7 @@ export async function runScheduledGuardianChecks(env, now = new Date(), fetchImp
   };
 }
 
-export async function runScheduledPlatformChecks(env, now = new Date()) {
+export async function runScheduledPlatformChecks(env, now = new Date(), fetchImpl = fetch) {
   if (!env?.ADMIN_DB) return { processed: 0, skipped: "admin_database_unavailable" };
   const due = await env.ADMIN_DB.prepare(`
     SELECT workspace_id, interval_minutes, next_run_at, failure_count
@@ -4856,8 +5201,10 @@ export async function runScheduledPlatformChecks(env, now = new Date()) {
       await env.ADMIN_DB.prepare("SELECT 1 AS ok").first();
       const observedAt = now.toISOString();
       const aiConfigured = await hasConfiguredAdminAi(env, item.workspace_id);
+      const barqApiReadiness = await probeBarqApiReadiness(env, fetchImpl);
       const observations = [
         { source: "admin_database", status: "healthy", reason: "scheduled_database_probe_ok", confidence: "high" },
+        { source: "barq_api", status: barqApiReadiness.status, reason: barqApiReadiness.reasonCode, confidence: barqApiReadiness.confidence },
         { source: "task_queue", status: "unknown", reason: env.ADMIN_TASK_QUEUE ? "queue_binding_configured_unverified" : "queue_binding_not_configured", confidence: "none" },
         { source: "ai_binding", status: "unknown", reason: aiConfigured ? "ai_binding_configured_unverified" : "ai_binding_not_configured", confidence: "none" }
       ];

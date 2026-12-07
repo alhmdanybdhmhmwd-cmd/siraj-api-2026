@@ -1,6 +1,6 @@
-import { AwsClient } from "aws4fetch";
-import { createAiProvider, createDatabaseProvider, createS3ObjectStorageProvider, createObjectStorageUrl, createBackgroundTaskScheduler, runScheduledTasks } from "./runtime_adapters.js";
+import { createAiProvider, createDatabaseProvider, createObjectStorageUrl, createBackgroundTaskScheduler, runScheduledTasks } from "./runtime_adapters.js";
 import { sendBarqPushNotification } from "./notification_service.js";
+import { createR2ObjectStorageProvider } from "./r2_storage.js";
 import { prepareConversationSummaryTranscript, buildConversationSummaryMessages, extractConversationSummaryText } from "./conversation_summary.js";
 import { handleResumableMediaUpload, cleanupExpiredUploadSessions } from "./media_multipart_routes.js";
 
@@ -579,7 +579,7 @@ function parseMessageAttachment(rawBody) {
 }
 
 async function cleanupExpiredMedia(env, now = Date.now()) {
-  if (!env.TIGRIS_ACCESS_KEY_ID || !env.TIGRIS_SECRET_ACCESS_KEY) {
+  if (!env.MEDIA_BUCKET) {
     throw new Error("Media storage credentials are not configured");
   }
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS media_expirations (object_key TEXT PRIMARY KEY, expires_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
@@ -649,7 +649,7 @@ async function cleanupExpiredMedia(env, now = Date.now()) {
   const expired = await env.DB.prepare(
     "SELECT object_key FROM media_expirations WHERE expires_at <= ? ORDER BY expires_at ASC LIMIT 100"
   ).bind(cutoff).all();
-  const storage = createS3ObjectStorageProvider(env, AwsClient);
+  const storage = createR2ObjectStorageProvider(env.MEDIA_BUCKET);
   let deleted = 0;
   for (const item of expired.results || []) {
     const key = String(item.object_key || "");
@@ -1622,7 +1622,7 @@ export default {
             "SELECT id FROM private_memories WHERE id = ? AND owner_id = ?"
           ).bind(memoryId, currentUser.sub).first();
           if (!memory) return json({ error: "Memory not found" }, 404);
-          if (!env.TIGRIS_ACCESS_KEY_ID || !env.TIGRIS_SECRET_ACCESS_KEY) {
+          if (!env.MEDIA_BUCKET) {
             return json({ error: "Media storage credentials are not configured" }, 503);
           }
           const contentType = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
@@ -1650,7 +1650,7 @@ export default {
           ).run();
           const objectKey = currentUser.sub + "/private-memories/" + crypto.randomUUID();
                   const storageUrl = createObjectStorageUrl(env, objectKey);
-          const storage = createS3ObjectStorageProvider(env, AwsClient);
+          const storage = createR2ObjectStorageProvider(env.MEDIA_BUCKET);
           const expiresAt = "9999-12-31T23:59:59.999Z";
           const putResponse = await storage.fetch(storageUrl, {
             method: "PUT",
@@ -1997,7 +1997,7 @@ export default {
       // Private profile photos use their own namespace and never enter chat-media expiry.
       const profilePhotoPrefix = "/api/profile/photo/";
       if (path.startsWith(profilePhotoPrefix) && (method === "GET" || method === "POST")) {
-        if (!env.TIGRIS_ACCESS_KEY_ID || !env.TIGRIS_SECRET_ACCESS_KEY) {
+        if (!env.MEDIA_BUCKET) {
           return json({ error: "Profile photo storage is not configured" }, 503);
         }
         let targetUserId;
@@ -2035,7 +2035,7 @@ export default {
           ).bind(currentUser.sub).first();
           const objectKey = "profiles/" + currentUser.sub + "/" + crypto.randomUUID();
                   const storageUrl = createObjectStorageUrl(env, objectKey);
-          const storage = createS3ObjectStorageProvider(env, AwsClient);
+          const storage = createR2ObjectStorageProvider(env.MEDIA_BUCKET);
           const putResponse = await storage.fetch(storageUrl, {
             method: "PUT",
             headers: {
@@ -2121,7 +2121,7 @@ export default {
         if (!photo?.object_key) return json({ error: "Profile photo not found" }, 404);
         const objectPath = String(photo.object_key).split("/").map(encodeURIComponent).join("/");
         const storageUrl = createObjectStorageUrl(env, photo.object_key);
-        const storage = createS3ObjectStorageProvider(env, AwsClient);
+        const storage = createR2ObjectStorageProvider(env.MEDIA_BUCKET);
         const stored = await storage.fetch(storageUrl, { method: "GET" });
         if (stored.status === 404) return json({ error: "Profile photo not found" }, 404);
         if (!stored.ok) return json({ error: "Profile photo could not be loaded" }, 502);
@@ -2300,9 +2300,9 @@ export default {
         return json({ user: cleanUser(user) });
       }
 
-      // Publish a 24-hour SPARK image/video status using private Tigris storage.
+      // Publish a 24-hour SPARK image/video status using private Cloudflare R2 storage.
       if (method === "POST" && path === "/api/statuses/media") {
-        if (!env.TIGRIS_ACCESS_KEY_ID || !env.TIGRIS_SECRET_ACCESS_KEY) {
+        if (!env.MEDIA_BUCKET) {
           return json({ error: "Media storage credentials are not configured" }, 503);
         }
         const statusAllowed = await consumeLoginAttempt(env, "status", currentUser.sub, SPARK_POSTS_PER_RATE_WINDOW);
@@ -2408,7 +2408,7 @@ export default {
         const suppliedName = safeFileName(request.headers.get("X-File-Name") || "spark-media");
         const expiresAt = existingStatusExpiry || new Date(Date.now() + SPARK_STATUS_TTL_MS).toISOString().slice(0, 19).replace("T", " ");
             const storageUrl = createObjectStorageUrl(env, objectKey);
-        const storage = createS3ObjectStorageProvider(env, AwsClient);
+        const storage = createR2ObjectStorageProvider(env.MEDIA_BUCKET);
         const putResponse = await storage.fetch(storageUrl, {
           method: "PUT",
           headers: {
@@ -2768,7 +2768,7 @@ export default {
           )
         `).run();
         if (method === "POST" && !audioReplyId) {
-          if (!env.TIGRIS_ACCESS_KEY_ID || !env.TIGRIS_SECRET_ACCESS_KEY) {
+          if (!env.MEDIA_BUCKET) {
             return json({ error: "Media storage credentials are not configured" }, 503);
           }
           if (!(await consumeLoginAttempt(env, "spark_audio_reply", currentUser.sub, 10))) {
@@ -2799,7 +2799,7 @@ export default {
           const objectKey = currentUser.sub + "/spark-audio/" + crypto.randomUUID();
           const expiresAt = status.expires_at;
                   const storageUrl = createObjectStorageUrl(env, objectKey);
-          const storage = createS3ObjectStorageProvider(env, AwsClient);
+          const storage = createR2ObjectStorageProvider(env.MEDIA_BUCKET);
           const putResponse = await storage.fetch(storageUrl, {
             method: "PUT",
             headers: {
@@ -2854,7 +2854,7 @@ export default {
           return json({ audioReplies: rows.results || [] });
         }
         if (method === "GET" && audioReplyId) {
-          if (!env.TIGRIS_ACCESS_KEY_ID || !env.TIGRIS_SECRET_ACCESS_KEY) {
+          if (!env.MEDIA_BUCKET) {
             return json({ error: "Media storage credentials are not configured" }, 503);
           }
           const row = await env.DB.prepare(
@@ -2864,7 +2864,7 @@ export default {
           ).bind(audioReplyId, statusId).first();
           if (!row) return json({ error: "SPARK audio reply not found or expired" }, 404);
                   const storageUrl = createObjectStorageUrl(env, row.objectKey);
-          const storage = createS3ObjectStorageProvider(env, AwsClient);
+          const storage = createR2ObjectStorageProvider(env.MEDIA_BUCKET);
           const media = await storage.fetch(storageUrl);
           if (!media.ok) return json({ error: "SPARK audio reply media unavailable" }, media.status === 404 ? 404 : 502);
           return new Response(media.body, {
@@ -4465,9 +4465,9 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
         });
       }
 
-      // Private media storage backed by the existing Tigris bucket (S3-compatible).
+      // Private media storage backed by the Cloudflare R2 bucket.
       if (path === "/api/media" && method === "POST") {
-        if (!env.TIGRIS_ACCESS_KEY_ID || !env.TIGRIS_SECRET_ACCESS_KEY) {
+        if (!env.MEDIA_BUCKET) {
           return json({ error: "Media storage credentials are not configured" }, 503);
         }
         const recipientId = (request.headers.get("X-Recipient-Id") || "").trim();
@@ -4521,7 +4521,7 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
           )
         `).run();
                     const storageUrl = createObjectStorageUrl(env, key);
-        const storage = createS3ObjectStorageProvider(env, AwsClient);
+        const storage = createR2ObjectStorageProvider(env.MEDIA_BUCKET);
         const putResponse = await storage.fetch(storageUrl, {
           method: "PUT",
           headers: {
@@ -4647,7 +4647,7 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
 
       const mediaMatch = path.match(/^\/api\/media\/(.+)$/);
       if (mediaMatch && method === "GET") {
-        if (!env.TIGRIS_ACCESS_KEY_ID || !env.TIGRIS_SECRET_ACCESS_KEY) {
+        if (!env.MEDIA_BUCKET) {
           return json({ error: "Media storage credentials are not configured" }, 503);
         }
         let key;
@@ -4659,7 +4659,7 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
           return json({ error: "Invalid attachment identifier" }, 400);
         }
                     const storageUrl = createObjectStorageUrl(env, key);
-        const storage = createS3ObjectStorageProvider(env, AwsClient);
+        const storage = createR2ObjectStorageProvider(env.MEDIA_BUCKET);
         // New uploads have an authorization record in D1, allowing access checks
         // before any request is made to object storage. Legacy objects fall back
         // to their existing signed metadata until they naturally expire.
@@ -4708,7 +4708,7 @@ const groupMessageSearchMatch = path.match(/^\/api\/groups\/([^/]+)\/messages\/s
            WHERE sm.object_key = ? LIMIT 1`
         ).bind(key).first();
         // Private memory photos must remain linked to a live owner-owned memory.
-        // This also blocks reads immediately after deletion while Tigris cleanup is pending.
+        // This also blocks reads immediately after deletion while R2 cleanup is pending.
         if (key.split("/").length === 3 && key.split("/")[1] === "private-memories") {
           await env.DB.prepare(`
             CREATE TABLE IF NOT EXISTS private_memory_media (
