@@ -414,8 +414,8 @@ test("isolated Preview startup applies Admin migrations and exposes the /admin r
     const applied = await env.__databaseClient.execute(
       "SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name"
     );
-    assert.equal(applied.rows.length, 23);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0024_cloudflare_account_credentials.sql");
+    assert.equal(applied.rows.length, 24);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0025_cloudflare_approval_execution_claims.sql");
   } finally {
     await instance?.close();
     await rm(directory, { recursive: true, force: true });
@@ -452,14 +452,16 @@ test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview
   try {
     const first = await applyAdminPreviewMigrations(client);
     const second = await applyAdminPreviewMigrations(client);
-    assert.equal(first, 23);
-    assert.equal(second, 23);
+    assert.equal(first, 24);
+    assert.equal(second, 24);
     const applied = await client.execute("SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name");
-    assert.equal(applied.rows.length, 23);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0024_cloudflare_account_credentials.sql");
+    assert.equal(applied.rows.length, 24);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0025_cloudflare_approval_execution_claims.sql");
     const cloudflareCredentials = await client.execute("PRAGMA table_info(admin_cloudflare_credentials)");
     assert.ok(cloudflareCredentials.rows.some(row => row.name === "ciphertext"));
     assert.ok(cloudflareCredentials.rows.some(row => row.name === "account_id"));
+    const approvalClaims = await client.execute("PRAGMA table_info(admin_cloudflare_approval_claims)");
+    assert.ok(approvalClaims.rows.some(row => row.name === "approval_id"));
     const credentials = await client.execute("PRAGMA table_info(admin_guardian_github_credentials)");
     const sessions = await client.execute("PRAGMA table_info(admin_guardian_github_device_sessions)");
     assert.ok(credentials.rows.some(row => row.name === "ciphertext"));
