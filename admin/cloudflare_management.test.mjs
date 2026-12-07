@@ -40,3 +40,13 @@ test("Cloudflare D1 operations accept the provider's UUID database identifiers",
   assert.equal(operation.path, "/accounts/" + connection.account_id + "/d1/database/" + databaseId);
   assert.throws(() => buildCloudflareOperation("d1_database", { databaseId: "a".repeat(32) }, connection), /invalid_database_id/);
 });
+
+
+test("Cloudflare exposes secret names only and does not offer individual secret reads", () => {
+  const inventory = buildCloudflareOperation("worker_secrets", { workerName: "siraj-api" }, connection);
+  assert.equal(inventory.method, "GET");
+  assert.match(inventory.path, /\/secrets$/);
+  assert.equal(inventory.mutating, false);
+  assert.throws(() => buildCloudflareOperation("worker_secret",
+    { workerName: "siraj-api", secretName: "API_KEY" }, connection), /unsupported_cloudflare_operation/);
+});
