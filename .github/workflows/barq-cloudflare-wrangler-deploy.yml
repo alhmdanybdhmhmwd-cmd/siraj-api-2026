@@ -32,12 +32,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: barq-cloudflare-wrangler-${{ ((github.event_name == 'workflow_dispatch' && inputs.deploy_production == true && inputs.deploy_preview == false) || (github.event_name == 'push' && github.event.head_commit.message == 'release(barq): approved Cloudflare production cutover 2026-12-07')) && 'production' || 'preview-or-validation' }}
+  group: barq-cloudflare-wrangler-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   validate-production-bundle:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.event.head_commit.message == 'release(barq): approved Cloudflare production cutover 2026-12-07')
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.deploy_production == true && inputs.deploy_preview == false) || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -180,7 +180,7 @@ jobs:
     # on the barq-production Environment protection rules/reviewers. The current
     # integration/release line is fix/barq-brain-contextual-memory-2026-12-05;
     # main is also accepted for a future fast-forwarded release.
-    if: (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/barq-brain-contextual-memory-2026-12-05') && inputs.deploy_production == true && inputs.deploy_preview == false) || (github.event_name == 'push' && github.ref == 'refs/heads/fix/barq-brain-contextual-memory-2026-12-05' && github.event.head_commit.message == 'release(barq): approved Cloudflare production cutover 2026-12-07')
+    if: (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/barq-brain-contextual-memory-2026-12-05') && inputs.deploy_production == true && inputs.deploy_preview == false) || (github.event_name == 'push' && github.ref == 'refs/heads/fix/barq-brain-contextual-memory-2026-12-05')
     environment:
       name: barq-production
     runs-on: ubuntu-latest
