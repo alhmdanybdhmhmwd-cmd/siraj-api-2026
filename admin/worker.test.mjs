@@ -2814,3 +2814,41 @@ test("Cloudflare owner approval is claimed once and cannot be replayed", async (
   assert.equal(await claimCloudflareApproval(db, input), false);
   assert.equal(await claimCloudflareApproval(db, { ...input, approvalId: "not-approved" }), false);
 });
+
+
+test("Cloudflare Worker secret inventory is read-only and secret deletion requires exact owner approval", async () => {
+  const connection = { account_id: "c".repeat(32) };
+  const listing = buildCloudflareOperation("worker_secrets", { workerName: "siraj-api" }, connection);
+  assert.equal(listing.method, "GET");
+  assert.match(listing.path, /\/workers\/scripts\/siraj-api\/secrets$/);
+  assert.equal(listing.mutating, false);
+  const settings = buildCloudflareOperation("worker_script_settings", { workerName: "siraj-api" }, connection);
+  assert.equal(settings.method, "GET");
+  assert.match(settings.path, /\/script-settings$/);
+  const deletion = buildCloudflareOperation("delete_worker_secret",
+    { workerName: "siraj-api", secretName: "GEMINI_API_KEY" }, connection);
+  assert.equal(deletion.method, "DELETE");
+  assert.match(deletion.path, /\/secrets\/GEMINI_API_KEY$/);
+  assert.equal(deletion.mutating, true);
+  assert.equal(deletion.destructive, true);
+  assert.throws(() => buildCloudflareOperation("delete_worker_secret",
+    { workerName: "siraj-api", secretName: "bad/name" }, connection), /invalid_worker_secret/);
+  assert.throws(() => buildCloudflareOperation("delete_worker_secret",
+    { workerName: "siraj-api", secretName: "GEMINI_API_KEY", extra: true }, connection), /invalid_worker_secret/);
+  const approval = validateApprovalInput({ actionType: "cloudflare_resource_change", preview: {
+    summary: "Delete Worker secret", target: "Cloudflare Worker", impact: "Remove secret binding",
+    environment: "external", provider: "cloudflare", action: "delete_worker_secret",
+    args: { workerName: "siraj-api", secretName: "GEMINI_API_KEY" }
+  } });
+  assert.equal(approval.ok, true);
+  const invalid = validateApprovalInput({ actionType: "cloudflare_resource_change", preview: {
+    summary: "Delete Worker secret", target: "Cloudflare Worker", impact: "Remove secret binding",
+    environment: "external", provider: "cloudflare", action: "delete_worker_secret",
+    args: { workerName: "siraj-api", secretName: "GEMINI_API_KEY", token: "must-not-be-accepted" }
+  } });
+  assert.equal(invalid.ok, false);
+  const blocked = await runCloudflareOperation({ token: "x".repeat(32), connection,
+    action: "delete_worker_secret", args: { workerName: "siraj-api", secretName: "GEMINI_API_KEY" },
+    approved: false, fetchImpl: async () => { throw new Error("must_not_call"); } });
+  assert.equal(blocked.requiresApproval, true);
+});
