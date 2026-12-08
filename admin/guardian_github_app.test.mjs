@@ -107,7 +107,7 @@ test("Guardian creates repair branches only from the trusted base ref", async ()
     });
     return jsonResponse({ ref: "refs/heads/barq-brain/repair/admin/fix-chat-sync", object: { sha: SHA } }, 201);
   };
-  const result = await createGuardianRepairBranch(env, "fix-chat-sync", "BARQ Admin", fetchImpl, NOW);
+  const result = await createGuardianRepairBranch(env, "fix-chat-sync", "BARQ Admin", SHA, fetchImpl, NOW);
   assert.deepEqual(result, {
     ok: true, branch: "barq-brain/repair/admin/fix-chat-sync", baseSha: SHA
   });
@@ -202,7 +202,7 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
     throw new Error("unexpected_github_request");
   };
 
-  const branchResult = await createGuardianRepairBranch(env, "fix-chat-sync", "BARQ Admin", fetchImpl, NOW);
+  const branchResult = await createGuardianRepairBranch(env, "fix-chat-sync", "BARQ Admin", SHA, fetchImpl, NOW);
   assert.equal(branchResult.ok, true);
   const commitResult = await commitGuardianRepair(env, {
     projectKey: "BARQ Admin", slug: "fix-chat-sync", expectedHeadSha: expectedHead,
@@ -211,7 +211,7 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
   assert.deepEqual(commitResult, {
     ok: true, branch: "barq-brain/repair/admin/fix-chat-sync", commitSha
   });
-  const prResult = await openGuardianRepairPullRequest(env, "fix-chat-sync", "BARQ Admin", fetchImpl, NOW);
+  const prResult = await openGuardianRepairPullRequest(env, "fix-chat-sync", "BARQ Admin", SHA, fetchImpl, NOW);
   assert.deepEqual(prResult, {
     ok: true, number: 53,
     url: "https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/53",
@@ -225,14 +225,14 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
 
 test("Guardian rejects an expired installation token response and sanitizes GitHub errors", async () => {
   const env = await appEnv();
-  const expired = await createGuardianRepairBranch(env, "expired-token", "BARQ Admin", async () =>
+  const expired = await createGuardianRepairBranch(env, "expired-token", "BARQ Admin", SHA, async () =>
     jsonResponse({
       token: "ghs_" + "x".repeat(40),
       expires_at: new Date(NOW - 1000).toISOString()
     }, 201), NOW);
   assert.deepEqual(expired, { ok: false, reasonCode: "github_app_invalid_response" });
 
-  const denied = await createGuardianRepairBranch(env, "permission-denied", "BARQ Admin", async url => {
+  const denied = await createGuardianRepairBranch(env, "permission-denied", "BARQ Admin", SHA, async url => {
     if (String(url).includes("/access_tokens")) return jsonResponse({
       token: "ghs_" + "x".repeat(40),
       expires_at: new Date(NOW + 3600000).toISOString()
@@ -255,7 +255,7 @@ test("Guardian uses the securely linked owner token without requiring a private 
     });
     return jsonResponse({ ref: "refs/heads/barq-brain/repair/device-flow", object: { sha: SHA } }, 201);
   };
-  const result = await createGuardianRepairBranch(env, "device-flow", "BARQ Admin", fetchImpl, NOW);
+  const result = await createGuardianRepairBranch(env, "device-flow", "BARQ Admin", SHA, fetchImpl, NOW);
   assert.deepEqual(result, {
     ok: true, branch: "barq-brain/repair/admin/device-flow", baseSha: SHA
   });
