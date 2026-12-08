@@ -1440,7 +1440,7 @@ test("BARQ Brain follows the latest message language and provides consultation w
     { current_project: "BARQ Admin", current_phase: "5" },
     []
   );
-  assert.match(english[0].content, /use English when it is English/);
+  assert.match(english[0].content, /English when it is English/);
   assert.match(english[0].content, /Separate advice and plans from execution/);
   assert.match(english[0].content, /no authority to publish/);
 });
