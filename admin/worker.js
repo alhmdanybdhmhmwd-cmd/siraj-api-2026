@@ -3725,10 +3725,10 @@ async function handle(request, env) {
     } catch (error) {
       if (idempotencyKey) {
         const existing = await env.ADMIN_DB.prepare(
-          "SELECT id, title, description, priority, status, checkpoint_version FROM admin_tasks WHERE workspace_id = ? AND idempotency_key = ?"
+          "SELECT id, title, description, priority, project_key, status, checkpoint_version FROM admin_tasks WHERE workspace_id = ? AND idempotency_key = ?"
         ).bind(workspace, idempotencyKey).first();
         if (existing) {
-          if (!idempotentTaskMatches(existing, parsed.value)) {
+          if (!idempotentTaskMatches(existing, taskInput)) {
             return response({ error: "idempotency_key_reused" }, 409, allowedOrigin);
           }
           let dispatched = false;
