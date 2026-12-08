@@ -788,7 +788,7 @@ test("BARQ Brain treats owner recap and next-step wording as explicit progress i
     []
   );
   assert.match(recap[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
-  assert.match(recap[0].content, /Historical checkpoint \\(2026-12-05\\): PR51 deployment/);
+  assert.ok(recap[0].content.includes("Historical checkpoint (2026-12-05): PR51 deployment"));
   assert.match(recap[0].content, /The post-PR51 owner conversation exposed factual-accuracy defects/i);
   assert.match(recap[0].content, /did not pass factual-accuracy review/);
 
@@ -889,7 +889,7 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
   assert.match(system, /commit de8f10823908eb2ea67fdbdef058ad204a8f11a6/);
   assert.match(system, /Historical PR50, PR49, and PR48 deployments are not current/);
-  assert.match(system, /Do not report an older PR deployment as latest/);
+  assert.match(system, /never report an older PR deployment as latest/);
   assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /exposed factual-accuracy defects/);
   assert.match(system, /did not pass factual-accuracy review/);
