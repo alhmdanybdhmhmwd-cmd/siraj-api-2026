@@ -336,7 +336,8 @@ export function idempotentTaskMatches(existing, requested) {
     existing.title === requested.title &&
     (existing.description || "") === requested.description &&
     existing.priority === requested.priority &&
-    (!requested.projectKey || existing.project_key === requested.projectKey));
+    (!requested.projectKey || existing.project_key === requested.projectKey) &&
+    (!requested.projectPhase || existing.project_phase === requested.projectPhase));
 }
 
 export function validateTaskInput(value) {
@@ -348,14 +349,19 @@ export function validateTaskInput(value) {
   const priority = value.priority ?? "normal";
   const projectKey = value.projectKey == null ? null :
     (String(value.projectKey).trim().toUpperCase() === "UNASSIGNED" ? "UNASSIGNED" : normalizeKnowledgeProject(value.projectKey));
+  const projectPhase = value.projectPhase == null ? null :
+    (typeof value.projectPhase === "string" ? value.projectPhase.trim() : "");
   if (value.projectKey != null && !projectKey) return { ok: false, error: "invalid_project_key" };
+  if (value.projectPhase != null && (!projectPhase || projectPhase.length > 120)) {
+    return { ok: false, error: "invalid_project_phase" };
+  }
   if (!title || title.length > 180 || description.length > 8000) {
     return { ok: false, error: "invalid_task_text" };
   }
   if (!["low", "normal", "high", "urgent"].includes(priority)) {
     return { ok: false, error: "invalid_priority" };
   }
-  return { ok: true, value: { title, description, priority, projectKey } };
+  return { ok: true, value: { title, description, priority, projectKey, projectPhase } };
 }
 
 export function validateVisionInput(value, maxImageBytes = 4 * 1024 * 1024) {
@@ -3713,7 +3719,7 @@ async function handle(request, env) {
     const projectKey = parsed.value.projectKey || workspaceProject;
     const projectPhase = projectKey === "UNASSIGNED"
       ? "not set"
-      : String(projectWorkspace?.current_phase || "not set").slice(0, 120);
+      : String(parsed.value.projectPhase || projectWorkspace?.current_phase || "not set").slice(0, 120);
     const taskInput = { ...parsed.value, projectKey };
     const conversationId = body?.conversationId == null ? null : body.conversationId;
     if (conversationId !== null) {
