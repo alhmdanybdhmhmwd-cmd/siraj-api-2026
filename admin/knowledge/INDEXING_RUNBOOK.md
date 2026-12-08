@@ -1,5 +1,5 @@
 # BARQ Brain repository indexing runbook
-> **Project separation:** The current approved repository contains both BARQ and BARQ Admin. Brain retrieval must use the selected workspace project: `admin/**` sources are BARQ Admin-only, non-`admin/**` sources are BARQ-only, and `admin/knowledge/BARQ_OWNER_CONTEXT.md` is the sole shared owner-decision seed. Verify this path classifier when repository layout changes; never broaden it silently.
+> **Project separation:** The current approved repository contains both BARQ and BARQ Admin. Brain retrieval must use the selected workspace project: `admin/**` sources are BARQ Admin-only except the two explicitly shared owner references `admin/knowledge/BARQ_OWNER_CONTEXT.md` and `admin/knowledge/BARQ_PROJECT_PORTFOLIO.md`; non-`admin/**` sources are BARQ-only. No other Admin source is shared. Verify this exact path classifier when repository layout changes; never broaden it silently.
 
 
 This procedure indexes an explicitly selected GitHub repository revision into BARQ Brain's `admin_project_knowledge` tables. The selected architecture uses the existing BARQ Worker and D1 database through the isolated `/admin/*` route; it does not read or index consumer user, message, or SPARK records.
@@ -45,7 +45,7 @@ The indexer requires an explicit exact repository allowlist, excludes configured
 
 ## Reconciliation limits — 2026-11-28
 
-- The current implementation verifies repository path presence and chunk completeness against a resolved immutable commit, after fetching every indexed-source page. It does not infer semantic renames, because the indexed listing does not yet expose content fingerprints for safe old/new path matching.
+- The current implementation verifies repository path presence and chunk completeness against a resolved immutable commit, after fetching every indexed-source page. The two shared owner reference files are ordinary eligible repository sources; their shared retrieval scope is enforced by BARQ Brain's path classifier and SQL filter, not by duplicating or reclassifying other Admin files. It does not infer semantic renames, because the indexed listing does not yet expose content fingerprints for safe old/new path matching.
 - A renamed file is therefore visible as both a missing old path and a not-yet-indexed new path until the new revision is ingested. This is an explicit review signal, not a data-loss event.
 - Stale revisions and paths missing from the current tree remain in the knowledge store for audit/history. Do not add automatic deletion or overwrite historical evidence as part of Phase 5.
 - Coverage verification is limited to eligible source files under the current path/size/extension policy. Skipped paths and reasons must remain visible in the ingestion summary; coverage is not a claim about excluded or unapproved repositories.
