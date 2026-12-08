@@ -2668,6 +2668,10 @@ class _AdminHomePageState extends State<AdminHomePage>
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
+    final rawProject = projectKey;
+    final projectKey = rawProject.toUpperCase() == 'BARQ ADMIN'
+        ? 'BARQ_ADMIN'
+        : rawProject.toUpperCase();
     final idempotencyKey = DateTime.now().microsecondsSinceEpoch.toString() +
         '-' +
         Random.secure().nextInt(1 << 32).toString();
@@ -2675,7 +2679,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       'title': cleanTitle,
       'description': description.trim(),
       'priority': 'normal',
-      'projectKey': (_workspace['currentProject'] ?? 'BARQ').toString(),
+      'projectKey': projectKey,
       'idempotencyKey': idempotencyKey,
     };
     String? deliveryIssue;
@@ -2689,7 +2693,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 'title': cleanTitle,
                 'description': description.trim(),
                 'priority': 'normal',
-                'projectKey': (_workspace['currentProject'] ?? 'BARQ').toString(),
+                'projectKey': projectKey,
               }),
             )
             .timeout(const Duration(seconds: 18));
@@ -2731,7 +2735,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             title: cleanTitle,
             description: description.trim(),
             status: 'draft_offline',
-            projectKey: (_workspace['currentProject'] ?? 'BARQ').toString(),
+            projectKey: projectKey,
             projectPhase: (_workspace['currentPhase'] ?? 'not set').toString(),
             nextAction: 'سيتم الإرسال عند عودة الاتصال',
           ),
