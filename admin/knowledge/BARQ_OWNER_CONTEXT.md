@@ -402,3 +402,35 @@ This section supersedes any wording in earlier sections (including sections 9, 1
 - It tracks BARQ and BARQ Admin separately, including phase status, exact PR/branch/commit references, CI evidence, external blockers, deferred tests, and the next resume point.
 - The ledger does not replace this owner-decision context, the BARQ master plan, or the phase-specific scope/handoff files. If a status conflicts, verify the current GitHub head and exact workflow evidence before updating it.
 - BARQ's existing master-plan file is named BARQ_12_PHASE_MASTER_PLAN_AR.md but its current content explicitly lists 14 stages; do not silently renumber or merge stages. BARQ Admin retains its separate 12-stage roadmap.
+
+
+---
+
+## 10. Authoritative portfolio correction — 2026-12-09
+
+This dated section supersedes conflicting or older statements elsewhere in this historical seed. Keep the earlier text as history; do not use it as current operating truth where it conflicts with this section or a later owner-approved decision.
+
+### Product and infrastructure boundaries
+- BARQ (برق) is the consumer messaging product. SPARK (سبارك) is only the stories feature inside BARQ.
+- BARQ Admin is the management application. BARQ Brain is the single assistant and guardian inside BARQ Admin.
+- BARQ and BARQ Admin are distinct applications/products with separate feature ownership and logical security/data boundaries, but the owner requires them to remain on the same GitHub repository and the same Railway service. Do not split the Railway service or infer that a separate repository is required.
+- Current repository: `alhmdanybdhmhmwd-cmd/siraj-api-2026`. Current Railway service branch remains `feat/barq-railway-ops-2026-12-06`; do not change the linked branch.
+- Keep application identity, API routes, authorization, database tables, and data access scoped correctly even while the apps share the repository and Railway service.
+
+### Independent roadmap ledgers
+- BARQ roadmap: 12 owner-approved phases. Last owner-confirmed phase recorded in the current project context is **Phase 9 — real-phone testing**. Do not revive older notes that call Phase 12 the current BARQ testing phase.
+- BARQ Admin roadmap: retain its separate numbered roadmap, Stage 0 through Stage 12. A workspace label such as `admin-foundation` is not a numbered roadmap stage. The recorded Stage 12 acceptance state is **started, not accepted**; do not report full completion without newer evidence and owner acceptance.
+- The BARQ Brain seven-capability list is a third tracking axis. Its **item 5 means management of both projects**; it is not BARQ Phase 5, BARQ Admin Stage 5, or a request to change either roadmap.
+- Keep the name BARQ Brain for the one assistant/guardian. Do not create a separate Guardian agent or app.
+
+### Evidence and status recording
+For every material project status, retain: project key (`BARQ` or `BARQ_ADMIN`), work item/phase, source path and immutable commit, test or CI run ID and conclusion, deployment ID/environment when applicable, observation date, owner decision/approval, and remaining blockers. Do not mark a status current solely because an old knowledge document says so.
+- Requirements and owner decisions describe intent; source code proves implementation presence; passing tests/CI prove only the tested revision and scope; a successful deployment/health check proves only the observed service condition; device testing and owner acceptance remain separate gates.
+- Preserve accepted, rejected, postponed, and superseded decisions with dates. When they conflict, prefer an explicit newer owner decision; otherwise mark the conflict unresolved and ask only if it blocks the next safe step.
+- Never copy a phase number, status, defect, test result, deployment, or approval between the two project ledgers.
+- Do not include secrets, access tokens, signing material, or private credentials in either ledger.
+
+### Current review checkpoint — 2026-12-09
+- PR #58 is the Draft review for seven-item capability 5 (project portfolio management), based on `feat/barq-railway-ops-2026-12-06`; it is not merged and is not deployed.
+- Its first CI attempt exposed one newly added test assertion that incorrectly assumed the Admin Stage 5 roadmap snapshot would be injected for an ordinary request. The assertion is being corrected to test the intended separation rule instead. Until a new CI run completes successfully, this work is not test-accepted.
+- No change to Railway service settings, linked branch, production, secrets, or user data is authorized by this review work.
