@@ -141,7 +141,7 @@ test("Guardian rejects out-of-scope paths before requesting an installation toke
   let calls = 0;
   const result = await commitGuardianRepair({}, {
     slug: "fix-chat-sync", expectedHeadSha: SHA,
-    files: [{ path: "android/lib/main.dart", content: "unsafe broad edit" }]
+    files: [{ path: "admin/migrations/0007_schema.sql", content: "protected schema change" }]
   }, async () => { calls++; throw new Error("must not fetch"); }, NOW);
   assert.deepEqual(result, {
     ok: false, reasonCode: "guardian_repair_path_or_content_not_allowed"
