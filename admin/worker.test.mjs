@@ -2158,8 +2158,8 @@ test("worker crash after claiming a task is recovered after lease expiry without
     lease_expires_at: null,
     attempt_count: 0,
     checkpoint_version: 0,
-    project_key: "BARQ_ADMIN",
-    project_phase: "phase-4"
+    project_key: "BARQ",
+    project_phase: "phase-9"
   };
   let failFirstTaskRead = true;
   let aiCalls = 0;
@@ -2197,7 +2197,7 @@ test("worker crash after claiming a task is recovered after lease expiry without
                 return { ...task };
               }
               if (sql.includes("SELECT current_project, current_phase FROM admin_workspaces")) {
-                return { current_project: "BARQ Admin", current_phase: "phase-4" };
+                return { current_project: "BARQ Admin", current_phase: "admin-foundation" };
               }
               return null;
             },
@@ -2217,8 +2217,10 @@ test("worker crash after claiming a task is recovered after lease expiry without
   const env = {
     ADMIN_DB: db,
     ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },
-      async run() {
+      async run(_model, options) {
         aiCalls += 1;
+        assert.match(options.messages[0].content, /Workspace project: BARQ/);
+        assert.match(options.messages[0].content, /Current phase: phase-9/);
         return { response: "Recovered once after the expired lease." };
       }
     }
