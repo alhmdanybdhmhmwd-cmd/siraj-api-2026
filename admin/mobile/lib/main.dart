@@ -2668,7 +2668,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
-    final rawProject = projectKey;
+    final rawProject = (_workspace['currentProject'] ?? 'BARQ').toString();
     final projectKey = rawProject.toUpperCase() == 'BARQ ADMIN'
         ? 'BARQ_ADMIN'
         : rawProject.toUpperCase();
