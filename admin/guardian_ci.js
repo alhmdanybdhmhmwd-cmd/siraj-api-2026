@@ -80,7 +80,7 @@ export async function verifyGuardianGitHubCi(commitSha, fetchImpl = fetch, token
   if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/i.test(commitSha)) {
     return failure("github_ci_invalid_commit");
   }
-  if (typeof expectedBranch !== "string" || !/^(?:feat\/barq-brain-guardian-autonomy-2026-12-05|barq-brain\/repair\/[a-z0-9]+(?:-[a-z0-9]+){0,5})$/.test(expectedBranch)){
+  if (typeof expectedBranch !== "string" || !/^(?:feat\/barq-brain-guardian-autonomy-2026-12-05|barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}|barq-brain\/repair\/[a-z0-9]+(?:-[a-z0-9]+){0,5})$/.test(expectedBranch)){
     return failure("github_ci_invalid_branch");
   }
   if (token !== null && (typeof token !== "string" || !/^[A-Za-z0-9_=-]{20,8192}$/.test(token))) {
