@@ -1410,6 +1410,7 @@ test("task input is normalized and bounded", () => {
   assert.equal(validateTaskInput({ title: "valid", priority: "root" }).error, "invalid_priority");
   assert.equal(validateTaskInput({ title: "valid", projectKey: "SPARK" }).error, "invalid_project_key");
   assert.equal(validateTaskInput({ title: "valid", projectKey: "BARQ Admin" }).value.projectKey, "BARQ_ADMIN");
+  assert.equal(validateTaskInput({ title: "legacy", projectKey: "UNASSIGNED" }).value.projectKey, "UNASSIGNED");
   assert.equal(idempotentTaskMatches({ title: "A", description: "", priority: "normal", project_key: "BARQ" }, { title: "A", description: "", priority: "normal", projectKey: "BARQ" }), true);
   assert.equal(idempotentTaskMatches({ title: "A", description: "", priority: "normal", project_key: "BARQ" }, { title: "A", description: "", priority: "normal", projectKey: "BARQ_ADMIN" }), false);
 });
@@ -1933,6 +1934,19 @@ test("indexed knowledge stays outside system authority and remains explicitly un
   assert.match(messages[1].content, /"sourceType":"test_report","evidenceClass":"verification_candidate","indexedAt":"2026-11-22"/);
 });
 
+
+test("task portfolio routes persist and return explicit project ownership", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  assert.match(source, /project_key AS projectKey/);
+  assert.match(source, /project_phase AS projectPhase/);
+  assert.ok(source.includes("projectAssignmentMatch = url.pathname.match"));
+  assert.ok(source.includes('task.project_key !== "UNASSIGNED"'));
+  assert.ok(source.includes('current_project: task.project_key'));
+  assert.ok(source.includes("task.project_phase"));
+  assert.ok(source.includes("projectKey, projectPhase"));
+  assert.ok(source.includes("approval.requested"));
+  assert.match(source, /project_key AS projectKey, requested_by/);
+});
 
 test("task and checkpoint writes always retain workspace ownership in SQL predicates", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
