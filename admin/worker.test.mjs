@@ -1349,6 +1349,8 @@ test("task input is normalized and bounded", () => {
   assert.equal(validateTaskInput({ title: "valid", priority: "root" }).error, "invalid_priority");
   assert.equal(validateTaskInput({ title: "valid", projectKey: "SPARK" }).error, "invalid_project_key");
   assert.equal(validateTaskInput({ title: "valid", projectKey: "BARQ Admin" }).value.projectKey, "BARQ_ADMIN");
+  assert.equal(idempotentTaskMatches({ title: "A", description: "", priority: "normal", project_key: "BARQ" }, { title: "A", description: "", priority: "normal", projectKey: "BARQ" }), true);
+  assert.equal(idempotentTaskMatches({ title: "A", description: "", priority: "normal", project_key: "BARQ" }, { title: "A", description: "", priority: "normal", projectKey: "BARQ_ADMIN" }), false);
 });
 
 test("only the server worker can mark tasks running or completed", () => {
