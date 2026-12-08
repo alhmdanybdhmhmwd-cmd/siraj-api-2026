@@ -756,12 +756,20 @@ export async function processAdminTaskMessage(message, env) {
   }
 
   if (!["BARQ", "BARQ_ADMIN"].includes(task.project_key)) {
-    await env.ADMIN_DB.prepare(`
+    const held = await env.ADMIN_DB.prepare(`
       UPDATE admin_tasks SET status = 'needs_approval', lease_owner = NULL, lease_expires_at = NULL,
         next_action = 'Assign this legacy task to BARQ or BARQ Admin before execution',
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND workspace_id = ? AND lease_owner = ? AND status = 'running'
     `).bind(task.id, payload.workspaceId, leaseId).run();
+    if (!held?.meta?.changes) {
+      message.retry({ delaySeconds: 60 });
+      return;
+    }
+    await audit(env, payload.workspaceId,
+      { subject: "barq-brain-worker", deviceId: "server-worker" },
+      "task.project.assignment_required", "task", task.id,
+      { projectKey: "UNASSIGNED" });
     message.ack();
     return;
   }
