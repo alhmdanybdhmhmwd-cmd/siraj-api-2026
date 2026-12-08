@@ -7078,20 +7078,13 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _verifyGuardianRepair(Map<String, dynamic> diagnosis) async {
     final diagnosisId = (diagnosis['id'] ?? '').toString();
     final state = _guardianRepairStates[diagnosisId];
-    final storedBranch = (diagnosis['branch_name'] ?? '').toString();
-    final slug = (state?['slug'] ??
-            (storedBranch.startsWith('barq-brain/repair/')
-                ? storedBranch.substring('barq-brain/repair/'.length)
-                : ''))
-        .toString();
     if (diagnosisId.isEmpty ||
-        slug.isEmpty ||
         _guardianRepairBusy.contains(diagnosisId)) return;
     setState(() => _guardianRepairBusy.add(diagnosisId));
     try {
       final verification = await _guardianPostJson(
         '/v1/brain/guardian/repairs/verify',
-        {'slug': slug},
+        {'diagnosisId': diagnosisId},
         acceptedStatuses: const <int>{200, 409},
       );
       if (!mounted) return;
@@ -7120,7 +7113,6 @@ class _AdminHomePageState extends State<AdminHomePage>
       if (mounted) setState(() => _guardianRepairBusy.remove(diagnosisId));
     }
   }
-
   Future<void> _loadAudit({int page = 1}) async {
     if (_token.isEmpty) return;
     setState(() {
