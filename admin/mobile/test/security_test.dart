@@ -1,8 +1,26 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:barq_admin/security.dart'
-    show isValidAdminApiBase, isValidMasterOwnerCode;
+    show adminApiBaseWithNamespace, isValidAdminApiBase, isValidMasterOwnerCode;
 
 void main() {
+
+  test('preserves historical Admin URLs without duplicating /admin', () {
+    expect(
+      adminApiBaseWithNamespace('https://admin.example.com/admin'),
+      'https://admin.example.com/admin',
+    );
+    expect(
+      adminApiBaseWithNamespace('https://admin.example.com/admin/'),
+      'https://admin.example.com/admin',
+    );
+    expect(
+      adminApiBaseWithNamespace('https://admin.example.com'),
+      'https://admin.example.com/admin',
+    );
+    expect(adminApiBaseWithNamespace(''), '');
+  });
+
+
   test('accepts HTTPS Admin API URLs with an optional path', () {
     expect(isValidAdminApiBase('https://admin.example.com'), isTrue);
     expect(isValidAdminApiBase('https://admin.example.com/api/v1'), isTrue);
