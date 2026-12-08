@@ -9,9 +9,13 @@ void main() {
       'status': 'running',
       'checkpoint_version': 4,
       'next_action': 'Review draft',
+      'project_key': 'BARQ',
+      'project_phase': 'phase-9',
     });
     expect(task.checkpointVersion, 4);
     expect(task.nextAction, 'Review draft');
+    expect(task.projectKey, 'BARQ');
+    expect(task.projectPhase, 'phase-9');
     expect(task.toJson()['status'], 'running');
   });
 
@@ -20,10 +24,12 @@ void main() {
       'id': 'approval-1',
       'action_type': 'public_publish',
       'status': 'pending',
+      'projectKey': 'BARQ_ADMIN',
       'preview': {'summary': 'Review post', 'environment': 'external'},
     });
     expect(approval.preview['summary'], 'Review post');
     expect(approval.status, 'pending');
+    expect(approval.projectKey, 'BARQ_ADMIN');
   });
 
   test(
@@ -33,7 +39,7 @@ void main() {
         AdminTask(id: 'server-1', title: 'Server task', status: 'queued'),
       ];
       final pending = [
-        {'idempotencyKey': 'offline-1', 'title': '  Draft task  '},
+        {'idempotencyKey': 'offline-1', 'title': '  Draft task  ', 'projectKey': 'BARQ', 'projectPhase': 'phase-9'},
         {'idempotencyKey': 'offline-1', 'title': 'Duplicate draft'},
         {'idempotencyKey': '', 'title': 'Invalid draft'},
         {'idempotencyKey': 'offline-2', 'title': '   '},
@@ -45,6 +51,8 @@ void main() {
       );
       expect(merged.first.title, 'Draft task');
       expect(merged.first.status, 'draft_offline');
+      expect(merged.first.projectKey, 'BARQ');
+      expect(merged.first.projectPhase, 'phase-9');
       expect(merged.first.nextAction, 'سيتم الإرسال عند عودة الاتصال');
     },
   );
