@@ -39,7 +39,12 @@ void main() {
         AdminTask(id: 'server-1', title: 'Server task', status: 'queued'),
       ];
       final pending = [
-        {'idempotencyKey': 'offline-1', 'title': '  Draft task  ', 'projectKey': 'BARQ', 'projectPhase': 'phase-9'},
+        {
+          'idempotencyKey': 'offline-1',
+          'title': '  Draft task  ',
+          'projectKey': 'BARQ',
+          'projectPhase': 'phase-9',
+        },
         {'idempotencyKey': 'offline-1', 'title': 'Duplicate draft'},
         {'idempotencyKey': '', 'title': 'Invalid draft'},
         {'idempotencyKey': 'offline-2', 'title': '   '},
