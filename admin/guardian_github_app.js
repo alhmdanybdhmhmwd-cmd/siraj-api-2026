@@ -213,9 +213,9 @@ export async function createGuardianRepairBranch(env, slug, projectKey, expected
   if (ref.value?.ref !== "refs/heads/" + BASE_BRANCH || ref.value?.object?.type !== "commit" ||
       typeof baseSha !== "string" || !/^[a-f0-9]{40}$/i.test(baseSha)) {
     return fail("guardian_repair_untrusted_base");
+  }
   if (baseSha.toLowerCase() !== expectedBaseSha.toLowerCase()) {
     return fail("guardian_repair_base_changed_reapprove");
-  }
   }
   const branch = repairBranchName(projectKey, slug);
   const created = await apiRequest(fetchImpl, auth.token,
