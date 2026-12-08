@@ -25,7 +25,7 @@ test("Guardian accepts only bounded allowlisted Gemini repair proposals", () => 
   assert.equal(validateGuardianRepairProposal(validProposal).ok, true);
   assert.equal(validateGuardianRepairProposal({
     ...validProposal,
-    files: [{ path: "admin/mobile/lib/main.dart", content: "unsafe" }]
+    files: [{ path: "admin/migrations/0007_schema.sql", content: "protected" }]
   }).reasonCode, "guardian_repair_path_or_content_not_allowed");
 });
 
