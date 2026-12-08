@@ -91,6 +91,7 @@ export function validateGuardianRepairRequest(input) {
     files.push({ path: file.path, content: file.content });
   }
   return { ok: true, value: {
+    projectKey: input.projectKey,
     slug: input.slug,
     expectedHeadSha: input.expectedHeadSha.toLowerCase(),
     files
