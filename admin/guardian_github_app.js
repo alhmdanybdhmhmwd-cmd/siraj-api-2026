@@ -199,9 +199,9 @@ async function apiRequest(fetchImpl, token, path, method = "GET", body = undefin
   catch { return fail("github_app_invalid_response"); }
 }
 
-export async function createGuardianRepairBranch(env, slug, projectKey, fetchImpl = fetch, now = Date.now()) {
+export async function createGuardianRepairBranch(env, slug, projectKey, expectedBaseSha, fetchImpl = fetch, now = Date.now()) {
   if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug) ||
-      !repairProjectSegment(projectKey)) {
+      !repairProjectSegment(projectKey) || !/^[a-f0-9]{40}$/i.test(expectedBaseSha || "")) {
     return fail("guardian_repair_invalid_branch");
   }
   const auth = await getInstallationToken(env, fetchImpl, now);
@@ -213,6 +213,9 @@ export async function createGuardianRepairBranch(env, slug, projectKey, fetchImp
   if (ref.value?.ref !== "refs/heads/" + BASE_BRANCH || ref.value?.object?.type !== "commit" ||
       typeof baseSha !== "string" || !/^[a-f0-9]{40}$/i.test(baseSha)) {
     return fail("guardian_repair_untrusted_base");
+  if (baseSha.toLowerCase() !== expectedBaseSha.toLowerCase()) {
+    return fail("guardian_repair_base_changed_reapprove");
+  }
   }
   const branch = repairBranchName(projectKey, slug);
   const created = await apiRequest(fetchImpl, auth.token,
