@@ -2636,8 +2636,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                   'title': item['title'],
                   'description': item['description'],
                   'priority': item['priority'] ?? 'normal',
-                          'projectKey': item['projectKey'] ?? 'UNASSIGNED',
-                  'projectPhase': item['projectPhase'] ?? 'غير محددة',
+                  'projectKey': item['projectKey'] ?? 'UNASSIGNED',
+                  if (pendingProject != 'UNASSIGNED')
+                    'projectPhase': item['projectPhase'] ?? 'غير محددة',
                 }),
               )
               .timeout(const Duration(seconds: 18));
