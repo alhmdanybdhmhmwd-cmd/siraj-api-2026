@@ -600,6 +600,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     sourceNumber: index + 1,
     title: String(item.title || ""),
     sourcePath: String(item.source_path || "unknown"),
+    projectScope: knowledgeProjectScope(item.source_path),
     sourceRevision: String(item.source_revision || "unknown"),
     sourceType: String(item.source_type || "unknown"),
     evidenceClass: classifyKnowledgeEvidence(item.source_type, item.source_path),
@@ -666,6 +667,7 @@ export function buildKnowledgeSourceReferences(knowledge = []) {
   return knowledge.slice(0, 12).map((item, index) => ({
     reference: index + 1,
     sourcePath: String(item?.source_path || "unknown"),
+    projectScope: knowledgeProjectScope(item?.source_path),
     sourceRevision: String(item?.source_revision || "unknown"),
     title: String(item?.title || ""),
     sourceType: String(item?.source_type || "unknown"),
