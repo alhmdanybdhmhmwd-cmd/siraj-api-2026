@@ -16,7 +16,7 @@ The server:
 4. Compares the server-computed hash with the reviewed `proposalHash`.
 5. Creates a project-namespaced branch (`barq-brain/repair/barq/<slug>` or `barq-brain/repair/admin/<slug>`), commits only the validated files with a stale-head check, and opens a draft PR to the trusted base branch.
 
-Gemini is used only when generating the proposal for review, not during execution. This preserves the exact patch the owner approved. The route never merges or deploys. If a later stage fails, a branch already created is retained for inspection; branch deletion is not automatic.
+When the diagnosis names exact source paths, the proposal engine reads only those validated paths. When no path is named, it resolves the trusted base-branch tree, filters candidate files to the selected project roots, asks Gemini to select 1–5 exact paths from that bounded list, then reads only those files before generating the patch. Truncated trees, invented paths, and cross-project selections are rejected. Gemini is used only when generating the proposal for review, not during execution. This preserves the exact patch the owner approved. The route never merges or deploys. If a later stage fails, a branch already created is retained for inspection; branch deletion is not automatic.
 
 ## CI verification and failure handling
 
