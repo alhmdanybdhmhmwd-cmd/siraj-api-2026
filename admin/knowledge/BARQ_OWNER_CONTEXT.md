@@ -434,3 +434,9 @@ For every material project status, retain: project key (`BARQ` or `BARQ_ADMIN`),
 - PR #58 is the Draft review for seven-item capability 5 (project portfolio management), based on `feat/barq-railway-ops-2026-12-06`; it is not merged and is not deployed.
 - Its first CI attempt exposed one newly added test assertion that incorrectly assumed the Admin Stage 5 roadmap snapshot would be injected for an ordinary request. The assertion is being corrected to test the intended separation rule instead. Until a new CI run completes successfully, this work is not test-accepted.
 - No change to Railway service settings, linked branch, production, secrets, or user data is authorized by this review work.
+
+ 
+## Capability item 5 verification follow-up — 2026-12-09
+
+The earlier PR #58 test assertion failures were corrected. The current Draft PR head is `034f3bba9fec20f089801f6872bf933719027443`. Backend tests run `48168882399` and BARQ Admin Quality run `48168882405` both completed SUCCESS. BARQ Admin Quality included Admin schema/unit tests, project isolation/security/recovery regressions, Flutter analysis/tests, Android manifest validation, and Kotlin source compilation without APK packaging. Vercel Preview validation succeeded. PR #58 remains open Draft and is not merged or deployed. Owner approval is still required before merge or any Railway/production action.
+
