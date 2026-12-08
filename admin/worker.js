@@ -2342,7 +2342,7 @@ async function handle(request, env) {
     ).bind(diagnosisId, workspace).first();
     if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
     const approvedProposal = validateGuardianRepairProposal({
-      projectKey: body?.projectKey, slug: body?.slug, files: body?.files
+      projectKey: body?.projectKey, sourceCommit: body?.sourceCommit, slug: body?.slug, files: body?.files
     }, diagnosis.project_key);
     if (!approvedProposal.ok) return response({ error: approvedProposal.reasonCode || "guardian_repair_invalid_proposal" }, 422, allowedOrigin);
     const approvedProposalHash = await guardianRepairProposalHash(diagnosisId, approvedProposal.value);
