@@ -717,7 +717,7 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /storage credentials/i);
   assert.match(system, /superseded by the 2026-12-08 Railway checkpoint/);
   assert.match(system, /latest verified deployment is the 2026-12-08 Railway deployment/);
-  assert.match(system, /one actual post-PR51 Brain conversation test/i);
+  assert.match(system, /The post-PR51 owner conversation exposed factual-accuracy defects/i);
   assert.match(system, /exposed factual-accuracy defects/);
   assert.match(system, /did not pass accuracy acceptance/);
   assert.match(system, /diagnosed as unresolved at that historical checkpoint/);
@@ -742,7 +742,7 @@ test("BARQ Brain records the current Railway checkpoint and preserves PR51 as hi
   const system = messages[0].content;
   assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
   assert.match(system, /commit de8f10823908eb2ea67fdbdef058ad204a8f11a6/);
-  assert.match(system, /one actual post-PR51 Brain conversation test/i);
+  assert.match(system, /The post-PR51 owner conversation exposed factual-accuracy defects/i);
   assert.match(system, /stale PR50 deployment details/);
   assert.match(system, /did not pass accuracy acceptance/);
   assert.match(system, /optional transcription_rate_limits table and missing Tigris storage credentials were diagnosed as unresolved at that historical checkpoint/);
@@ -790,7 +790,7 @@ test("BARQ Brain treats owner recap and next-step wording as explicit progress i
   );
   assert.match(recap[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
   assert.match(recap[0].content, /Historical checkpoint \\(2026-12-05\\): PR51 deployment/);
-  assert.match(recap[0].content, /one actual post-PR51 Brain conversation test/i);
+  assert.match(recap[0].content, /The post-PR51 owner conversation exposed factual-accuracy defects/i);
   assert.match(recap[0].content, /did not pass accuracy acceptance/);
 
   const continueWork = buildAssistantMessages(
@@ -2361,6 +2361,7 @@ test("BARQ Brain source references preserve exact provenance and never imply fre
     {
       reference: 1,
       sourcePath: "owner/repo/admin/worker.js",
+      projectScope: "BARQ_ADMIN",
       sourceRevision: "a".repeat(40),
       title: "Admin worker",
       sourceType: "repository_file",
@@ -2371,6 +2372,7 @@ test("BARQ Brain source references preserve exact provenance and never imply fre
     {
       reference: 2,
       sourcePath: "docs/decision.md",
+      projectScope: "BARQ",
       sourceRevision: "unknown",
       title: "",
       sourceType: "unknown",
