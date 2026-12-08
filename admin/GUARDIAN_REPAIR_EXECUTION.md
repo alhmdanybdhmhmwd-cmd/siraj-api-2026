@@ -4,7 +4,7 @@
 
 `POST /v1/brain/guardian/repairs/execute` is owner-token and workspace protected. The caller submits the diagnosis ID, `approved: true`, the exact `proposal` object previously shown to the owner, and its SHA-256 `proposalHash`.
 
-Execution does **not** call Gemini again. It validates the submitted proposal again on the server, enforces the proposal size limit and GitHub App file allowlist, then recomputes the canonical hash from the diagnosis ID and validated proposal. A missing, changed, oversized, disallowed, or hash-mismatched proposal is rejected before a repair branch is created; mismatches are audited.
+Execution does **not** call Gemini again. It validates the submitted proposal again on the server, enforces the proposal size limit and GitHub App file allowlist, then recomputes the canonical hash from the diagnosis ID and validated proposal. The proposal hash also binds the exact source commit SHA used to read the files; branch creation is refused if the trusted base has moved since that source snapshot, and a new proposal must be generated. A missing, changed, oversized, disallowed, or hash-mismatched proposal is rejected before a repair branch is created; mismatches are audited.
 
 The server:
 1. Loads the diagnosis from the authenticated workspace and requires status `diagnosed`.
