@@ -1719,6 +1719,29 @@ test("knowledge ranking prefers title/path evidence, phrase matches, and bounded
 });
 
 
+test("BARQ Brain keeps seven-item capability 5 separate from the two product roadmaps", () => {
+  const admin = buildAssistantMessages(
+    { title: "أكمل البند الخامس", description: "إدارة BARQ وBARQ Admin" },
+    { current_project: "BARQ Admin", current_phase: "5" },
+    []
+  );
+  const system = admin[0].content;
+  assert.match(system, /SEVEN-ITEM PLAN — ITEM 5 \(PROJECT MANAGEMENT\)/);
+  assert.match(system, /BARQ and BARQ Admin as two distinct products/);
+  assert.match(system, /Never confuse item 5 of the seven BARQ Brain capability requirements with Phase 5/);
+  assert.match(system, /Preserve the BARQ 12-phase plan and BARQ Admin Stage 0–12 roadmap independently/);
+  assert.match(system, /Stage 5 — BARQ Brain understanding and knowledge memory/);
+  assert.doesNotMatch(system, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE/);
+
+  const both = buildAssistantMessages(
+    { title: "تقدم المشروعين", description: "قارن حالة برق والإدارة" },
+    { current_project: "BARQ Admin", current_phase: "5" },
+    []
+  );
+  assert.match(both[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
+  assert.match(both[0].content, /BARQ ROADMAP STATUS SNAPSHOT/);
+});
+ 
 test("knowledge project selection is canonical and fails closed for unknown values", () => {
   assert.equal(normalizeKnowledgeProject("BARQ"), "BARQ");
   assert.equal(normalizeKnowledgeProject("BARQ Admin"), "BARQ_ADMIN");
