@@ -2171,7 +2171,7 @@ async function handle(request, env) {
         return response({ error: "guardian_repair_proposal_changed_reapprove" }, 409, allowedOrigin);
       }
 
-      const branch = await createGuardianRepairBranch(guardianGitHubEnv, approvedProposal.value.slug, diagnosis.project_key);
+      const branch = await createGuardianRepairBranch(guardianGitHubEnv, approvedProposal.value.slug, diagnosis.project_key, approvedProposal.value.sourceCommit);
       if (!branch.ok) {
         await audit(env, workspace, actor, "brain.guardian.repair_branch_failed",
           "brain_diagnosis", diagnosisId, { reasonCode: branch.reasonCode || "github_branch_unavailable" });
@@ -2350,7 +2350,7 @@ async function handle(request, env) {
       await audit(env, workspace, actor, "brain.guardian.repair_approval_mismatch", "brain_diagnosis", diagnosisId, { reasonCode: "guardian_repair_proposal_changed" });
       return response({ error: "guardian_repair_proposal_changed_reapprove" }, 409, allowedOrigin);
     }
-    const result = await createGuardianRepairBranch(guardianGitHubEnv, body?.slug, diagnosis.project_key);
+    const result = await createGuardianRepairBranch(guardianGitHubEnv, body?.slug, diagnosis.project_key, approvedProposal.value.sourceCommit);
     await audit(env, workspace, actor, "brain.guardian.repair_branch_created", "guardian_repair",
       result.ok ? result.branch : "unavailable",
       { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_branch_created" });
