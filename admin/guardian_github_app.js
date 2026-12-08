@@ -1,6 +1,6 @@
 const GITHUB_API = "https://api.github.com";
 const REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";
-const BASE_BRANCH = "fix/barq-brain-contextual-memory-2026-12-05";
+const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
 const REPAIR_PREFIX = "barq-brain/repair/";
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 64 * 1024;
