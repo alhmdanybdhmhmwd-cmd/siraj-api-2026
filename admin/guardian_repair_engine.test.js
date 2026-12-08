@@ -212,9 +212,10 @@ test("Guardian refuses to generate patches without a source path or trusted sour
   const noPath = await generateGuardianRepairProposal({
     provider: { async run() { throw new Error("must_not_call"); } },
     model: "gemini-3.8-flash",
-    diagnosis: { projectKey: "BARQ Admin", causeCode: "guardian_test", summary: "A test failure." }
+    diagnosis: { projectKey: "BARQ Admin", causeCode: "guardian_test", summary: "A test failure." },
+    fetchImpl: async () => new Response("", { status: 404 })
   });
-  assert.equal(noPath.reasonCode, "guardian_repair_target_file_missing_or_disallowed");
+  assert.equal(noPath.reasonCode, "guardian_repair_repository_tree_unavailable");
   const missingSource = await generateGuardianRepairProposal({
     provider: { async run() { throw new Error("must_not_call"); } },
     model: "gemini-3.8-flash",
