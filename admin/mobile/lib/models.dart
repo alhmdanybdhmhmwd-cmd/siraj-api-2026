@@ -1,3 +1,25 @@
+String workspaceProjectKey(Map<String, dynamic> workspace) {
+  final raw = (workspace['current_project'] ??
+          workspace['currentProject'] ??
+          '')
+      .toString()
+      .trim()
+      .toUpperCase()
+      .replaceAll(RegExp(r'[\\s-]+'), '_');
+  if (raw == 'BARQADMIN' || raw == 'BARQ_ADMIN' || raw == 'BARQ ADMIN') {
+    return 'BARQ_ADMIN';
+  }
+  if (raw == 'BARQ') return 'BARQ';
+  return '';
+}
+
+String workspacePhaseLabel(Map<String, dynamic> workspace) {
+  final value = (workspace['current_phase'] ?? workspace['currentPhase'] ?? '')
+      .toString()
+      .trim();
+  return value.isEmpty ? 'لم تُحدد المرحلة' : value;
+}
+
 class AdminTask {
   const AdminTask({
     required this.id,
