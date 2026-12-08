@@ -521,7 +521,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
   const includeBarqRoadmap = asksRoadmap && (asksBarq || (!asksAdmin && selectedProject === "BARQ"));
   const roadmapLines = [];
   if (includeAdminRoadmap) roadmapLines.push(
-    "BARQ ADMIN ROADMAP STATUS SNAPSHOT — owner project ledger reviewed 2026-12-05; last documented status, not live CI:",
+    "BARQ ADMIN ROADMAP STATUS SNAPSHOT — historical stage notes below were last reconciled 2026-12-05 and are not live CI or current acceptance evidence. Current owner-approved portfolio checkpoint: Stage 12 is started, not accepted; re-check the exact source, CI, Preview, device, and owner-acceptance evidence before asserting current status for any individual stage:",
     "Stage 0 — governance, product identity and separation: foundation documented; preserve approvals and strict product separation.",
     "Stage 1 — owner identity, sessions and security: core code exists; Preview and real-device acceptance remain open.",
     "Stage 2 — project workspace, tasks and resume: implemented with tests; Preview and multi-device recovery acceptance remain open.",
