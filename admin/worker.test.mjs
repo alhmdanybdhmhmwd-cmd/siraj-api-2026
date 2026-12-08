@@ -2835,13 +2835,14 @@ test("BARQ Brain preserves conflicting decision revisions as unknown-freshness e
     { current_project: "BARQ", current_phase: "9" },
     retrieved
   );
-  const serializedEvidence = messages[0].content;
+  const systemInstructions = messages[0].content;
+  const serializedEvidence = messages[1].content;
   assert.ok(serializedEvidence.includes(olderRevision));
   assert.ok(serializedEvidence.includes(newerRevision));
   assert.match(serializedEvidence, /"freshness":"unknown"/);
-  assert.match(serializedEvidence, /do not silently choose a winner/);
-  assert.match(serializedEvidence, /immutable revision chronology or an explicit supersession decision proves it/);
-  assert.match(serializedEvidence, /preserve accepted, rejected, postponed, and superseded owner decisions/);
-  assert.match(messages[1].content, /Accepted decision: retain message history/);
-  assert.match(messages[1].content, /Rejected proposal: remove message history/);
+  assert.match(systemInstructions, /do not silently choose a winner/);
+  assert.match(systemInstructions, /immutable revision chronology or an explicit supersession decision proves it/);
+  assert.match(systemInstructions, /preserve accepted, rejected, postponed, and superseded owner decisions/);
+  assert.match(serializedEvidence, /Accepted decision: retain message history/);
+  assert.match(serializedEvidence, /Rejected proposal: remove message history/);
 });
