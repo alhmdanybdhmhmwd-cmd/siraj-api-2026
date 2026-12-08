@@ -464,7 +464,7 @@ test("Railway credential migration is additive, isolated, and verified", async (
     const result = await applyAdminRailwayCredentialsMigration(client);
     assert.deepEqual(result, {
       applied: true,
-      migration: "0024_task_project_ownership.sql"
+      migration: "0023_railway_project_credentials.sql"
     });
     const columns = await client.execute("PRAGMA table_info(admin_railway_credentials)");
     assert.ok(columns.rows.some(row => row.name === "ciphertext"));
