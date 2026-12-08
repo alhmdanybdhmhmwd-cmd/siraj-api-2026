@@ -1730,7 +1730,8 @@ test("BARQ Brain keeps seven-item capability 5 separate from the two product roa
   assert.match(system, /BARQ and BARQ Admin as two distinct products/);
   assert.match(system, /Never confuse item 5 of the seven BARQ Brain capability requirements with Phase 5/);
   assert.match(system, /Preserve the BARQ 12-phase plan and BARQ Admin Stage 0–12 roadmap independently/);
-  assert.match(system, /Stage 5 — BARQ Brain understanding and knowledge memory/);
+  assert.match(system, /CURRENT WORKSPACE PHASE: 5/);
+  assert.match(system, /Never confuse item 5 of the seven BARQ Brain capability requirements with Phase 5/);
   assert.doesNotMatch(system, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE/);
 
   const both = buildAssistantMessages(
