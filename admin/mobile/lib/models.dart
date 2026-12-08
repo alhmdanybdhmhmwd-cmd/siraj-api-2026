@@ -55,18 +55,21 @@ class AdminApproval {
     required this.actionType,
     required this.status,
     required this.preview,
+    this.projectKey = 'UNASSIGNED',
   });
 
   final String id;
   final String actionType;
   final String status;
   final Map<String, dynamic> preview;
+  final String projectKey;
 
   factory AdminApproval.fromJson(Map<String, dynamic> json) => AdminApproval(
         id: (json['id'] ?? '').toString(),
         actionType:
             (json['action_type'] ?? json['actionType'] ?? '').toString(),
         status: (json['status'] ?? 'pending').toString(),
+        projectKey: (json['projectKey'] ?? json['project_key'] ?? 'UNASSIGNED').toString(),
         preview: Map<String, dynamic>.from(
           json['preview'] is Map ? json['preview'] as Map : const {},
         ),
