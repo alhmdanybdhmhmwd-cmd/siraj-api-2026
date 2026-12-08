@@ -1,11 +1,10 @@
 String workspaceProjectKey(Map<String, dynamic> workspace) {
-  final raw = (workspace['current_project'] ??
-          workspace['currentProject'] ??
-          '')
-      .toString()
-      .trim()
-      .toUpperCase()
-      .replaceAll(RegExp(r'[\s-]+'), '_');
+  final raw =
+      (workspace['current_project'] ?? workspace['currentProject'] ?? '')
+          .toString()
+          .trim()
+          .toUpperCase()
+          .replaceAll(RegExp(r'[\s-]+'), '_');
   if (raw == 'BARQADMIN' || raw == 'BARQ_ADMIN' || raw == 'BARQ ADMIN') {
     return 'BARQ_ADMIN';
   }
