@@ -62,25 +62,16 @@ Record:
 - Old notes remain historical. Prefer a newer explicit owner decision; if no clear supersession exists, report the conflict as unresolved rather than guessing.
 - Never store secrets, tokens, signing material, or unnecessary personal data in this ledger.
 
-## Review checkpoint — 2026-12-09
-- PR #58 is the Draft implementation review for capability item 5.
-- The first CI attempt found one incorrect assertion in the new test; the test is being corrected. No passing CI acceptance is claimed yet.
-- PR #58 is not merged or deployed. No APK is authorized in this work batch.
+## Capability item 5 implementation checkpoint — 2026-12-09 (latest verified)
 
-## Capability item 5 implementation checkpoint — 2026-12-09 (current)
-
-- Draft PR #58 head: `034f3bba9fec20f089801f6872bf933719027443`; based on `feat/barq-railway-ops-2026-12-06`. Not merged and not deployed.
-- The portfolio control is injected into BARQ Brain's system context, while the shared owner portfolio document is explicitly classified as shared knowledge for both project scopes. Project-specific Admin and BARQ sources remain isolated in retrieval.
-- Knowledge citations now include `projectScope` so the assistant can identify BARQ, BARQ_ADMIN, or shared evidence.
-- Task records now persist `project_key` and `project_phase`; task execution retrieves knowledge using the task's pinned project/phase rather than whichever project is selected later. Task listing exposes project ownership and supports a project filter.
-- Approval records persist project ownership. Approvals linked to an unassigned legacy task inherit its project when that task is explicitly assigned.
-- Migration `0024_task_project_ownership.sql` preserves historical tasks and approvals as `UNASSIGNED` rather than guessing. The owner can assign eligible legacy tasks from the Admin task list; the assignment is audited.
-- BARQ Admin mobile task and approval models display project ownership. Offline outbox drafts retain their project; old drafts without a known project remain unassigned until selected.
-- Verification on head `034f3bba9fec20f089801f6872bf933719027443`:
-  - Backend tests run `48168882399`: SUCCESS.
-  - BARQ Admin Quality run `48168882405`: SUCCESS, including Admin unit/schema tests, isolation/security/recovery regressions, Flutter analyze/tests, Android manifest validation, and Kotlin source compilation.
-  - The Android workflow compiled Kotlin sources without packaging an APK.
-  - Vercel Preview check: SUCCESS; this is preview validation only, not a Railway deployment or production release.
-- The earlier failed CI assertions were corrected and superseded by the successful runs above. Do not present those historical failures as current blockers.
-- Remaining gate: owner review/approval to merge PR #58. No merge, Railway deployment, production change, phone test, or APK build was performed.
-
+- Draft PR #58 head before this documentation refresh: `d55af3f65ae472b81e29bce3bb63b04d90e982f4`; base: `feat/barq-railway-ops-2026-12-06`. The PR remains open, draft, and unmerged; it is not deployed.
+- Backend tests on the head commit: run `48170004557` (pull_request) — SUCCESS; push run `48169994479` — SUCCESS.
+- BARQ Admin Quality on the head commit: run `48170003800` — SUCCESS. All five jobs completed successfully: `phase10-security-regressions`, `phase10-recovery-regressions`, `phase10-isolation-regressions`, `admin-mobile-quality`, and `admin-quality`.
+- The Admin mobile CI validated Flutter analysis/tests, Android manifest validation, and Kotlin source compilation. It did not package an APK and is not a physical-device acceptance test.
+- Vercel Preview check on the PR head: SUCCESS. This is Preview validation only, not a Railway deployment or production release.
+- Product separation is implemented in the assistant context and retrieval filters: BARQ and BARQ_ADMIN remain separate scopes; only `BARQ_OWNER_CONTEXT.md` and `BARQ_PROJECT_PORTFOLIO.md` are shared. The worker unit tests cover the path classifier and SQL filters for both project scopes.
+- Task records persist `project_key` and `project_phase`; task execution uses the task's pinned project/phase. Task listing exposes project ownership and filtering. Approval records persist project ownership; approvals linked to explicitly assigned legacy tasks inherit that project.
+- Migration `0024_task_project_ownership.sql` preserves historical records as `UNASSIGNED` rather than guessing. Eligible legacy task assignment is audited. Admin mobile task/approval models display project ownership, and offline drafts preserve project scope.
+- **Knowledge ingestion is not yet proven live:** the repository indexer supports immutable-revision ingestion and reconciliation, and the portfolio document is eligible for indexing. However, no successful ingestion/reconciliation report or live database retrieval evidence for this exact head was available in this verification. The runbook has been aligned with the two shared paths; do not claim the portfolio file is already indexed or retrieved.
+- Evidence boundaries: CI success proves only the tested commit/workflows; Vercel Preview is not Railway; no Railway deploy, APK build, phone test, or owner acceptance was performed.
+- Remaining gates before calling item 5 complete: verify the shared portfolio source is ingested at the current immutable revision and retrieved under both BARQ and BARQ_ADMIN scopes; verify stale/old knowledge cannot override newer owner decisions; then obtain owner review/approval. Do not merge, deploy, or build an APK without the owner's separate authorization.
