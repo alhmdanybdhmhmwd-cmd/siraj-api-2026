@@ -1342,9 +1342,62 @@ test("idempotency keys cannot be reused for a different task payload", () => {
 test("task project ownership migration preserves legacy tasks without guessing", () => {
   const migration = readFileSync(new URL("./migrations/0024_task_project_ownership.sql", import.meta.url), "utf8");
   assert.match(migration, /DEFAULT 'UNASSIGNED'/);
-  assert.match(migration, /project_key IN \\('BARQ', 'BARQ_ADMIN', 'UNASSIGNED'\\)/);
+  assert.ok(migration.includes("project_key IN ('BARQ', 'BARQ_ADMIN', 'UNASSIGNED')"));
   assert.match(migration, /project_phase TEXT NOT NULL DEFAULT 'not set'/);
   assert.match(migration, /idx_admin_tasks_project_updated/);
+});
+
+test("legacy unassigned tasks are held for owner assignment instead of guessing a product", async () => {
+  const task = {
+    id: "legacy-task", title: "Old task", description: "Historical task",
+    checkpoint_version: 0, attempt_count: 1, project_key: "UNASSIGNED",
+    project_phase: "not set", status: "running", lease_owner: "lease-1"
+  };
+  const actions = [];
+  const calls = [];
+  const env = {
+    ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },
+      async run() { throw new Error("AI must not execute an unassigned task"); } },
+    ADMIN_DB: {
+      prepare(sql) {
+        return {
+          bind(...args) {
+            return {
+              async run() {
+                calls.push({ sql, args });
+                if (sql.includes("status = 'needs_approval'")) {
+                  task.status = "needs_approval";
+                  task.lease_owner = null;
+                  return { meta: { changes: 1 } };
+                }
+                if (sql.includes("INSERT INTO admin_audit_events")) return { meta: { changes: 1 } };
+                return { meta: { changes: 1 } };
+              },
+              async first() {
+                if (sql.includes("SELECT id, title, description, checkpoint_version, attempt_count, project_key, project_phase")) {
+                  return { ...task };
+                }
+                if (sql.includes("SELECT current_project, current_phase FROM admin_workspaces")) {
+                  return { current_project: "BARQ", current_phase: "9" };
+                }
+                return null;
+              },
+              async all() { return { results: [] }; }
+            };
+          }
+        };
+      }
+    }
+  };
+  await processAdminTaskMessage({
+    body: { taskId: task.id, workspaceId: "workspace-1" },
+    ack() { actions.push("ack"); },
+    retry(options) { actions.push(["retry", options]); }
+  }, env);
+  assert.equal(task.status, "needs_approval");
+  assert.equal(task.lease_owner, null);
+  assert.deepEqual(actions, ["ack"]);
+  assert.equal(calls.some(call => call.sql.includes("UPDATE admin_tasks SET status = 'needs_approval'")), true);
 });
 
 test("task input is normalized and bounded", () => {
