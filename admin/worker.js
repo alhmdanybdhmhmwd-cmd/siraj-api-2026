@@ -4303,6 +4303,10 @@ async function handle(request, env) {
         AND status IN ('queued','needs_approval','failed','paused')
     `).bind(projectKey, projectPhase, taskId, workspace).run();
     if (!changed?.meta?.changes) return response({ error: "task_project_assignment_conflict" }, 409, allowedOrigin);
+    await env.ADMIN_DB.prepare(`
+      UPDATE admin_approvals SET project_key = ?
+      WHERE workspace_id = ? AND task_id = ? AND project_key = 'UNASSIGNED'
+    `).bind(projectKey, workspace, taskId).run();
     await audit(env, workspace, actor, "task.project.assigned", "task", taskId,
       { projectKey, projectPhase });
     let dispatched = false;
