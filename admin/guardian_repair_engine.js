@@ -22,7 +22,9 @@ function extractText(result) {
 }
 
 export function validateGuardianRepairProposal(value, projectKey) {
-  if (!value || typeof value !== "object" || Array.isArray(value) ||
+  if (!["BARQ", "BARQ Admin"].includes(projectKey) ||
+      !value || typeof value !== "object" || Array.isArray(value) ||
+      (value.projectKey !== undefined && value.projectKey !== projectKey) ||
       typeof value.slug !== "string" ||
       !Array.isArray(value.files) || value.files.length < 1 || value.files.length > 5) {
     return fail("guardian_repair_invalid_proposal");
@@ -32,6 +34,7 @@ export function validateGuardianRepairProposal(value, projectKey) {
     return fail("guardian_repair_sensitive_content_blocked");
   }
   const validated = validateGuardianRepairRequest({
+    projectKey,
     slug: value.slug,
     expectedHeadSha: "0".repeat(40),
     files: value.files
@@ -48,7 +51,7 @@ export function validateGuardianRepairProposal(value, projectKey) {
 }
 
 function extractTargetPaths(summary) {
-  const candidates = summary.match(/(?:admin\/|android\/|src\/|test\/|lib\/|packages\/|mobile\/|api\/|server\/)[A-Za-z0-9_./-]+/g) || [];
+  const candidates = summary.match(/(?:admin\/|android\/|src\/|test\/|api\/)[A-Za-z0-9_./-]+/g) || [];
   return [...new Set(candidates.map(path => path.replace(/[.,;:)]+$/g, "")))].slice(0, 5);
 }
 
