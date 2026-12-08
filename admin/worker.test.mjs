@@ -890,7 +890,7 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /commit de8f10823908eb2ea67fdbdef058ad204a8f11a6/);
   assert.match(system, /Historical PR50, PR49, and PR48 deployments are not current/);
   assert.match(system, /never report an older PR deployment as latest/);
-  assert.match(system, /one actual post-PR51 Brain conversation test/i);
+  assert.match(system, /The post-PR51 owner conversation exposed factual-accuracy defects/i);
   assert.match(system, /exposed factual-accuracy defects/);
   assert.match(system, /did not pass factual-accuracy review/);
   assert.match(system, /diagnosed as unresolved at that historical checkpoint/);
