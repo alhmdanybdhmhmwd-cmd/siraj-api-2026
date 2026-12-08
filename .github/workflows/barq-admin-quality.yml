@@ -77,6 +77,7 @@ jobs:
           db.executescript(Path("admin/migrations/0021_remove_legacy_openai_provider.sql").read_text())
           db.executescript(Path("admin/migrations/0022_guardian_github_device_authorization.sql").read_text())
           db.executescript(Path("admin/migrations/0023_railway_project_credentials.sql").read_text())
+          db.executescript(Path("admin/migrations/0024_task_project_ownership.sql").read_text())
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
           names = {row[0] for row in db.execute(
               "SELECT name FROM sqlite_master WHERE type IN ('table','trigger')"

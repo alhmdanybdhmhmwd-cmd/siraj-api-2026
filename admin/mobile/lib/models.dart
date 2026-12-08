@@ -1,3 +1,31 @@
+String workspaceProjectKey(Map<String, dynamic> workspace) {
+  final raw =
+      (workspace['current_project'] ?? workspace['currentProject'] ?? '')
+          .toString()
+          .trim()
+          .toUpperCase()
+          .replaceAll(RegExp(r'[\s-]+'), '_');
+  if (raw == 'BARQADMIN' || raw == 'BARQ_ADMIN' || raw == 'BARQ ADMIN') {
+    return 'BARQ_ADMIN';
+  }
+  if (raw == 'BARQ') return 'BARQ';
+  return '';
+}
+
+String workspacePhaseLabel(Map<String, dynamic> workspace) {
+  final value = (workspace['current_phase'] ?? workspace['currentPhase'] ?? '')
+      .toString()
+      .trim();
+  return value.isEmpty ? 'لم تُحدد المرحلة' : value;
+}
+
+String workspacePhaseValue(Map<String, dynamic> workspace) {
+  final value = (workspace['current_phase'] ?? workspace['currentPhase'] ?? '')
+      .toString()
+      .trim();
+  return value.isEmpty ? 'غير محددة' : value;
+}
+
 class AdminTask {
   const AdminTask({
     required this.id,
@@ -6,6 +34,8 @@ class AdminTask {
     this.description = '',
     this.nextAction = '',
     this.priority = 'normal',
+    this.projectKey = 'UNASSIGNED',
+    this.projectPhase = 'not set',
     this.checkpointVersion = 0,
   });
 
@@ -15,6 +45,8 @@ class AdminTask {
   final String description;
   final String nextAction;
   final String priority;
+  final String projectKey;
+  final String projectPhase;
   final int checkpointVersion;
 
   factory AdminTask.fromJson(Map<String, dynamic> json) => AdminTask(
@@ -25,6 +57,11 @@ class AdminTask {
         nextAction:
             (json['next_action'] ?? json['nextAction'] ?? '').toString(),
         priority: (json['priority'] ?? 'normal').toString(),
+        projectKey: (json['projectKey'] ?? json['project_key'] ?? 'UNASSIGNED')
+            .toString(),
+        projectPhase:
+            (json['projectPhase'] ?? json['project_phase'] ?? 'not set')
+                .toString(),
         checkpointVersion: (json['checkpoint_version'] ??
             json['checkpointVersion'] ??
             0) as int,
@@ -37,6 +74,8 @@ class AdminTask {
         'description': description,
         'next_action': nextAction,
         'priority': priority,
+        'projectKey': projectKey,
+        'projectPhase': projectPhase,
         'checkpoint_version': checkpointVersion,
       };
 }
@@ -47,18 +86,22 @@ class AdminApproval {
     required this.actionType,
     required this.status,
     required this.preview,
+    this.projectKey = 'UNASSIGNED',
   });
 
   final String id;
   final String actionType;
   final String status;
   final Map<String, dynamic> preview;
+  final String projectKey;
 
   factory AdminApproval.fromJson(Map<String, dynamic> json) => AdminApproval(
         id: (json['id'] ?? '').toString(),
         actionType:
             (json['action_type'] ?? json['actionType'] ?? '').toString(),
         status: (json['status'] ?? 'pending').toString(),
+        projectKey: (json['projectKey'] ?? json['project_key'] ?? 'UNASSIGNED')
+            .toString(),
         preview: Map<String, dynamic>.from(
           json['preview'] is Map ? json['preview'] as Map : const {},
         ),
@@ -131,6 +174,8 @@ List<AdminTask> mergeOutboxDrafts(
         title: title,
         description: (item['description'] ?? '').toString(),
         priority: (item['priority'] ?? 'normal').toString(),
+        projectKey: (item['projectKey'] ?? 'UNASSIGNED').toString(),
+        projectPhase: (item['projectPhase'] ?? 'not set').toString(),
         status: 'draft_offline',
         nextAction: 'سيتم الإرسال عند عودة الاتصال',
       ),

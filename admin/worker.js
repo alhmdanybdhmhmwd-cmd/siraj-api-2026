@@ -335,7 +335,10 @@ export function idempotentTaskMatches(existing, requested) {
   return Boolean(existing && requested &&
     existing.title === requested.title &&
     (existing.description || "") === requested.description &&
-    existing.priority === requested.priority);
+    existing.priority === requested.priority &&
+    (!requested.projectKey || existing.project_key === requested.projectKey) &&
+    (!requested.projectPhase || requested.projectKey === "UNASSIGNED" ||
+      existing.project_phase === requested.projectPhase));
 }
 
 export function validateTaskInput(value) {
@@ -345,13 +348,21 @@ export function validateTaskInput(value) {
   const title = typeof value.title === "string" ? value.title.trim() : "";
   const description = typeof value.description === "string" ? value.description.trim() : "";
   const priority = value.priority ?? "normal";
+  const projectKey = value.projectKey == null ? null :
+    (String(value.projectKey).trim().toUpperCase() === "UNASSIGNED" ? "UNASSIGNED" : normalizeKnowledgeProject(value.projectKey));
+  const projectPhase = value.projectPhase == null ? null :
+    (typeof value.projectPhase === "string" ? value.projectPhase.trim() : "");
+  if (value.projectKey != null && !projectKey) return { ok: false, error: "invalid_project_key" };
+  if (value.projectPhase != null && (!projectPhase || projectPhase.length > 120)) {
+    return { ok: false, error: "invalid_project_phase" };
+  }
   if (!title || title.length > 180 || description.length > 8000) {
     return { ok: false, error: "invalid_task_text" };
   }
   if (!["low", "normal", "high", "urgent"].includes(priority)) {
     return { ok: false, error: "invalid_priority" };
   }
-  return { ok: true, value: { title, description, priority } };
+  return { ok: true, value: { title, description, priority, projectKey, projectPhase } };
 }
 
 export function validateVisionInput(value, maxImageBytes = 4 * 1024 * 1024) {
@@ -521,7 +532,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
   const includeBarqRoadmap = asksRoadmap && (asksBarq || (!asksAdmin && selectedProject === "BARQ"));
   const roadmapLines = [];
   if (includeAdminRoadmap) roadmapLines.push(
-    "BARQ ADMIN ROADMAP STATUS SNAPSHOT — owner project ledger reviewed 2026-12-05; last documented status, not live CI:",
+    "BARQ ADMIN ROADMAP STATUS SNAPSHOT — historical stage notes below were last reconciled 2026-12-05 and are not live CI or current acceptance evidence. Current owner-approved portfolio checkpoint: Stage 12 is started, not accepted; re-check the exact source, CI, Preview, device, and owner-acceptance evidence before asserting current status for any individual stage:",
     "Stage 0 — governance, product identity and separation: foundation documented; preserve approvals and strict product separation.",
     "Stage 1 — owner identity, sessions and security: core code exists; Preview and real-device acceptance remain open.",
     "Stage 2 — project workspace, tasks and resume: implemented with tests; Preview and multi-device recovery acceptance remain open.",
@@ -537,10 +548,10 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     "Stage 12 — release readiness: started, not accepted; Preview isolation, health/API smoke tests, Cloudflare build diagnosis, integration regression, Android 8, rollback/monitoring and owner acceptance gates remain open. No APK/release is proven or authorized by this snapshot.",
     "Stage numbering is inclusive: Stage 0 through Stage 12 means 13 numbered stages. Never describe this roadmap as only 12 stages.",
     "Workspace label clarification: admin-foundation is the current workspace label only; it is not Stage 0, not a numbered stage, and does not declare one roadmap stage as the sole current stage. Describe the individual stage statuses from this ledger.",
-    "Latest verified Railway Preview checkpoint dated 2026-12-05: PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5 for commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434 on branch fix/barq-brain-contextual-memory-2026-12-05 completed SUCCESS in the preview environment. BARQ API Preview is Online with one running replica, zero active warning/critical notifications, and no pending deployment work. This is deployment evidence only, not proof that every Brain response is accurate or that the phone app is accepted. The owner performed one actual post-PR51 Brain conversation test; it exposed stale PR50 deployment information and incorrectly described unresolved cleanup issues as handled. Record this as a behavioral test performed with accuracy defects, not as a passed acceptance test. The known cleanup issues remain unresolved: scheduled maintenance can encounter a missing optional transcription_rate_limits table, and media cleanup lacks configured storage credentials. No database or secret changes have been made.",
-    "Historical checkpoints: PR50 deployment dc64dc2d-31ac-4605-881a-37d9604f9e1d for commit 8e2c8984542cf9b490e1535d16fb16724eb9f116 preceded PR51. PR49 deployment b22e9d3d-3897-4e9c-810a-f615671262ee and PR48 deployment 9631fd92-e5f2-4526-a997-c6fb0cb18017 are older. Never present PR50, PR49, or PR48 as the latest deployment while PR51 remains the latest verified Preview deployment.",
+    "Historical checkpoint (2026-12-05): PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5 and commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434 are superseded by the 2026-12-08 Railway checkpoint recorded in OWNER-CURATED CORE CONTEXT. The post-PR51 owner conversation exposed factual-accuracy defects and did not pass behavioral acceptance; retain this as historical regression evidence, not current deployment status. The optional transcription_rate_limits table and missing Tigris storage credentials were diagnosed as unresolved at that historical checkpoint; do not claim they are fixed or still current without fresh evidence. No database or secret changes are implied.",
+    "Historical PR50, PR49, and PR48 deployments are not current. The latest verified deployment is the 2026-12-08 Railway deployment listed above; never report an older PR deployment as latest.",
     "Post-PR51 behavior evidence: one real owner-submitted conversation was performed after PR51 deployment. It did not pass factual-accuracy review because Brain repeated the old PR50 checkpoint and mischaracterized unresolved cleanup issues. Say that a conversation test was performed and exposed these defects; do not claim the Brain passed behavioral acceptance. Further corrected conversation tests, real-device acceptance, and owner acceptance remain open.",
-    "Current BARQ Brain work checkpoint: contextual-memory improvements are on isolated branch fix/barq-brain-contextual-memory-2026-12-05. Its current deployed Preview commit is 1d101101449c5ef4f4f1690a1c79ef1516c9c434 (PR51). Follow-up accuracy fixes are being prepared on this same branch after the owner's post-deployment test. Do not confuse an additional un-deployed branch commit with the currently deployed PR51 commit."
+    "Current portfolio-management work is on isolated branch feat/barq-brain-item5-project-management-2026-12-09 and Draft PR #58, based on feat/barq-railway-ops-2026-12-06. It is not merged or deployed. Keep it separate from the active Railway-linked branch."
   );
   if (includeBarqRoadmap) roadmapLines.push(
     "BARQ ROADMAP STATUS SNAPSHOT — owner correction dated 2026-11-27 is authoritative over conflicting older repository plan files:",
@@ -564,7 +575,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     : "No phase report requested; preserve ordinary conversational replies. If the owner asks about project progress, use the workspace-selected project and its retrieved sources.";
   const ownerContextLines = [
     "BARQ is the independent consumer messaging app; SPARK is only its stories feature.",
-    "BARQ Admin is a separate management app with its own repository, database, credentials, environments, and release path.",
+    "BARQ Admin is a distinct management app in the same GitHub repository and the same Railway service as BARQ, as explicitly required by the owner. Keep app identities, authorization, logical data ownership, routes, and feature scope separate; do not split the Railway service or infer separate repositories.",
     "BARQ Brain is the single assistant and guardian inside BARQ Admin; Brain and Guardian are the same identity, not separate agents or apps.",
     "Never mix BARQ consumer features with BARQ Admin management features, or infer that a change to one app was applied to the other.",
     "Use conversation history to resolve short follow-ups such as continue, improve it, or what next. The latest user message defines the immediate request; earlier user messages provide context, not fresh authorization.",
@@ -575,7 +586,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     ownerContextLines.push(
       "Current workspace project: BARQ Admin. Gemini is the default BARQ Brain provider; Groq is optional only when explicitly selected. Never switch providers silently, and never make VPN a requirement for Gemini or for the app.",
       "Image analysis is allowed when supported. Image generation is not an approved BARQ Admin capability and must not be offered.",
-      "The latest verified BARQ Admin Preview deployment is PR51 (commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434); the service is Online with one replica and no active warnings/criticals. One owner conversation test after this deployment exposed stale deployment context and inaccurate cleanup status, so behavioral acceptance has not passed. Give exact deployment identifiers only when the owner asks for status or progress."
+      "Latest verified shared Railway Preview checkpoint (2026-12-08): project BARQ Preview, service BARQ API, linked branch feat/barq-railway-ops-2026-12-06, commit de8f10823908eb2ea67fdbdef058ad204a8f11a6, deployment 792b582a-cf7e-4956-ba16-321d1e426bd4, SUCCESS; /health/ready and / returned HTTP 200 and mobileErrorCount was 0. This proves only the observed service health, not Admin sign-in, Gemini, media uploads, or phone acceptance. The owner has deferred phone testing until the seven BARQ Brain capability items are completed and a new Admin APK is delivered. Do not describe PR51 as the latest deployment."
     );
   } else if (selectedProject === "BARQ") {
     ownerContextLines.push(
@@ -584,6 +595,14 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
       "A previous BARQ build worked in Yemen without VPN. Treat that as evidence for that build only; do not change the working network route without new evidence."
     );
   }
+  ownerContextLines.push(
+    "PROJECT PORTFOLIO CONTROL — capability item 5: BARQ and BARQ Admin are two distinct products managed in one workspace, one GitHub repository, and one Railway service. BARQ is the consumer app; SPARK is only its stories feature. BARQ Admin is the management app; BARQ Brain is the single assistant and guardian inside it.",
+    "Maintain independent ledgers for BARQ and BARQ_ADMIN: requirements, accepted/rejected/deferred decisions, features, roadmap phases/stages, source files, immutable commits, tests, CI runs, deployments, defects, approvals, device tests, owner acceptance, blockers, and observation dates. Attribute every fact to its correct project. Shared infrastructure does not mean shared product scope, data authorization, or phase numbering.",
+    "BARQ roadmap: 12 phases; last owner-confirmed phase is Phase 9 — real-phone testing. BARQ Admin roadmap: Stage 0 through Stage 12 (13 numbered stages); Stage 12 is recorded as started, not accepted. The current workspace label admin-foundation is not a roadmap stage. The seven BARQ Brain capability items are a separate tracking axis; item 5 means managing both projects, not Phase 5 or Stage 5.",
+    "Shared Railway checkpoint dated 2026-12-08: BARQ Preview / BARQ API; linked branch feat/barq-railway-ops-2026-12-06; commit de8f10823908eb2ea67fdbdef058ad204a8f11a6; deployment 792b582a-cf7e-4956-ba16-321d1e426bd4 SUCCESS; /health/ready and / returned HTTP 200; mobileErrorCount 0. These checks do not prove Admin sign-in, Gemini requests, media upload, or real-device acceptance.",
+    "The owner deferred phone testing until all seven BARQ Brain capability items are complete and a new BARQ Admin APK is delivered. Do not create an APK or test the server from the phone before that gate and explicit authorization.",
+    "Never infer freshness from an indexed_at timestamp. Source files prove presence, tests prove only their tested revision/scope, CI proves only its exact commit/workflow, deployment health proves only observed service status, and real-device testing and owner acceptance are separate gates. If evidence is stale or missing, label it unverified."
+  );
   const ownerContext = ownerContextLines.join("\n");
   // Serialize retrieved material as structured, explicitly untrusted evidence.
   // JSON escaping prevents source text from forging adjacent source headers or
@@ -592,6 +611,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
     sourceNumber: index + 1,
     title: String(item.title || ""),
     sourcePath: String(item.source_path || "unknown"),
+    projectScope: knowledgeProjectScope(item.source_path),
     sourceRevision: String(item.source_revision || "unknown"),
     sourceType: String(item.source_type || "unknown"),
     evidenceClass: classifyKnowledgeEvidence(item.source_type, item.source_path),
@@ -628,6 +648,7 @@ export function buildAssistantMessages(task, workspace, knowledge = []) {
         "2b. AUTONOMY AND SAFETY: Work proactively through approved development tasks without asking the owner to repeat already-approved requirements. The assistant may inspect, edit isolated branches, run tests, build previews, and repair non-production code when the relevant tools are available and the task is within approved scope. Production deployment, merging, production data changes, secret access/rotation, paid services, public publishing, and irreversible actions remain behind a clear action-specific owner approval. Never weaken authentication, authorization, audit logs, backups, or environment isolation to make autonomous development easier.",
         "2b1. UNIFIED ASSISTANT AND GUARDIAN ROLE: You are BARQ Brain, and you are the guardian of BARQ; these are one and the same assistant, not separate agents, modules, or apps. Within the single BARQ Admin app, you help the owner and protect the separate BARQ consumer app and its supporting services through service-health monitoring, incident detection and diagnosis, bounded repairs in isolated non-production environments when authorized, regression/safety checks, recovery verification, safe retries, durable audit records, and alerts, including while the owner\u2019s phone is offline. Production deployment, merging, production data changes, destructive operations, secrets, and permission changes require explicit owner approval. Never claim these guardian functions are operational until the monitoring, incident handling, repair execution, verification gates, approval boundaries, durable audit, and alert delivery are implemented and tested.",
         "2c. ROADMAP: Respect the owner-approved 12-stage BARQ plan and the separate BARQ Admin roadmap. Public user registration and news features remain deferred to the final roadmap phase; do not implement them early or let them block current work. Admin owner authentication is distinct from consumer registration.",
+        "2d. SEVEN-ITEM PLAN — ITEM 5 (PROJECT MANAGEMENT): Treat BARQ and BARQ Admin as two distinct products managed within one BARQ Admin workspace. BARQ is the consumer app; SPARK is only its stories feature. BARQ Admin is the management app; BARQ Brain is its single assistant and guardian. Maintain a separate owner-approved roadmap and status ledger for each product, preserve every accepted feature and decision, and attach each task, source, test, CI run, deployment, defect, and approval to the correct product. Use the explicitly selected workspace project for ordinary work; include both ledgers only when the owner asks about both projects or their relationship. Never transfer a phase number, stage status, implementation claim, defect, or approval from one product to the other. Never confuse item 5 of the seven BARQ Brain capability requirements with Phase 5 of the BARQ Admin roadmap or any numbered project stage. If a status is stale or not verified against current source/CI/deployment evidence, label it accordingly rather than guessing. Preserve the BARQ 12-phase plan and BARQ Admin Stage 0–12 roadmap independently; do not collapse, renumber, or replace either roadmap.",
         "3. Do not silently advance phases or broaden the current phase. A phase transition must be explicitly authorized by the owner. Keep implementation, CI evidence, live integration, and physical-device acceptance as separate evidence levels.",
         "4. Never publish to production, deploy, merge a pull request, change its base branch, alter production data, spend money, send public communications, or perform other consequential external actions without a specific explicit owner approval for that action. Prepare plans/drafts and approval previews instead.",
         "5. The two-hour target discussed with the owner is a goal for a testable initial build, not a promise of production readiness or a reason to skip security, tests, or approval gates. Clearly report what is implemented, tested, pending, and unverified.",
@@ -657,6 +678,7 @@ export function buildKnowledgeSourceReferences(knowledge = []) {
   return knowledge.slice(0, 12).map((item, index) => ({
     reference: index + 1,
     sourcePath: String(item?.source_path || "unknown"),
+    projectScope: knowledgeProjectScope(item?.source_path),
     sourceRevision: String(item?.source_revision || "unknown"),
     title: String(item?.title || ""),
     sourceType: String(item?.source_type || "unknown"),
@@ -717,7 +739,7 @@ export async function processAdminTaskMessage(message, env) {
   }
 
   const task = await env.ADMIN_DB.prepare(`
-    SELECT id, title, description, checkpoint_version, attempt_count
+    SELECT id, title, description, checkpoint_version, attempt_count, project_key, project_phase
     FROM admin_tasks WHERE id = ? AND workspace_id = ? AND lease_owner = ?
   `).bind(payload.taskId, payload.workspaceId, leaseId).first();
   const workspace = await env.ADMIN_DB.prepare(`
@@ -740,6 +762,30 @@ export async function processAdminTaskMessage(message, env) {
     return;
   }
 
+  if (!["BARQ", "BARQ_ADMIN"].includes(task.project_key)) {
+    const held = await env.ADMIN_DB.prepare(`
+      UPDATE admin_tasks SET status = 'needs_approval', lease_owner = NULL, lease_expires_at = NULL,
+        next_action = 'Assign this legacy task to BARQ or BARQ Admin before execution',
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND workspace_id = ? AND lease_owner = ? AND status = 'running'
+    `).bind(task.id, payload.workspaceId, leaseId).run();
+    if (!held?.meta?.changes) {
+      message.retry({ delaySeconds: 60 });
+      return;
+    }
+    await audit(env, payload.workspaceId,
+      { subject: "barq-brain-worker", deviceId: "server-worker" },
+      "task.project.assignment_required", "task", task.id,
+      { projectKey: "UNASSIGNED" });
+    message.ack();
+    return;
+  }
+
+  const taskWorkspace = {
+    ...workspace,
+    current_project: task.project_key,
+    current_phase: task.project_phase || "not set"
+  };
   let heartbeatTimer;
   let leaseLost = false;
   try {
@@ -753,8 +799,8 @@ export async function processAdminTaskMessage(message, env) {
     const aiProvider = getAdminAiProvider(env);
     if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
     const generated = await aiProvider.run(model, {
-      messages: buildAssistantMessages(task, workspace,
-        await retrieveKnowledgeForTask(env, payload.workspaceId, task.title + " " + task.description, workspace.current_project)),
+      messages: buildAssistantMessages(task, taskWorkspace,
+        await retrieveKnowledgeForTask(env, payload.workspaceId, task.title + " " + task.description, task.project_key)),
       max_tokens: 1800
     });
     if (leaseLost) throw new Error("task_lease_lost");
@@ -795,7 +841,7 @@ export async function processAdminTaskMessage(message, env) {
     await audit(env, payload.workspaceId,
       { subject: "barq-brain-worker", deviceId: "server-worker" },
       "task.server_execution.completed", "task", task.id,
-      { checkpointVersion: nextVersion, model });
+      { checkpointVersion: nextVersion, model, projectKey: task.project_key, projectPhase: task.project_phase });
     message.ack();
   } catch (error) {
     console.error("BARQ Brain task execution failed:", error);
@@ -811,7 +857,7 @@ export async function processAdminTaskMessage(message, env) {
       await audit(env, payload.workspaceId,
         { subject: "barq-brain-worker", deviceId: "server-worker" },
         "task.server_execution.failed", "task", payload.taskId,
-        { attempts: task?.attempt_count || 1 });
+        { attempts: task?.attempt_count || 1, projectKey: task?.project_key || "UNASSIGNED" });
       message.ack();
     } else {
       message.retry({ delaySeconds: Math.min(300, 15 * Number(task?.attempt_count || 1)) });
@@ -884,9 +930,9 @@ export function knowledgeSearchTerms(query, limit = 12) {
 
 export function knowledgeProjectScope(sourcePath) {
   const rawPath = String(sourcePath || "");
-  if (rawPath === "admin/knowledge/BARQ_OWNER_CONTEXT.md") return "shared";
+  if (["admin/knowledge/BARQ_OWNER_CONTEXT.md", "admin/knowledge/BARQ_PROJECT_PORTFOLIO.md"].includes(rawPath)) return "shared";
   const path = rawPath.replace(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\//, "");
-  if (path === "admin/knowledge/BARQ_OWNER_CONTEXT.md") return "shared";
+  if (["admin/knowledge/BARQ_OWNER_CONTEXT.md", "admin/knowledge/BARQ_PROJECT_PORTFOLIO.md"].includes(path)) return "shared";
   return path.startsWith("admin/") ? "BARQ_ADMIN" : "BARQ";
 }
 
@@ -915,8 +961,10 @@ export function knowledgeProjectSqlFilter(currentProject) {
     "instr(substr(source_path, instr(source_path, '/') + 1), '/') + 1)";
   const adminPath = "(source_path LIKE 'admin/%' OR " +
     "(" + repositoryRelativePath + " LIKE 'admin/%'))";
-  const sharedPath = "(source_path = 'admin/knowledge/BARQ_OWNER_CONTEXT.md' OR " +
-    repositoryRelativePath + " = 'admin/knowledge/BARQ_OWNER_CONTEXT.md')";
+  const sharedPath = "((source_path = 'admin/knowledge/BARQ_OWNER_CONTEXT.md' OR " +
+    repositoryRelativePath + " = 'admin/knowledge/BARQ_OWNER_CONTEXT.md') OR " +
+    "(source_path = 'admin/knowledge/BARQ_PROJECT_PORTFOLIO.md' OR " +
+    repositoryRelativePath + " = 'admin/knowledge/BARQ_PROJECT_PORTFOLIO.md'))";
   if (project === "BARQ_ADMIN") {
     return "(" + adminPath + " OR " + sharedPath + ")";
   }
@@ -1186,13 +1234,18 @@ async function audit(env, workspace, actor, eventType, targetType, targetId, det
     eventType, targetType, targetId, JSON.stringify(details)).run();
 }
 
-async function listTasks(env, workspace) {
-  const result = await env.ADMIN_DB.prepare(`
-    SELECT id, title, description, status, priority, checkpoint_version,
+async function listTasks(env, workspace, projectKey = null) {
+  const sql = `
+    SELECT id, title, description, status, priority, project_key AS projectKey,
+      project_phase AS projectPhase, checkpoint_version,
       last_checkpoint_id, next_action, attempt_count, created_at, updated_at
     FROM admin_tasks WHERE workspace_id = ?
-    ORDER BY updated_at DESC LIMIT 100
-  `).bind(workspace).all();
+  ` + (projectKey ? " AND project_key = ?" : "") +
+    " ORDER BY updated_at DESC LIMIT 100";
+  const statement = env.ADMIN_DB.prepare(sql);
+  const result = projectKey
+    ? await statement.bind(workspace, projectKey).all()
+    : await statement.bind(workspace).all();
   return result.results || [];
 }
 
@@ -3380,6 +3433,12 @@ async function handle(request, env) {
 
   if (request.method === "POST" && url.pathname === "/v1/launch/feedback/convert-task") {
     const body = await readJson(request);
+    const projectWorkspace = await env.ADMIN_DB.prepare(
+      "SELECT current_project, current_phase FROM admin_workspaces WHERE id = ?"
+    ).bind(workspace).first();
+    const projectKey = normalizeKnowledgeProject(projectWorkspace?.current_project);
+    if (!projectKey) return response({ error: "project_selection_required" }, 409, allowedOrigin);
+    const projectPhase = String(projectWorkspace?.current_phase || "not set").slice(0, 120);
     const feedbackId = typeof body?.feedbackId === "string" ? body.feedbackId.trim() : "";
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(feedbackId)) {
       return response({ error: "invalid_growth_feedback_id" }, 400, allowedOrigin);
@@ -3395,9 +3454,9 @@ async function handle(request, env) {
       await env.ADMIN_DB.batch([
         env.ADMIN_DB.prepare(`
           INSERT OR IGNORE INTO admin_tasks
-            (id, workspace_id, created_by, title, description, priority, idempotency_key)
-          VALUES (?, ?, ?, ?, ?, 'normal', ?)
-        `).bind(taskId, workspace, actor.subject, "Feedback: " + feedback.title, feedback.details, idempotencyKey),
+            (id, workspace_id, created_by, title, description, priority, idempotency_key, project_key, project_phase)
+          VALUES (?, ?, ?, ?, ?, 'normal', ?, ?, ?)
+        `).bind(taskId, workspace, actor.subject, "Feedback: " + feedback.title, feedback.details, idempotencyKey, projectKey, projectPhase),
         env.ADMIN_DB.prepare(`
           UPDATE admin_growth_feedback
           SET status = 'converted_to_task', updated_by = ?, updated_at = CURRENT_TIMESTAMP
@@ -3414,7 +3473,7 @@ async function handle(request, env) {
         )
       ]);
       const task = await env.ADMIN_DB.prepare(`
-        SELECT id, title, status FROM admin_tasks
+        SELECT id, title, status, project_key AS projectKey, project_phase AS projectPhase FROM admin_tasks
         WHERE workspace_id = ? AND idempotency_key = ?
       `).bind(workspace, idempotencyKey).first();
       return response({ task, feedbackId }, 200, allowedOrigin);
@@ -3617,9 +3676,10 @@ async function handle(request, env) {
     if (!body || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1) {
       return response({ error: "invalid_expected_version" }, 400, allowedOrigin);
     }
-    const currentProject = typeof body.currentProject === "string" ? body.currentProject.trim() : "";
+    const currentProjectInput = typeof body.currentProject === "string" ? body.currentProject.trim() : "";
+    const currentProject = normalizeKnowledgeProject(currentProjectInput);
     const currentPhase = typeof body.currentPhase === "string" ? body.currentPhase.trim() : "";
-    if (!currentProject || currentProject.length > 100 || !currentPhase || currentPhase.length > 100) {
+    if (!currentProject || !currentPhase || currentPhase.length > 100) {
       return response({ error: "invalid_workspace_position" }, 400, allowedOrigin);
     }
     const updated = await env.ADMIN_DB.prepare(`
@@ -3637,13 +3697,31 @@ async function handle(request, env) {
   }
 
   if (request.method === "GET" && url.pathname === "/v1/tasks") {
-    return response({ tasks: await listTasks(env, workspace) }, 200, allowedOrigin);
+    const rawProject = url.searchParams.get("project");
+    const projectKey = rawProject == null ? null :
+      (String(rawProject).trim().toUpperCase() === "UNASSIGNED" ? "UNASSIGNED" : normalizeKnowledgeProject(rawProject));
+    if (rawProject != null && !projectKey) return response({ error: "invalid_project_key" }, 400, allowedOrigin);
+    return response({ tasks: await listTasks(env, workspace, projectKey) }, 200, allowedOrigin);
   }
 
   if (request.method === "POST" && url.pathname === "/v1/tasks") {
     const body = await readJson(request);
     const parsed = validateTaskInput(body);
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const projectWorkspace = await env.ADMIN_DB.prepare(
+      "SELECT current_project, current_phase FROM admin_workspaces WHERE id = ?"
+    ).bind(workspace).first();
+    const workspaceProject = normalizeKnowledgeProject(projectWorkspace?.current_project);
+    if (!workspaceProject) return response({ error: "project_selection_required" }, 409, allowedOrigin);
+    if (parsed.value.projectKey && parsed.value.projectKey !== "UNASSIGNED" &&
+        parsed.value.projectKey !== workspaceProject) {
+      return response({ error: "project_selection_mismatch" }, 409, allowedOrigin);
+    }
+    const projectKey = parsed.value.projectKey || workspaceProject;
+    const projectPhase = projectKey === "UNASSIGNED"
+      ? "not set"
+      : String(parsed.value.projectPhase || projectWorkspace?.current_phase || "not set").slice(0, 120);
+    const taskInput = { ...parsed.value, projectKey };
     const conversationId = body?.conversationId == null ? null : body.conversationId;
     if (conversationId !== null) {
       if (typeof conversationId !== "string" || !/^[0-9a-f-]{36}$/i.test(conversationId)) {
@@ -3658,19 +3736,26 @@ async function handle(request, env) {
     const idempotency = validateIdempotencyKey(request.headers.get("X-Idempotency-Key"));
     if (!idempotency.ok) return response({ error: idempotency.error }, 400, allowedOrigin);
     const idempotencyKey = idempotency.value;
+    const initialTaskStatus = projectKey === "UNASSIGNED" ? "needs_approval" : "queued";
+    const initialNextAction = projectKey === "UNASSIGNED"
+      ? "Assign this legacy offline task to BARQ or BARQ Admin before execution"
+      : "";
     try {
       await env.ADMIN_DB.prepare(`
-        INSERT INTO admin_tasks (id, workspace_id, created_by, title, description, priority, idempotency_key)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO admin_tasks
+          (id, workspace_id, created_by, title, description, priority, idempotency_key,
+           project_key, project_phase, status, next_action)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(id, workspace, actor.subject, parsed.value.title, parsed.value.description,
-        parsed.value.priority, idempotencyKey).run();
+        parsed.value.priority, idempotencyKey, projectKey, projectPhase,
+        initialTaskStatus, initialNextAction).run();
     } catch (error) {
       if (idempotencyKey) {
         const existing = await env.ADMIN_DB.prepare(
-          "SELECT id, title, description, priority, status, checkpoint_version FROM admin_tasks WHERE workspace_id = ? AND idempotency_key = ?"
+          "SELECT id, title, description, priority, project_key, status, checkpoint_version FROM admin_tasks WHERE workspace_id = ? AND idempotency_key = ?"
         ).bind(workspace, idempotencyKey).first();
         if (existing) {
-          if (!idempotentTaskMatches(existing, parsed.value)) {
+          if (!idempotentTaskMatches(existing, taskInput)) {
             return response({ error: "idempotency_key_reused" }, 409, allowedOrigin);
           }
           let dispatched = false;
@@ -3703,16 +3788,17 @@ async function handle(request, env) {
       ).bind(conversationId, workspace).run();
     }
     await audit(env, workspace, actor, "task.created", "task", id,
-      { priority: parsed.value.priority, conversationId });
+      { priority: parsed.value.priority, conversationId, projectKey, projectPhase });
     const task = await env.ADMIN_DB.prepare(
-      "SELECT id, title, description, status, priority, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = ? AND workspace_id = ?"
+      "SELECT id, title, description, status, priority, project_key AS projectKey, project_phase AS projectPhase, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = ? AND workspace_id = ?"
     ).bind(id, workspace).first();
     let dispatched = false;
-    if (env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
+    if (projectKey !== "UNASSIGNED" && env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
       await env.ADMIN_TASK_QUEUE.send({ taskId: id, workspaceId: workspace });
       dispatched = true;
     }
-    return response({ task, conversationId, execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 201, allowedOrigin);
+    return response({ task, conversationId, execution: dispatched ? "queued_for_server_worker" :
+      projectKey === "UNASSIGNED" ? "waiting_for_project_assignment" : "persisted_waiting_for_queue" }, 201, allowedOrigin);
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/conversations") {
@@ -4059,7 +4145,7 @@ async function handle(request, env) {
 
   if (request.method === "GET" && url.pathname === "/v1/approvals") {
     const rows = await env.ADMIN_DB.prepare(`
-      SELECT id, task_id, requested_by, action_type, action_preview_json, status,
+      SELECT id, task_id, project_key AS projectKey, requested_by, action_type, action_preview_json, status,
         decided_by, decision_note, created_at, decided_at
       FROM admin_approvals WHERE workspace_id = ?
       ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 100
@@ -4072,21 +4158,28 @@ async function handle(request, env) {
   if (request.method === "POST" && url.pathname === "/v1/approvals") {
     const parsed = validateApprovalInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    let projectKey = "UNASSIGNED";
     if (parsed.value.taskId) {
-      const task = await env.ADMIN_DB.prepare("SELECT id FROM admin_tasks WHERE id = ? AND workspace_id = ?")
+      const task = await env.ADMIN_DB.prepare("SELECT id, project_key FROM admin_tasks WHERE id = ? AND workspace_id = ?")
         .bind(parsed.value.taskId, workspace).first();
       if (!task) return response({ error: "task_not_found" }, 404, allowedOrigin);
+      projectKey = task.project_key || "UNASSIGNED";
+    } else {
+      const projectWorkspace = await env.ADMIN_DB.prepare(
+        "SELECT current_project FROM admin_workspaces WHERE id = ?"
+      ).bind(workspace).first();
+      projectKey = normalizeKnowledgeProject(projectWorkspace?.current_project) || "UNASSIGNED";
     }
     const id = crypto.randomUUID();
     await env.ADMIN_DB.prepare(`
       INSERT INTO admin_approvals
-        (id, workspace_id, task_id, requested_by, action_type, action_preview_json)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).bind(id, workspace, parsed.value.taskId, actor.subject, parsed.value.actionType,
+        (id, workspace_id, task_id, project_key, requested_by, action_type, action_preview_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).bind(id, workspace, parsed.value.taskId, projectKey, actor.subject, parsed.value.actionType,
       JSON.stringify(parsed.value.preview)).run();
     await audit(env, workspace, actor, "approval.requested", "approval", id,
-      { actionType: parsed.value.actionType, environment: parsed.value.preview.environment });
-    return response({ approval: { id, status: "pending", ...parsed.value } }, 201, allowedOrigin);
+      { actionType: parsed.value.actionType, environment: parsed.value.preview.environment, projectKey });
+    return response({ approval: { id, status: "pending", projectKey, ...parsed.value } }, 201, allowedOrigin);
   }
 
   const approvalMatch = url.pathname.match(/^\/v1\/approvals\/([0-9a-f-]{36})$/i);
@@ -4186,6 +4279,54 @@ async function handle(request, env) {
       { version: nextVersion, completedStep: parsed.value.completedStep });
     return response({ checkpoint: { id: checkpointId, version: nextVersion,
       completedStep: parsed.value.completedStep, nextAction: parsed.value.nextAction } }, 201, allowedOrigin);
+  }
+
+  const projectAssignmentMatch = url.pathname.match(/^\/v1\/tasks\/([0-9a-f-]{36})\/project$/i);
+  if (request.method === "PATCH" && projectAssignmentMatch) {
+    const taskId = projectAssignmentMatch[1];
+    const body = await readJson(request);
+    const projectKey = normalizeKnowledgeProject(body?.projectKey);
+    if (!projectKey) return response({ error: "invalid_project_key" }, 400, allowedOrigin);
+    const projectWorkspace = await env.ADMIN_DB.prepare(
+      "SELECT current_project, current_phase FROM admin_workspaces WHERE id = ?"
+    ).bind(workspace).first();
+    if (normalizeKnowledgeProject(projectWorkspace?.current_project) !== projectKey) {
+      return response({ error: "project_selection_mismatch" }, 409, allowedOrigin);
+    }
+    const task = await env.ADMIN_DB.prepare(
+      "SELECT id, status, project_key FROM admin_tasks WHERE id = ? AND workspace_id = ?"
+    ).bind(taskId, workspace).first();
+    if (!task) return response({ error: "task_not_found" }, 404, allowedOrigin);
+    if (task.project_key !== "UNASSIGNED" ||
+        !["queued", "needs_approval", "failed", "paused"].includes(task.status)) {
+      return response({ error: "task_project_assignment_not_allowed" }, 409, allowedOrigin);
+    }
+    const projectPhase = String(projectWorkspace.current_phase || "not set").slice(0, 120);
+    const changed = await env.ADMIN_DB.prepare(`
+      UPDATE admin_tasks SET project_key = ?, project_phase = ?,
+        status = CASE WHEN status = 'needs_approval' THEN 'queued' ELSE status END,
+        next_action = CASE WHEN status = 'needs_approval' THEN 'Project assigned; ready for server execution' ELSE next_action END,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND workspace_id = ? AND project_key = 'UNASSIGNED'
+        AND status IN ('queued','needs_approval','failed','paused')
+    `).bind(projectKey, projectPhase, taskId, workspace).run();
+    if (!changed?.meta?.changes) return response({ error: "task_project_assignment_conflict" }, 409, allowedOrigin);
+    await env.ADMIN_DB.prepare(`
+      UPDATE admin_approvals SET project_key = ?
+      WHERE workspace_id = ? AND task_id = ? AND project_key = 'UNASSIGNED'
+    `).bind(projectKey, workspace, taskId).run();
+    await audit(env, workspace, actor, "task.project.assigned", "task", taskId,
+      { projectKey, projectPhase });
+    let dispatched = false;
+    if (task.status === "needs_approval" || task.status === "queued") {
+      if (env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
+        await env.ADMIN_TASK_QUEUE.send({ taskId, workspaceId: workspace });
+        dispatched = true;
+      }
+    }
+    return response({ task: { id: taskId, projectKey, projectPhase,
+      status: task.status === "needs_approval" ? "queued" : task.status },
+      execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 200, allowedOrigin);
   }
 
   const statusMatch = url.pathname.match(/^\/v1\/tasks\/([0-9a-f-]{36})\/status$/i);
