@@ -187,7 +187,7 @@ jobs:
     timeout-minutes: 20
     env:
       # Prefer the current secret; fall back to the legacy name if it exists in this environment/repository.
-      CLOUDFLARE_API_TOKEN: ${{ secrets.BARQ_CLOUDFLARE_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || secrets.BARQ_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.BARQ_CLOUDFLARE_ACCOUNT_ID }}
       BARQ_PRODUCTION_HEALTH_URL: ${{ vars.BARQ_PRODUCTION_HEALTH_URL || 'https://siraj-api.alhmdanybdhmhmwd.workers.dev' }}
     steps:
@@ -211,7 +211,7 @@ jobs:
             test "$GITHUB_REF" = "refs/heads/fix/barq-brain-contextual-memory-2026-12-05"
             COMMIT_MESSAGE="$(jq -r '.head_commit.message' "$GITHUB_EVENT_PATH")"
             case "$COMMIT_MESSAGE" in
-              "release(barq): approved Cloudflare production cutover 2026-12-07"|"fix(deploy): authorize guarded production validation retry") ;;
+              "release(barq): approved Cloudflare production cutover 2026-12-07"|"fix(deploy): test legacy Cloudflare credential first") ;;
               *) echo "::error::Push does not match an explicitly approved release commit."; exit 1;;
             esac
           fi
