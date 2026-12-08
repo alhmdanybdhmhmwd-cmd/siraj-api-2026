@@ -89,7 +89,7 @@ test("Guardian creates repair branches only from the trusted base ref", async ()
       token: "ghs_" + "x".repeat(40), expires_at: new Date(NOW + 3600000).toISOString()
     }, 201);
     if (String(url).includes("/git/ref/heads/")) return jsonResponse({
-      ref: "refs/heads/fix/barq-brain-contextual-memory-2026-12-05",
+      ref: "refs/heads/feat/barq-railway-ops-2026-12-06",
       object: { type: "commit", sha: SHA }
     });
     return jsonResponse({ ref: "refs/heads/barq-brain/repair/fix-chat-sync", object: { sha: SHA } }, 201);
@@ -160,7 +160,7 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
       refReads++;
       return refReads === 1
         ? jsonResponse({
-            ref: "refs/heads/fix/barq-brain-contextual-memory-2026-12-05",
+            ref: "refs/heads/feat/barq-railway-ops-2026-12-06",
             object: { type: "commit", sha: SHA }
           })
         : jsonResponse({
@@ -237,7 +237,7 @@ test("Guardian uses the securely linked owner token without requiring a private 
   const fetchImpl = async (url, options = {}) => {
     calls.push({ url: String(url), options });
     if (String(url).includes("/git/ref/heads/")) return jsonResponse({
-      ref: "refs/heads/fix/barq-brain-contextual-memory-2026-12-05",
+      ref: "refs/heads/feat/barq-railway-ops-2026-12-06",
       object: { type: "commit", sha: SHA }
     });
     return jsonResponse({ ref: "refs/heads/barq-brain/repair/device-flow", object: { sha: SHA } }, 201);
@@ -259,7 +259,7 @@ test("Guardian closes only its own open draft repair PR and retains the branch",
     if (String(url).includes("/pulls?state=open")) return jsonResponse([{
       number: 91, state: "open", draft: true,
       head: { ref: "barq-brain/repair/fix-safe-check", repo: { full_name: "alhmdanybdhmhmwd-cmd/siraj-api-2026" } },
-      base: { ref: "fix/barq-brain-contextual-memory-2026-12-05" }
+      base: { ref: "feat/barq-railway-ops-2026-12-06" }
     }]);
     if (String(url).endsWith("/pulls/91") && options.method === "PATCH") {
       return jsonResponse({ number: 91, state: "closed", merged: false });
@@ -282,7 +282,7 @@ test("Guardian refuses to close a non-draft or unrelated pull request", async ()
     jsonResponse([{
       number: 92, state: "open", draft: false,
       head: { ref: "barq-brain/repair/fix-safe-check", repo: { full_name: "alhmdanybdhmhmwd-cmd/siraj-api-2026" } },
-      base: { ref: "fix/barq-brain-contextual-memory-2026-12-05" }
+      base: { ref: "feat/barq-railway-ops-2026-12-06" }
     }]), NOW);
   assert.deepEqual(result, { ok: false, reasonCode: "guardian_repair_draft_pr_not_found" });
 });
