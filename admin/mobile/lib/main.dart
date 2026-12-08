@@ -6202,7 +6202,9 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _assignTaskToCurrentProject(AdminTask task) async {
     final projectKey = (_workspace['currentProject'] ?? '').toString();
-    if (projectKey.isEmpty || task.projectKey != 'UNASSIGNED' || _token.isEmpty) {
+    if (projectKey.isEmpty ||
+        task.projectKey != 'UNASSIGNED' ||
+        _token.isEmpty) {
       return;
     }
     try {
@@ -6219,7 +6221,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر إسناد المهمة: HTTP ${response.statusCode}')),
+          SnackBar(
+              content: Text('تعذر إسناد المهمة: HTTP ${response.statusCode}')),
         );
       }
     } catch (_) {
@@ -6280,7 +6283,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                       : task.projectKey == 'BARQ_ADMIN'
                           ? 'المشروع: BARQ Admin'
                           : 'المشروع: غير محدد — يلزم الإسناد') +
-                  ' • المرحلة: ' + task.projectPhase,
+                  ' • المرحلة: ' +
+                  task.projectPhase,
               style: const TextStyle(color: Colors.white54, fontSize: 11),
             ),
             if (task.projectKey == 'UNASSIGNED' && !local) ...[
@@ -6376,7 +6380,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                             : approval.projectKey == 'BARQ_ADMIN'
                                 ? 'المشروع: BARQ Admin'
                                 : 'المشروع: غير محدد',
-                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                        style: const TextStyle(
+                            color: Colors.white54, fontSize: 11),
                       ),
                       const SizedBox(height: 10),
                       Text((approval.preview['summary'] ?? '').toString()),
