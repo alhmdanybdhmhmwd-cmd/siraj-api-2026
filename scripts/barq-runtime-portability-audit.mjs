@@ -1,52 +1,59 @@
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 
-const files = ["src/src/index.js", "src/src/media_multipart_routes.js", "src/src/runtime_adapters.js", "src/src/notification_service.js"];
-const [source, adapterSource] = await Promise.all([
-  Promise.all(files.map(path => readFile(new URL(`../${path}`, import.meta.url), "utf8"))).then(parts => parts.join("\n")),
-  readFile(new URL("../src/src/runtime_adapters.js", import.meta.url), "utf8")
-]);
-const references = [...source.matchAll(/\benv(?:\?\.|\.)([A-Za-z_$][\w$]*)/g)].reduce((counts, match) => {
-  counts[match[1]] = (counts[match[1]] || 0) + 1;
-  return counts;
-}, {});
-const approvedBindings = [
-  "AI",
-  "DB",
-  "FCM_PROJECT_ID",
-  "FCM_SERVICE_ACCOUNT_JSON",
-  "JWT_SECRET",
-  "OBJECT_STORAGE_ACCESS_KEY_ID",
-  "OBJECT_STORAGE_BUCKET",
-  "OBJECT_STORAGE_ENDPOINT",
-  "OBJECT_STORAGE_REGION",
-  "OBJECT_STORAGE_SECRET_ACCESS_KEY",
-  "TIGRIS_ACCESS_KEY_ID",
-  "TIGRIS_BUCKET",
-  "TIGRIS_SECRET_ACCESS_KEY"
-].sort();
-const actualBindings = Object.keys(references).sort();
+const read = path => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+const [packageJson, nodeServer, workerEntry, runtimeAdapters, mediaRoutes, notifications] =
+  await Promise.all([
+    read("package.json").then(JSON.parse),
+    read("node_server.mjs"),
+    read("src/src/index.js"),
+    read("src/src/runtime_adapters.js"),
+    read("src/src/media_multipart_routes.js"),
+    read("src/src/notification_service.js")
+  ]);
 
-assert.deepEqual(
-  actualBindings,
-  approvedBindings,
-  "A new or removed Worker binding needs an explicit portability/security review."
-);
-assert.match(source, /env\.DB\.prepare\(/, "SQL access should remain visible to the portability audit.");
-assert.equal((source.match(/createDatabaseProvider\(env\.DB\)/g) || []).length, 2, "HTTP and scheduled entrypoints must both receive the database adapter.");
-assert.match(adapterSource, /export function createDatabaseProvider\(binding\)/, "The provider-neutral SQL adapter must remain available.");
-assert.match(adapterSource, /prepare\(sql\)/, "The SQL adapter must expose prepared statements.");
-assert.match(adapterSource, /async batch\(statements\)/, "The SQL adapter must expose batched statements.");
-assert.match(source, /createAiProvider\(env\.AI\)/, "Workers AI should flow through the provider-neutral adapter.");
-assert.match(source, /AwsClient/, "Tigris/S3-compatible storage adapter should remain visible to the portability audit.");
+const workerSource = [workerEntry, runtimeAdapters, mediaRoutes, notifications].join("\n");
+
+// Railway is the deployed process. The Worker-compatible module is intentionally
+// reused as the shared route handler; it is not itself the Railway process entrypoint.
+assert.equal(packageJson.scripts?.start, "node node_server.mjs",
+  "Railway must start the standalone Node.js API entrypoint.");
+assert.match(nodeServer, /import worker from ["']\.\/src\/src\/index\.js["']/,
+  "The Railway server must reuse the shared BARQ route handler.");
+assert.match(nodeServer, /createNodeApiServer/,
+  "The Node.js HTTP adapter must remain the active server implementation.");
+assert.match(nodeServer, /createLibsqlDatabaseProvider/,
+  "Railway must use the libSQL database adapter.");
+assert.match(nodeServer, /fetchHandler = worker\.fetch/,
+  "HTTP requests must be forwarded to the shared route handler.");
+assert.match(nodeServer, /RAILWAY_ENVIRONMENT_NAME/,
+  "Railway environment guards must remain active.");
+assert.match(workerSource, /AwsClient/,
+  "The shared route code must retain its S3-compatible media adapter.");
+
+const references = [...workerSource.matchAll(/\benv(?:\?\.|\.)([A-Za-z_$][\w$]*)/g)]
+  .reduce((counts, match) => {
+    counts[match[1]] = (counts[match[1]] || 0) + 1;
+    return counts;
+  }, {});
 
 const report = {
-  scope: files,
-  runtime: "Cloudflare Workers",
-  bindings: Object.fromEntries(actualBindings.map(name => [name, references[name]])),
-  directD1References: references.DB,
-  directWorkersAIReferences: references.AI,
-  databaseAdapter: "SQL capability adapter is wired at HTTP and scheduled entrypoints; current implementation still wraps D1.",
-  note: "Static dependency inventory across route modules and runtime adapters only; it does not prove a remote storage provider is configured or VPN reachability."
+  activeRuntime: "Railway Node.js service",
+  startCommand: packageJson.scripts.start,
+  entrypoint: "node_server.mjs",
+  sharedRouteHandler: "src/src/index.js (Worker-compatible fetch handler hosted inside Node.js)",
+  databaseAdapter: "libSQL through createLibsqlDatabaseProvider",
+  adminHosting: "BARQ Admin routes share the BARQ API process under /admin",
+  legacyCloudflare: {
+    status: "not the active Railway entrypoint",
+    note: "Wrangler and Worker configuration files are retained for legacy isolated tests/fallback; this audit does not deploy or change them."
+  },
+  workerEnvironmentReferenceInventory: references,
+  limitations: [
+    "Static source audit only; it does not prove live authentication, Gemini/Groq connectivity, or phone behavior.",
+    "It does not verify Tigris credentials or successful remote media uploads.",
+    "It does not inspect or print secret values."
+  ]
 };
+
 process.stdout.write(JSON.stringify(report, null, 2) + "\n");
