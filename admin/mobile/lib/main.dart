@@ -2674,6 +2674,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       'title': cleanTitle,
       'description': description.trim(),
       'priority': 'normal',
+      'projectKey': (_workspace['currentProject'] ?? 'BARQ').toString(),
       'idempotencyKey': idempotencyKey,
     };
     String? deliveryIssue;
@@ -2687,6 +2688,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 'title': cleanTitle,
                 'description': description.trim(),
                 'priority': 'normal',
+                'projectKey': (_workspace['currentProject'] ?? 'BARQ').toString(),
               }),
             )
             .timeout(const Duration(seconds: 18));
@@ -2728,6 +2730,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             title: cleanTitle,
             description: description.trim(),
             status: 'draft_offline',
+            projectKey: (_workspace['currentProject'] ?? 'BARQ').toString(),
+            projectPhase: (_workspace['currentPhase'] ?? 'not set').toString(),
             nextAction: 'سيتم الإرسال عند عودة الاتصال',
           ),
           ..._tasks,
@@ -6232,6 +6236,15 @@ class _AdminHomePageState extends State<AdminHomePage>
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 7),
+            Text(
+              task.projectKey == 'BARQ'
+                  ? 'المشروع: برق'
+                  : task.projectKey == 'BARQ_ADMIN'
+                      ? 'المشروع: BARQ Admin'
+                      : 'المشروع: غير محدد — يلزم الإسناد',
+              style: const TextStyle(color: Colors.white54, fontSize: 11),
             ),
             if (task.description.isNotEmpty) ...[
               const SizedBox(height: 8),
