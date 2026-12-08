@@ -62,7 +62,7 @@ test("Guardian asks Gemini using trusted current source files and validates its 
   assert.equal(received.options.max_tokens, 5000);
   assert.match(received.options.messages[1].content, /currentSourceFiles/);
   assert.equal(source.seen.length, 1);
-  assert.match(source.seen[0], /raw\.githubusercontent\.com\/alhmdanybdhmhmwd-cmd\/siraj-api-2026\/fix\/barq-brain-contextual-memory-2026-12-05\/admin\/guardian_ci\.js$/);
+  assert.match(source.seen[0], /raw\.githubusercontent\.com\/alhmdanybdhmhmwd-cmd\/siraj-api-2026\/feat\/barq-railway-ops-2026-12-06\/admin\/guardian_ci\.js$/);
 });
 
 test("Guardian rejects proposals that cannot fit the authenticated execution request", async () => {
