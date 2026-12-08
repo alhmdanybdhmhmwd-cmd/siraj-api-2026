@@ -297,7 +297,7 @@ export async function openGuardianRepairPullRequest(env, slug, projectKey, fetch
 
 export async function closeGuardianRepairPullRequest(env, branch, fetchImpl = fetch, now = Date.now()) {
   if (typeof branch !== "string" ||
-      !/^barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(branch)) {
+      !/^(?:barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}|barq-brain\/repair\/[a-z0-9]+(?:-[a-z0-9]+){0,5})$/.test(branch)) {
     return fail("guardian_repair_invalid_branch");
   }
   const auth = await getInstallationToken(env, fetchImpl, now);
