@@ -819,3 +819,20 @@ test("repository reconciliation reports oversized existing files as skipped, not
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("shared BARQ portfolio ledger is eligible for immutable repository knowledge ingestion", () => {
+  const path = "admin/knowledge/BARQ_PROJECT_PORTFOLIO.md";
+  const revision = "f".repeat(40);
+  assert.equal(shouldIndexPath(path), true);
+  const records = createKnowledgeChunkRecords(
+    "alhmdanybdhmhmwd-cmd/siraj-api-2026",
+    path,
+    revision,
+    "# BARQ Project Portfolio\\nBARQ and BARQ Admin remain separate project scopes."
+  );
+  assert.equal(records.length, 1);
+  assert.equal(records[0].sourcePath,
+    "alhmdanybdhmhmwd-cmd/siraj-api-2026/" + path);
+  assert.equal(records[0].sourceRevision, revision);
+});
