@@ -5,7 +5,7 @@ String workspaceProjectKey(Map<String, dynamic> workspace) {
       .toString()
       .trim()
       .toUpperCase()
-      .replaceAll(RegExp(r'[\\s-]+'), '_');
+      .replaceAll(RegExp(r'[\s-]+'), '_');
   if (raw == 'BARQADMIN' || raw == 'BARQ_ADMIN' || raw == 'BARQ ADMIN') {
     return 'BARQ_ADMIN';
   }
