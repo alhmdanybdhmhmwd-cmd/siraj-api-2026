@@ -200,7 +200,8 @@ async function apiRequest(fetchImpl, token, path, method = "GET", body = undefin
 }
 
 export async function createGuardianRepairBranch(env, slug, projectKey, fetchImpl = fetch, now = Date.now()) {
-  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug) ||
+      !repairProjectSegment(projectKey)) {
     return fail("guardian_repair_invalid_branch");
   }
   const auth = await getInstallationToken(env, fetchImpl, now);
@@ -227,8 +228,8 @@ export async function commitGuardianRepair(env, input, fetchImpl = fetch, now = 
   if (!validated.ok) return validated;
   const auth = await getInstallationToken(env, fetchImpl, now);
   if (!auth.ok) return auth;
-  const { slug, expectedHeadSha, files } = validated.value;
-  const branch = REPAIR_PREFIX + slug;
+  const { projectKey, slug, expectedHeadSha, files } = validated.value;
+  const branch = repairBranchName(projectKey, slug);
   const refPath = "/repos/" + REPOSITORY + "/git/ref/heads/" + encodeURIComponent(branch);
   const head = await apiRequest(fetchImpl, auth.token, refPath);
   if (!head.ok) return head;
@@ -272,7 +273,8 @@ export async function commitGuardianRepair(env, input, fetchImpl = fetch, now = 
 }
 
 export async function openGuardianRepairPullRequest(env, slug, projectKey, fetchImpl = fetch, now = Date.now()) {
-  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug) ||\n      !repairProjectSegment(projectKey)) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug) ||
+      !repairProjectSegment(projectKey)) {
     return fail("guardian_repair_invalid_branch");
   }
   const auth = await getInstallationToken(env, fetchImpl, now);
@@ -293,14 +295,13 @@ export async function openGuardianRepairPullRequest(env, slug, projectKey, fetch
   return { ok: true, number: result.value.number, url: result.value.html_url, draft: true };
 }
 
-
 export async function closeGuardianRepairPullRequest(env, branch, fetchImpl = fetch, now = Date.now()) {
-  if (typeof branch !== "string" || !/^barq-brain\\/repair\\/(?:barq|admin)\\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(branch)) {
+  if (typeof branch !== "string" ||
+      !/^barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(branch)) {
     return fail("guardian_repair_invalid_branch");
   }
   const auth = await getInstallationToken(env, fetchImpl, now);
   if (!auth.ok) return auth;
-  const branch = REPAIR_PREFIX + slug;
   const query = "/repos/" + REPOSITORY + "/pulls?state=open&head=" +
     encodeURIComponent(REPOSITORY.split("/")[0] + ":" + branch) +
     "&base=" + encodeURIComponent(BASE_BRANCH);
