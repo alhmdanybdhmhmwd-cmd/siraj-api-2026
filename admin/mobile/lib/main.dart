@@ -6096,8 +6096,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (_token.isEmpty) return;
     var selectedProject = workspaceProjectKey(_workspace);
     if (selectedProject != 'BARQ_ADMIN') selectedProject = 'BARQ';
-    final phaseController =
-        TextEditingController(text: workspacePhaseLabel(_workspace) == 'لم تُحدد المرحلة'
+    final phaseController = TextEditingController(
+        text: workspacePhaseLabel(_workspace) == 'لم تُحدد المرحلة'
             ? ''
             : workspacePhaseLabel(_workspace));
     try {
@@ -6168,7 +6168,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       final version = _workspace['version'];
       if (version is! num) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر قراءة إصدار مساحة العمل؛ حدّث البيانات')),
+          const SnackBar(
+              content: Text('تعذر قراءة إصدار مساحة العمل؛ حدّث البيانات')),
         );
         return;
       }
@@ -6187,7 +6188,9 @@ class _AdminHomePageState extends State<AdminHomePage>
         await _load();
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر حفظ مساحة العمل: HTTP ${response.statusCode}')),
+          SnackBar(
+              content:
+                  Text('تعذر حفظ مساحة العمل: HTTP ${response.statusCode}')),
         );
       }
     } catch (_) {
