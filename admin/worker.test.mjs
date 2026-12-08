@@ -709,13 +709,13 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /1d101101449c5ef4f4f1690a1c79ef1516c9c434/);
   assert.match(system, /completed SUCCESS/);
   assert.doesNotMatch(system, /configured \/health\/ready check succeeded/);
-  assert.match(system, /PR51 deployment .* completed SUCCESS/);
+  assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4 SUCCESS/);
   assert.match(system, /BARQ API Preview is Online with one running replica/);
   assert.match(system, /zero active warning\/critical notifications/);
   assert.match(system, /transcription_rate_limits/);
   assert.match(system, /storage credentials/i);
   assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
-  assert.match(system, /Never present PR50, PR49, or PR48 as the latest deployment/);
+  assert.match(system, /latest verified deployment is the 2026-12-08 Railway deployment/);
   assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /exposed factual-accuracy defects/);
   assert.match(system, /did not pass accuracy acceptance/);
@@ -732,20 +732,20 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(ordinary[0].content, /No phase report requested/);
 });
 
-test("BARQ Brain records PR51 as latest and treats the owner conversation as an accuracy failure", () => {
+test("BARQ Brain records the current Railway checkpoint and preserves PR51 as historical accuracy evidence", () => {
   const messages = buildAssistantMessages(
     { title: "آخر تحديث BARQ Admin", description: "أين وصلنا؟" },
     { current_project: "BARQ Admin", current_phase: "admin-foundation" },
     []
   );
   const system = messages[0].content;
-  assert.match(system, /PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5/);
-  assert.match(system, /commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434/);
+  assert.match(system, /2026-12-08 Railway deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
+  assert.match(system, /commit de8f10823908eb2ea67fdbdef058ad204a8f11a6/);
   assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /stale PR50 deployment details/);
   assert.match(system, /did not pass accuracy acceptance/);
   assert.match(system, /transcription-table and media-storage cleanup issues remain diagnosed but unresolved/);
-  assert.match(system, /Never present PR50, PR49, or PR48 as the latest deployment/);
+  assert.match(system, /latest verified deployment is the 2026-12-08 Railway deployment/);
   assert.doesNotMatch(system, /PR50 is the latest verified BARQ Admin Preview deployment/);
 });
 
@@ -788,7 +788,7 @@ test("BARQ Brain treats owner recap and next-step wording as explicit progress i
     []
   );
   assert.match(recap[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
-  assert.match(recap[0].content, /Latest verified Railway Preview checkpoint dated 2026-12-05: PR51 deployment/);
+  assert.match(recap[0].content, /Historical checkpoint (2026-12-05): PR51 deployment/);
   assert.match(recap[0].content, /one actual post-PR51 Brain conversation test/i);
   assert.match(recap[0].content, /did not pass accuracy acceptance/);
 
@@ -805,13 +805,34 @@ test("BARQ Brain treats owner recap and next-step wording as explicit progress i
   assert.doesNotMatch(continueWork[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
 });
 
+test("BARQ Brain keeps the two product ledgers independent while sharing one repository and Railway service", () => {
+  const messages = buildAssistantMessages(
+    { title: "مقارنة المشروعين", description: "تقدم BARQ وBARQ Admin" },
+    { current_project: "BARQ Admin", current_phase: "admin-foundation" },
+    []
+  );
+  const system = messages[0].content;
+  assert.match(system, /PROJECT PORTFOLIO CONTROL — capability item 5/);
+  assert.match(system, /one workspace, one GitHub repository, and one Railway service/);
+  assert.match(system, /independent ledgers for BARQ and BARQ_ADMIN/);
+  assert.match(system, /BARQ roadmap: 12 phases; last owner-confirmed phase is Phase 9/);
+  assert.match(system, /BARQ Admin roadmap: Stage 0 through Stage 12/);
+  assert.match(system, /Stage 12 is recorded as started, not accepted/);
+  assert.match(system, /item 5 means managing both projects, not Phase 5 or Stage 5/);
+  assert.match(system, /feat\\/barq-railway-ops-2026-12-06/);
+  assert.match(system, /792b582a-cf7e-4956-ba16-321d1e426bd4/);
+  assert.match(system, /mobileErrorCount 0/);
+  assert.match(system, /Do not create an APK or test the server from the phone/);
+  assert.match(system, /tests prove only their tested revision/);
+});
+
 test("BARQ Brain carries concise project identity into ordinary chat without injecting roadmaps", () => {
   const admin = buildAssistantMessages(
     { title: "BARQ Brain", description: "كيف أستخدم المساعد؟" },
     { current_project: "BARQ Admin", current_phase: "admin-foundation" },
     []
   );
-  assert.match(admin[0].content, /BARQ Admin is a separate management app/);
+  assert.match(admin[0].content, /BARQ Admin is a distinct management app/);
   assert.match(admin[0].content, /BARQ Brain is the single assistant and guardian/);
   assert.match(admin[0].content, /Gemini is the default BARQ Brain provider/);
   assert.match(admin[0].content, /No phase report requested/);
@@ -865,8 +886,8 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /BARQ ROADMAP STATUS SNAPSHOT/);
   assert.match(system, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
-  assert.match(system, /Latest verified Railway Preview checkpoint dated 2026-12-05: PR51 deployment fc59ba17-f43f-4431-aae3-f1fb915b83d5/);
-  assert.match(system, /commit 1d101101449c5ef4f4f1690a1c79ef1516c9c434/);
+  assert.match(system, /Historical checkpoint (2026-12-05): 2026-12-08 Railway deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
+  assert.match(system, /commit de8f10823908eb2ea67fdbdef058ad204a8f11a6/);
   assert.match(system, /Historical checkpoints: PR50 deployment dc64dc2d-31ac-4605-881a-37d9604f9e1d/);
   assert.match(system, /commit 8e2c8984542cf9b490e1535d16fb16724eb9f116 preceded PR51/);
   assert.match(system, /one actual post-PR51 Brain conversation test/i);
