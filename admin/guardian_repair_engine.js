@@ -48,7 +48,7 @@ export function validateGuardianRepairProposal(value) {
 }
 
 function extractTargetPaths(summary) {
-  const candidates = summary.match(/(?:admin\/|android\/|src\/|test\/)[A-Za-z0-9_./-]+/g) || [];
+  const candidates = summary.match(/(?:admin\/|android\/|src\/|test\/|lib\/|packages\/|mobile\/|api\/|server\/)[A-Za-z0-9_./-]+/g) || [];
   return [...new Set(candidates.map(path => path.replace(/[.,;:)]+$/g, "")))].slice(0, 5);
 }
 
