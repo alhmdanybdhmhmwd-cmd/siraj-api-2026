@@ -147,35 +147,43 @@ function rankCandidatePaths(paths, summary) {
     .slice(0, 180).map(item => item.path);
 }
 
-async function chooseProjectSourcePaths({ provider, model, diagnosis, fetchImpl }) {
+async function chooseProjectSourcePaths({ provider, model, diagnosis, fetchImpl, timeoutMs = 30000 }) {
   const repository = await listProjectSourcePaths(diagnosis.projectKey, fetchImpl);
   if (!repository.ok) return repository;
   const candidates = rankCandidatePaths(repository.paths, diagnosis.summary);
-  const result = await provider.run(model, {
-    provider: "gemini",
-    max_tokens: 900,
-    messages: [
-      {
-        role: "system",
-        content: [
-          "Select only the source file paths most likely to require changes for the supplied repair request.",
-          "Return only JSON: {\"paths\":[\"exact/path/from/list\"]}. Choose 1-5 paths, never invent a path.",
-          "The project is " + diagnosis.projectKey + ". Paths are already filtered to its allowed source roots.",
-          "Do not choose migrations, secrets, generated output, lockfiles, or deployment configuration.",
-          "If no safe relevant path can be identified, return {\"paths\":[]}."
-        ].join(" ")
-      },
-      {
-        role: "user",
-        content: JSON.stringify({
-          projectKey: diagnosis.projectKey,
-          causeCode: diagnosis.causeCode,
-          repairRequest: diagnosis.summary.slice(0, 2400),
-          candidatePaths: candidates
-        })
-      }
-    ]
-  });
+  let result;
+  try {
+    result = await provider.run(model, {
+      provider: "gemini",
+      max_tokens: 900,
+      signal: AbortSignal.timeout(Math.max(1000, Math.min(timeoutMs, 30000))),
+      messages: [
+        {
+          role: "system",
+          content: [
+            "Select only the source file paths most likely to require changes for the supplied repair request.",
+            "Return only JSON: {\"paths\":[\"exact/path/from/list\"]}. Choose 1-5 paths, never invent a path.",
+            "The project is " + diagnosis.projectKey + ". Paths are already filtered to its allowed source roots.",
+            "Do not choose migrations, secrets, generated output, lockfiles, or deployment configuration.",
+            "If no safe relevant path can be identified, return {\"paths\":[]}."
+          ].join(" ")
+        },
+        {
+          role: "user",
+          content: JSON.stringify({
+            projectKey: diagnosis.projectKey,
+            causeCode: diagnosis.causeCode,
+            repairRequest: diagnosis.summary.slice(0, 2400),
+            candidatePaths: candidates
+          })
+        }
+      ]
+    });
+  } catch (error) {
+    return fail(error?.name === "AbortError"
+      ? "guardian_repair_path_selection_timeout"
+      : "guardian_repair_path_selection_failed");
+  }
   const raw = extractText(result);
   if (!raw || raw.length > 8000) return fail("guardian_repair_path_selection_invalid");
   let parsed;
@@ -212,7 +220,7 @@ export async function generateGuardianRepairProposal({
     });
     if (!pathCheck.ok) return fail("guardian_repair_target_file_missing_or_disallowed");
   } else {
-    const selected = await chooseProjectSourcePaths({ provider, model, diagnosis, fetchImpl });
+    const selected = await chooseProjectSourcePaths({ provider, model, diagnosis, fetchImpl, timeoutMs });
     if (!selected.ok) return selected;
     targetPaths = selected.paths;
   }
