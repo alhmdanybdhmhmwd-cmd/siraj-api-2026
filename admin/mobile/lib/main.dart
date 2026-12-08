@@ -6271,11 +6271,12 @@ class _AdminHomePageState extends State<AdminHomePage>
             ),
             const SizedBox(height: 7),
             Text(
-              task.projectKey == 'BARQ'
-                  ? 'المشروع: برق'
-                  : task.projectKey == 'BARQ_ADMIN'
-                      ? 'المشروع: BARQ Admin'
-                      : 'المشروع: غير محدد — يلزم الإسناد',
+              (task.projectKey == 'BARQ'
+                      ? 'المشروع: برق'
+                      : task.projectKey == 'BARQ_ADMIN'
+                          ? 'المشروع: BARQ Admin'
+                          : 'المشروع: غير محدد — يلزم الإسناد') +
+                  ' • المرحلة: ' + task.projectPhase,
               style: const TextStyle(color: Colors.white54, fontSize: 11),
             ),
             if (task.projectKey == 'UNASSIGNED' && !local) ...[
