@@ -2668,10 +2668,15 @@ class _AdminHomePageState extends State<AdminHomePage>
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
-    final rawProject = (_workspace['currentProject'] ?? 'BARQ').toString();
-    final projectKey = rawProject.toUpperCase() == 'BARQ ADMIN'
-        ? 'BARQ_ADMIN'
-        : rawProject.toUpperCase();
+    final projectKey = workspaceProjectKey(_workspace);
+    if (projectKey.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('اختر المشروع الحالي أولًا')),
+        );
+      }
+      return;
+    }
     final idempotencyKey = DateTime.now().microsecondsSinceEpoch.toString() +
         '-' +
         Random.secure().nextInt(1 << 32).toString();
@@ -6087,10 +6092,118 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Future<void> _changeWorkspacePosition() async {
+    if (_token.isEmpty) return;
+    var selectedProject = workspaceProjectKey(_workspace);
+    if (selectedProject != 'BARQ_ADMIN') selectedProject = 'BARQ';
+    final phaseController =
+        TextEditingController(text: workspacePhaseLabel(_workspace) == 'لم تُحدد المرحلة'
+            ? ''
+            : workspacePhaseLabel(_workspace));
+    try {
+      final selection = await showDialog<Map<String, String>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            backgroundColor: _surface,
+            title: const Text('تغيير مساحة العمل'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: selectedProject,
+                  decoration: const InputDecoration(labelText: 'المشروع'),
+                  items: const [
+                    DropdownMenuItem(value: 'BARQ', child: Text('برق — BARQ')),
+                    DropdownMenuItem(
+                      value: 'BARQ_ADMIN',
+                      child: Text('BARQ Admin'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() {
+                        selectedProject = value;
+                        // Never carry a phase number from one product roadmap to the other.
+                        phaseController.clear();
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phaseController,
+                  decoration: const InputDecoration(
+                    labelText: 'المرحلة الحالية',
+                    hintText: 'مثال: Phase 9 أو Stage 12',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'اكتب رقم/اسم المرحلة التابعة لهذا المشروع فقط. عند التبديل لا تُنقل مرحلة المشروع السابق.',
+                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop({
+                  'project': selectedProject,
+                  'phase': phaseController.text.trim().isEmpty
+                      ? 'غير محددة'
+                      : phaseController.text.trim(),
+                }),
+                child: const Text('حفظ'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || selection == null) return;
+      final version = _workspace['version'];
+      if (version is! num) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر قراءة إصدار مساحة العمل؛ حدّث البيانات')),
+        );
+        return;
+      }
+      final response = await http
+          .patch(
+            Uri.parse(_base + '/v1/workspace'),
+            headers: _headers,
+            body: jsonEncode({
+              'expectedVersion': version.toInt(),
+              'currentProject': selection['project'],
+              'currentPhase': selection['phase'],
+            }),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        await _load();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر حفظ مساحة العمل: HTTP ${response.statusCode}')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر الاتصال لحفظ مساحة العمل')),
+        );
+      }
+    } finally {
+      phaseController.dispose();
+    }
+  }
+
   Widget _workspaceCard() {
-    final project = (_workspace['current_project'] ?? 'BARQ').toString();
-    final phase =
-        (_workspace['current_phase'] ?? 'لم تُحدد المرحلة').toString();
+    final project = workspaceProjectKey(_workspace);
+    final phase = workspacePhaseLabel(_workspace);
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -6114,6 +6227,11 @@ class _AdminHomePageState extends State<AdminHomePage>
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               const Spacer(),
+              IconButton(
+                tooltip: 'تغيير المشروع والمرحلة',
+                onPressed: _token.isEmpty ? null : _changeWorkspacePosition,
+                icon: const Icon(Icons.edit_outlined, color: _gold),
+              ),
               Icon(
                 _online ? Icons.cloud_done : Icons.cloud_off,
                 color: _online ? const Color(0xFF6DD6A4) : Colors.white60,
@@ -6201,7 +6319,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       );
 
   Future<void> _assignTaskToCurrentProject(AdminTask task) async {
-    final projectKey = (_workspace['currentProject'] ?? '').toString();
+    final projectKey = workspaceProjectKey(_workspace);
     if (projectKey.isEmpty ||
         task.projectKey != 'UNASSIGNED' ||
         _token.isEmpty) {
