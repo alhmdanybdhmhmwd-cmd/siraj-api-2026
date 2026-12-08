@@ -55,9 +55,12 @@ function extractTargetPaths(summary) {
   return [...new Set(candidates.map(path => path.replace(/[.,;:)]+$/g, "")))].slice(0, 5);
 }
 
-async function loadTrustedSourceFiles(paths, fetchImpl) {
+async function loadTrustedSourceFiles(paths, fetchImpl, revision = BASE_BRANCH) {
+  if (typeof revision !== "string" || (!/^[a-f0-9]{40}$/i.test(revision) && revision !== BASE_BRANCH)) {
+    return fail("guardian_repair_source_revision_invalid");
+  }
   const loaded = await Promise.all(paths.map(async path => {
-    const url = "https://raw.githubusercontent.com/" + REPOSITORY + "/" + BASE_BRANCH + "/" +
+    const url = "https://raw.githubusercontent.com/" + REPOSITORY + "/" + revision + "/" +
       path.split("/").map(encodeURIComponent).join("/");
     let response;
     try {
@@ -211,6 +214,7 @@ export async function generateGuardianRepairProposal({
   }
 
   let targetPaths = extractTargetPaths(diagnosis.summary);
+  let sourceRevision = BASE_BRANCH;
   if (targetPaths.length) {
     const pathCheck = validateGuardianRepairRequest({
       projectKey: diagnosis.projectKey,
@@ -223,9 +227,10 @@ export async function generateGuardianRepairProposal({
     const selected = await chooseProjectSourcePaths({ provider, model, diagnosis, fetchImpl, timeoutMs });
     if (!selected.ok) return selected;
     targetPaths = selected.paths;
+    sourceRevision = selected.sourceCommit;
   }
 
-  const source = await loadTrustedSourceFiles(targetPaths, fetchImpl);
+  const source = await loadTrustedSourceFiles(targetPaths, fetchImpl, sourceRevision);
   if (!source.ok) return source;
 
   const controller = new AbortController();
