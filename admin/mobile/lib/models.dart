@@ -6,6 +6,8 @@ class AdminTask {
     this.description = '',
     this.nextAction = '',
     this.priority = 'normal',
+    this.projectKey = 'UNASSIGNED',
+    this.projectPhase = 'not set',
     this.checkpointVersion = 0,
   });
 
@@ -15,6 +17,8 @@ class AdminTask {
   final String description;
   final String nextAction;
   final String priority;
+  final String projectKey;
+  final String projectPhase;
   final int checkpointVersion;
 
   factory AdminTask.fromJson(Map<String, dynamic> json) => AdminTask(
@@ -25,6 +29,8 @@ class AdminTask {
         nextAction:
             (json['next_action'] ?? json['nextAction'] ?? '').toString(),
         priority: (json['priority'] ?? 'normal').toString(),
+        projectKey: (json['projectKey'] ?? json['project_key'] ?? 'UNASSIGNED').toString(),
+        projectPhase: (json['projectPhase'] ?? json['project_phase'] ?? 'not set').toString(),
         checkpointVersion: (json['checkpoint_version'] ??
             json['checkpointVersion'] ??
             0) as int,
@@ -37,6 +43,8 @@ class AdminTask {
         'description': description,
         'next_action': nextAction,
         'priority': priority,
+        'projectKey': projectKey,
+        'projectPhase': projectPhase,
         'checkpoint_version': checkpointVersion,
       };
 }
