@@ -105,7 +105,7 @@ test("Guardian creates repair branches only from the trusted base ref", async ()
       ref: "refs/heads/feat/barq-railway-ops-2026-12-06",
       object: { type: "commit", sha: SHA }
     });
-    return jsonResponse({ ref: "refs/heads/barq-brain/repair/fix-chat-sync", object: { sha: SHA } }, 201);
+    return jsonResponse({ ref: "refs/heads/barq-brain/repair/admin/fix-chat-sync", object: { sha: SHA } }, 201);
   };
   const result = await createGuardianRepairBranch(env, "fix-chat-sync", "BARQ Admin", fetchImpl, NOW);
   assert.deepEqual(result, {
@@ -129,7 +129,7 @@ test("Guardian refuses stale branch heads before creating any repair commit", as
     }, 201);
     writeCalls++;
     return jsonResponse({
-      ref: "refs/heads/barq-brain/repair/fix-chat-sync",
+      ref: "refs/heads/barq-brain/repair/admin/fix-chat-sync",
       object: { type: "commit", sha: "b".repeat(40) }
     });
   };
@@ -177,12 +177,12 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
             object: { type: "commit", sha: SHA }
           })
         : jsonResponse({
-            ref: "refs/heads/barq-brain/repair/fix-chat-sync",
+            ref: "refs/heads/barq-brain/repair/admin/fix-chat-sync",
             object: { type: "commit", sha: expectedHead }
           });
     }
     if (target.endsWith("/git/refs") && options.method === "POST") {
-      return jsonResponse({ ref: "refs/heads/barq-brain/repair/fix-chat-sync" }, 201);
+      return jsonResponse({ ref: "refs/heads/barq-brain/repair/admin/fix-chat-sync" }, 201);
     }
     if (target.includes("/git/ref/heads/") && options.method === "PATCH") {
       return jsonResponse({ object: { sha: commitSha } });
