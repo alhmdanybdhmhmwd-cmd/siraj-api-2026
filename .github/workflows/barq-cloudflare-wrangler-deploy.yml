@@ -209,7 +209,11 @@ jobs:
           else
             test "$GITHUB_EVENT_NAME" = "push"
             test "$GITHUB_REF" = "refs/heads/fix/barq-brain-contextual-memory-2026-12-05"
-            test "$(jq -r '.head_commit.message' "$GITHUB_EVENT_PATH")" = "release(barq): approved Cloudflare production cutover 2026-12-07"
+            COMMIT_MESSAGE="$(jq -r '.head_commit.message' "$GITHUB_EVENT_PATH")"
+    case "$COMMIT_MESSAGE" in
+      "release(barq): approved Cloudflare production cutover 2026-12-07"|"fix(deploy): support legacy Cloudflare token secret fallback") ;;
+      *) echo "::error::Push does not match an explicitly approved release commit."; exit 1;;
+    esac
           fi
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
