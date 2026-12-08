@@ -3669,9 +3669,10 @@ async function handle(request, env) {
     if (!body || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 1) {
       return response({ error: "invalid_expected_version" }, 400, allowedOrigin);
     }
-    const currentProject = typeof body.currentProject === "string" ? body.currentProject.trim() : "";
+    const currentProjectInput = typeof body.currentProject === "string" ? body.currentProject.trim() : "";
+    const currentProject = normalizeKnowledgeProject(currentProjectInput);
     const currentPhase = typeof body.currentPhase === "string" ? body.currentPhase.trim() : "";
-    if (!currentProject || currentProject.length > 100 || !currentPhase || currentPhase.length > 100) {
+    if (!currentProject || !currentPhase || currentPhase.length > 100) {
       return response({ error: "invalid_workspace_position" }, 400, allowedOrigin);
     }
     const updated = await env.ADMIN_DB.prepare(`
