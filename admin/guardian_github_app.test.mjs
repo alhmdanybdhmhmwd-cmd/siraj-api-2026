@@ -93,6 +93,31 @@ test("GitHub App JWT is short-lived and uses the configured App ID", async () =>
   assert.ok(signature.length > 100);
 });
 
+test("Guardian requires the approved source revision to still be the current base", async () => {
+  const env = await appEnv();
+  let branchCreated = false;
+  const result = await createGuardianRepairBranch(env, "stale-repair", "BARQ Admin", SHA,
+    async (url, options = {}) => {
+      const target = String(url);
+      if (target.includes("/access_tokens")) {
+        return jsonResponse({
+          token: "ghs_" + "z".repeat(40),
+          expires_at: new Date(NOW + 3600000).toISOString()
+        }, 201);
+      }
+      if (target.includes("/git/ref/heads/")) {
+        return jsonResponse({
+          ref: "refs/heads/feat/barq-railway-ops-2026-12-06",
+          object: { type: "commit", sha: "b".repeat(40) }
+        });
+      }
+      if (target.endsWith("/git/refs") && options.method === "POST") branchCreated = true;
+      throw new Error("unexpected_github_request");
+    }, NOW);
+  assert.equal(result.reasonCode, "guardian_repair_base_changed_reapprove");
+  assert.equal(branchCreated, false);
+});
+
 test("Guardian creates repair branches only from the trusted base ref", async () => {
   const env = await appEnv();
   const calls = [];
