@@ -160,7 +160,7 @@ export async function verifyGuardianBranchCi(fetchImpl = fetch, token = null) {
 // provide a commit SHA or substitute CI evidence.
 export async function verifyGuardianRepairBranchCi(branch, fetchImpl = fetch, token = null) {
   if (typeof branch !== "string" ||
-      !/^barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(branch)) {
+      !/^(?:barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}|barq-brain\/repair\/[a-z0-9]+(?:-[a-z0-9]+){0,5})$/.test(branch)) {
     return failure("github_ci_invalid_repair_branch");
   }
   const refResponse = await githubJson(fetchImpl,
