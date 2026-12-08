@@ -1727,6 +1727,7 @@ async function handle(request, env) {
         : [];
       const validatedTargetFiles = targetFileCandidates.length
         ? validateGuardianRepairRequest({
+          projectKey: item.projectKey,
           slug: "diagnosis-source-context",
           expectedHeadSha: "0".repeat(40),
           files: targetFileCandidates
