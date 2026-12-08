@@ -1569,7 +1569,6 @@ test("BARQ Brain preserves the owner's image-analysis-only decision", () => {
 
 test("task knowledge retrieval receives the project pinned to the task", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
-  assert.match(source,
   assert.ok(source.includes('retrieveKnowledgeForTask(env, payload.workspaceId, task.title + " " + task.description, task.project_key)'));
   assert.ok(source.includes("current_project: task.project_key"));
   assert.ok(source.includes("current_phase: task.project_phase"));
