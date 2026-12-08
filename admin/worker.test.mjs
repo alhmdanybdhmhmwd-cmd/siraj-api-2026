@@ -1342,11 +1342,13 @@ test("idempotency keys cannot be reused for a different task payload", () => {
 test("task input is normalized and bounded", () => {
   assert.deepEqual(validateTaskInput({ title: "  Prepare global launch  ", priority: "high" }), {
     ok: true,
-    value: { title: "Prepare global launch", description: "", priority: "high" }
+    value: { title: "Prepare global launch", description: "", priority: "high", projectKey: null }
   });
   assert.equal(validateTaskInput({ title: " " }).ok, false);
   assert.equal(validateTaskInput({ title: "x".repeat(181) }).ok, false);
   assert.equal(validateTaskInput({ title: "valid", priority: "root" }).error, "invalid_priority");
+  assert.equal(validateTaskInput({ title: "valid", projectKey: "SPARK" }).error, "invalid_project_key");
+  assert.equal(validateTaskInput({ title: "valid", projectKey: "BARQ Admin" }).value.projectKey, "BARQ_ADMIN");
 });
 
 test("only the server worker can mark tasks running or completed", () => {
@@ -2076,7 +2078,9 @@ test("worker crash after claiming a task is recovered after lease expiry without
     lease_owner: null,
     lease_expires_at: null,
     attempt_count: 0,
-    checkpoint_version: 0
+    checkpoint_version: 0,
+    project_key: "BARQ_ADMIN",
+    project_phase: "phase-4"
   };
   let failFirstTaskRead = true;
   let aiCalls = 0;
@@ -2105,7 +2109,7 @@ test("worker crash after claiming a task is recovered after lease expiry without
               if (sql.includes("SELECT status, lease_expires_at FROM admin_tasks")) {
                 return { status: task.status, lease_expires_at: task.lease_expires_at };
               }
-              if (sql.includes("SELECT id, title, description, checkpoint_version, attempt_count")) {
+              if (sql.includes("SELECT id, title, description, checkpoint_version, attempt_count, project_key, project_phase")) {
                 if (failFirstTaskRead) {
                   failFirstTaskRead = false;
                   throw new Error("simulated_worker_crash_after_lease_claim");
@@ -2179,7 +2183,9 @@ test("stale worker cannot overwrite a task after a newer lease owner completes",
     lease_expires_at: null,
     attempt_count: 0,
     checkpoint_version: 0,
-    last_checkpoint_id: null
+    last_checkpoint_id: null,
+    project_key: "BARQ_ADMIN",
+    project_phase: "phase-4"
   };
   let aiCalls = 0;
   let signalFirstAiStarted;
