@@ -5,12 +5,12 @@ const REPAIR_PREFIX = "barq-brain/repair/";
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 64 * 1024;
 const ALLOWED_ROOTS = new Set(["admin", "android", "src", "test", "lib", "packages", "mobile", "api", "server"]);
-const ALLOWED_SOURCE_EXTENSION = /\\.(?:js|mjs|ts|tsx|jsx|dart|py|md|mdx)$/i;
-const PROTECTED_REPAIR_PATH = /(^|\\/)(?:migrations|node_modules|vendor|build|dist|coverage|\\.git|\\.github|secrets?|credentials?)(\\/|$)|(^|\\/)(?:\\.env(?:\\..*)?|package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock|gradle-wrapper\\.properties|google-services\\.json|firebase-admin[^/]*|service-account[^/]*)$/i;
+const ALLOWED_SOURCE_EXTENSION = /\.(?:js|mjs|ts|tsx|jsx|dart|py|md|mdx)$/i;
+const PROTECTED_REPAIR_PATH = /(^|\/)(?:migrations|node_modules|vendor|build|dist|coverage|\.git|\.github|secrets?|credentials?)(\/|$)|(^|\/)(?:\.env(?:\..*)?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|gradle-wrapper\.properties|google-services\.json|firebase-admin[^/]*|service-account[^/]*)$/i;
 
 export function isAllowedGuardianRepairPath(path) {
   if (typeof path !== "string" || !path || path.length > 200 ||
-      /[\\x00-\\x1f\\x7f]/.test(path) || path.includes("\\\\") ||
+      /[\x00-\x1f\x7f]/.test(path) || path.includes("\\") ||
       path.startsWith("/")) return false;
   const segments = path.split("/");
   if (segments.some(segment => !segment || segment === "." || segment === ".." || segment.startsWith("."))) return false;
