@@ -1,23 +1,41 @@
-# Siraj API
-Cloudflare Worker backend for Siraj application.
+# BARQ API — Railway Preview
 
-## Recovery-code database migrations
+The active Preview hosting path is a single Railway service running the standalone Node.js API:
 
-The Worker recovery-code endpoints require these additive D1 migrations:
+- Start command: `node node_server.mjs`
+- HTTP entrypoint: `node_server.mjs`
+- Shared BARQ route handler: `src/src/index.js`
+- BARQ Admin is mounted in the same process under `/admin`
+- Database access is provided through the shared libSQL adapter.
 
-- `migrations/0001_recovery_codes.sql`
+The Worker-compatible route module is retained as shared application code hosted by Node.js. Its presence does **not** mean that the active Preview service is deployed as a Cloudflare Worker.
 
-Wrangler is configured to discover them through `migrations_dir = "migrations"`. Before any deployment, review the target database and migration plan. Apply migrations only to a dedicated, isolated development/preview D1 database during testing. Do not apply them to the production `siraj-db` or deploy production without explicit release approval.
+## Cloudflare compatibility files
 
-For a safe preview environment, create a separate D1 database and configure the Preview binding to that database. Never point a preview deployment at the production database. Verify migration status and run integration tests against the isolated database before considering release.
+Wrangler configuration and the Worker source are intentionally retained for legacy isolated testing and fallback compatibility. They are not the Railway service start command. This maintenance change does not delete or rewrite Wrangler configurations, Cloudflare credentials, Railway variables, GitHub credentials, AI-provider keys, owner credentials, or server connection settings.
 
-Recovery codes are generated once, stored as salted SHA-256 digests, expire after 90 days, and are single-use. Attempts are rate-limited by normalized identifier and account. Successful password recovery invalidates prior login sessions. The Android registration, recovery, and code-rotation flows still require end-to-end testing.
+## Railway runtime audit
 
-## Database schema status
+Run:
 
-The recovery-code migration is present, but this repository does not currently include authoritative base migrations for `users`, `friendships`, or `messages`. Review [the database schema audit](docs/database-schema-audit-2026-11-19.md) before attempting D1 integration tests. Do not use the production D1 binding for testing, and do not create a guessed base schema.
+```sh
+npm run audit:runtime-portability
+```
 
+The audit checks that the active start command and Node.js adapter remain wired to the shared BARQ route handler. It also reports the Worker environment reference inventory without reading or printing secret values.
 
-## Production vs Preview migration isolation
+The audit is static: it does not prove live sign-in, Gemini/Groq responses, phone behavior, Tigris access, or successful media uploads.
 
-The default `wrangler.toml` points only to `migrations/production`, which currently contains the additive recovery-code and revoked-session migrations. The broader `migrations/` directory is the isolated Preview/test fixture and must be used only with `wrangler.test.toml` or `wrangler.fallback.test.toml`. It includes Preview-only core-schema and feature fixtures; never point the production Worker at that directory or apply it to `siraj-db`. No production migration has been applied as part of this audit.
+## Database and migration safety
+
+Railway Preview uses libSQL through the Node.js database adapter. Admin migration paths are guarded for Preview and must not be enabled in Production without a separately approved release plan. Do not point Preview at a production database.
+
+The older Cloudflare D1 migration instructions and Wrangler fixtures apply only to the retained legacy Worker setup; they are not instructions for operating the active Railway service.
+
+## Media storage
+
+The shared route implementation retains the S3-compatible/Tigris adapter. Successful remote upload and cleanup still depend on valid storage credentials being present in the runtime. A passing static audit or Railway health check does not prove that those credentials are configured or that media upload works.
+
+## Release controls
+
+Do not merge a maintenance branch, change Railway service settings, rotate credentials, run production migrations, or deploy Production without explicit approval.
