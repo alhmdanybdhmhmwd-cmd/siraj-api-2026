@@ -705,6 +705,7 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   const system = messages[0].content;
   assert.match(system, /admin-foundation \(workspace label only; not a numbered roadmap stage\)/);
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
+  assert.match(system, /historical stage notes below were last reconciled 2026-12-05 and are not live CI/);
   assert.match(system, /fc59ba17-f43f-4431-aae3-f1fb915b83d5/);
   assert.match(system, /1d101101449c5ef4f4f1690a1c79ef1516c9c434/);
   assert.match(system, /completed SUCCESS/);
@@ -744,7 +745,7 @@ test("BARQ Brain records the current Railway checkpoint and preserves PR51 as hi
   assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /stale PR50 deployment details/);
   assert.match(system, /did not pass accuracy acceptance/);
-  assert.match(system, /transcription-table and media-storage cleanup issues remain diagnosed but unresolved/);
+  assert.match(system, /optional transcription_rate_limits table and missing Tigris storage credentials were diagnosed as unresolved at that historical checkpoint/);
   assert.match(system, /latest verified deployment is the 2026-12-08 Railway deployment/);
   assert.doesNotMatch(system, /PR50 is the latest verified BARQ Admin Preview deployment/);
 });
@@ -788,7 +789,7 @@ test("BARQ Brain treats owner recap and next-step wording as explicit progress i
     []
   );
   assert.match(recap[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
-  assert.match(recap[0].content, /Historical checkpoint (2026-12-05): PR51 deployment/);
+  assert.match(recap[0].content, /Historical checkpoint \\(2026-12-05\\): PR51 deployment/);
   assert.match(recap[0].content, /one actual post-PR51 Brain conversation test/i);
   assert.match(recap[0].content, /did not pass accuracy acceptance/);
 
@@ -893,7 +894,7 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /exposed factual-accuracy defects/);
   assert.match(system, /did not pass accuracy acceptance/);
-  assert.match(system, /cleanup issues remain diagnosed but unresolved/);
+  assert.match(system, /diagnosed as unresolved at that historical checkpoint/);
   assert.doesNotMatch(system, /For the 2026-12-04 PR48 checkpoint/);
 });
 
