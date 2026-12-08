@@ -89,35 +89,41 @@ async function loadTrustedSourceFiles(paths, fetchImpl, revision = BASE_BRANCH) 
   return { ok: true, files };
 }
 
-async function listProjectSourcePaths(projectKey, fetchImpl) {
+async function resolveTrustedBaseCommit(fetchImpl) {
   const headers = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "BARQ-Guardian"
   };
-  let branchResponse;
+  let response;
   try {
-    branchResponse = await fetchImpl(
+    response = await fetchImpl(
       "https://api.github.com/repos/" + REPOSITORY + "/branches/" + encodeURIComponent(BASE_BRANCH),
       { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(8000) }
     );
   } catch {
-    return fail("guardian_repair_repository_tree_unavailable");
+    return fail("guardian_repair_base_revision_unavailable");
   }
-  if (!branchResponse?.ok) return fail("guardian_repair_repository_tree_unavailable");
+  if (!response?.ok) return fail("guardian_repair_base_revision_unavailable");
   let branch;
-  try { branch = await branchResponse.json(); }
-  catch { return fail("guardian_repair_repository_tree_invalid"); }
+  try { branch = await response.json(); }
+  catch { return fail("guardian_repair_base_revision_invalid"); }
   const commitSha = branch?.commit?.sha;
   const treeSha = branch?.commit?.commit?.tree?.sha;
   if (!/^[a-f0-9]{40}$/i.test(commitSha || "") || !/^[a-f0-9]{40}$/i.test(treeSha || "")) {
-    return fail("guardian_repair_repository_tree_invalid");
+    return fail("guardian_repair_base_revision_invalid");
   }
+  return { ok: true, commitSha: commitSha.toLowerCase(), treeSha: treeSha.toLowerCase(), headers };
+}
+
+async function listProjectSourcePaths(projectKey, fetchImpl) {
+  const base = await resolveTrustedBaseCommit(fetchImpl);
+  if (!base.ok) return fail("guardian_repair_repository_tree_unavailable");
   let treeResponse;
   try {
     treeResponse = await fetchImpl(
-      "https://api.github.com/repos/" + REPOSITORY + "/git/trees/" + treeSha + "?recursive=1",
-      { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(10000) }
+      "https://api.github.com/repos/" + REPOSITORY + "/git/trees/" + base.treeSha + "?recursive=1",
+      { method: "GET", headers: base.headers, redirect: "error", signal: AbortSignal.timeout(10000) }
     );
   } catch {
     return fail("guardian_repair_repository_tree_unavailable");
@@ -135,7 +141,7 @@ async function listProjectSourcePaths(projectKey, fetchImpl) {
     .map(entry => entry.path)
     .sort();
   if (!paths.length) return fail("guardian_repair_target_file_missing_or_disallowed");
-  return { ok: true, commitSha: commitSha.toLowerCase(), paths };
+  return { ok: true, commitSha: base.commitSha, paths };
 }
 
 function rankCandidatePaths(paths, summary) {
