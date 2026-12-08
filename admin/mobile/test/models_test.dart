@@ -64,19 +64,30 @@ void main() {
     },
   );
 
-  test('workspace phase value is safe to persist when the API omits a phase', () {
-    expect(workspacePhaseValue({'current_phase': 'Stage 12'}), 'Stage 12');
-    expect(workspacePhaseValue({}), 'غير محددة');
-  });
+  test(
+    'workspace phase value is safe to persist when the API omits a phase',
+    () {
+      expect(workspacePhaseValue({'current_phase': 'Stage 12'}), 'Stage 12');
+      expect(workspacePhaseValue({}), 'غير محددة');
+    },
+  );
 
-  test('workspace project and phase accept API snake_case and camelCase fields', () {
-    expect(workspaceProjectKey({'current_project': 'BARQ_ADMIN'}), 'BARQ_ADMIN');
-    expect(workspaceProjectKey({'currentProject': 'BARQ Admin'}), 'BARQ_ADMIN');
-    expect(workspaceProjectKey({'current_project': 'BARQ'}), 'BARQ');
-    expect(workspaceProjectKey({'current_project': 'unknown'}), '');
-    expect(workspacePhaseLabel({'current_phase': 'Phase 9'}), 'Phase 9');
-    expect(workspacePhaseLabel({'currentPhase': 'Stage 12'}), 'Stage 12');
-    expect(workspacePhaseLabel({}), 'لم تُحدد المرحلة');
-  });
-
+  test(
+    'workspace project and phase accept API snake_case and camelCase fields',
+    () {
+      expect(
+        workspaceProjectKey({'current_project': 'BARQ_ADMIN'}),
+        'BARQ_ADMIN',
+      );
+      expect(
+        workspaceProjectKey({'currentProject': 'BARQ Admin'}),
+        'BARQ_ADMIN',
+      );
+      expect(workspaceProjectKey({'current_project': 'BARQ'}), 'BARQ');
+      expect(workspaceProjectKey({'current_project': 'unknown'}), '');
+      expect(workspacePhaseLabel({'current_phase': 'Phase 9'}), 'Phase 9');
+      expect(workspacePhaseLabel({'currentPhase': 'Stage 12'}), 'Stage 12');
+      expect(workspacePhaseLabel({}), 'لم تُحدد المرحلة');
+    },
+  );
 }
