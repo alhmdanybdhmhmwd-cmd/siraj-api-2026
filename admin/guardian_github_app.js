@@ -4,17 +4,20 @@ const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
 const REPAIR_PREFIX = "barq-brain/repair/";
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 64 * 1024;
-const ALLOWED_ROOTS = new Set(["admin", "android", "src", "test", "lib", "packages", "mobile", "api", "server"]);
+const PROJECT_ROOTS = {
+  "BARQ": new Set(["android", "api", "src", "test"]),
+  "BARQ Admin": new Set(["admin"])
+};
 const ALLOWED_SOURCE_EXTENSION = /\.(?:js|mjs|ts|tsx|jsx|dart|py|md|mdx)$/i;
 const PROTECTED_REPAIR_PATH = /(^|\/)(?:migrations|node_modules|vendor|build|dist|coverage|\.git|\.github|secrets?|credentials?)(\/|$)|(^|\/)(?:\.env(?:\..*)?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|gradle-wrapper\.properties|google-services\.json|firebase-admin[^/]*|service-account[^/]*)$/i;
 
-export function isAllowedGuardianRepairPath(path) {
-  if (typeof path !== "string" || !path || path.length > 200 ||
+export function isAllowedGuardianRepairPath(path, projectKey) {
+  const allowedRoots = PROJECT_ROOTS[projectKey];\n  if (!allowedRoots || typeof path !== "string" || !path || path.length > 200 ||
       /[\x00-\x1f\x7f]/.test(path) || path.includes("\\") ||
       path.startsWith("/")) return false;
   const segments = path.split("/");
   if (segments.some(segment => !segment || segment === "." || segment === ".." || segment.startsWith("."))) return false;
-  if (!ALLOWED_ROOTS.has(segments[0]) || PROTECTED_REPAIR_PATH.test(path) ||
+  if (!allowedRoots.has(segments[0]) || PROTECTED_REPAIR_PATH.test(path) ||
       !ALLOWED_SOURCE_EXTENSION.test(path)) return false;
   const filename = segments[segments.length - 1];
   if (/google-services|firebase-admin|service-account|credentials|secrets?/i.test(filename)) return false;
@@ -70,7 +73,7 @@ function validAppConfig(env) {
 export function validateGuardianRepairRequest(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       typeof input.slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(input.slug) ||
-      typeof input.expectedHeadSha !== "string" || !/^[a-f0-9]{40}$/i.test(input.expectedHeadSha) ||
+      !Object.hasOwn(PROJECT_ROOTS, input.projectKey) ||\n      typeof input.expectedHeadSha !== "string" || !/^[a-f0-9]{40}$/i.test(input.expectedHeadSha) ||
       !Array.isArray(input.files) || input.files.length < 1 || input.files.length > MAX_FILES) {
     return fail("guardian_repair_invalid_request");
   }
@@ -78,7 +81,7 @@ export function validateGuardianRepairRequest(input) {
   const files = [];
   for (const file of input.files) {
     if (!file || typeof file !== "object" || typeof file.path !== "string" ||
-        !isAllowedGuardianRepairPath(file.path) || seen.has(file.path) ||
+        !isAllowedGuardianRepairPath(file.path, input.projectKey) || seen.has(file.path) ||
         typeof file.content !== "string" || new TextEncoder().encode(file.content).byteLength > MAX_FILE_BYTES) {
       return fail("guardian_repair_path_or_content_not_allowed");
     }
