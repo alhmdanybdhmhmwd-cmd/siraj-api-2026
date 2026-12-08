@@ -335,7 +335,8 @@ export function idempotentTaskMatches(existing, requested) {
   return Boolean(existing && requested &&
     existing.title === requested.title &&
     (existing.description || "") === requested.description &&
-    existing.priority === requested.priority);
+    existing.priority === requested.priority &&
+    (!requested.projectKey || existing.project_key === requested.projectKey));
 }
 
 export function validateTaskInput(value) {
@@ -345,13 +346,15 @@ export function validateTaskInput(value) {
   const title = typeof value.title === "string" ? value.title.trim() : "";
   const description = typeof value.description === "string" ? value.description.trim() : "";
   const priority = value.priority ?? "normal";
+  const projectKey = value.projectKey == null ? null : normalizeKnowledgeProject(value.projectKey);
+  if (value.projectKey != null && !projectKey) return { ok: false, error: "invalid_project_key" };
   if (!title || title.length > 180 || description.length > 8000) {
     return { ok: false, error: "invalid_task_text" };
   }
   if (!["low", "normal", "high", "urgent"].includes(priority)) {
     return { ok: false, error: "invalid_priority" };
   }
-  return { ok: true, value: { title, description, priority } };
+  return { ok: true, value: { title, description, priority, projectKey } };
 }
 
 export function validateVisionInput(value, maxImageBytes = 4 * 1024 * 1024) {
@@ -728,7 +731,7 @@ export async function processAdminTaskMessage(message, env) {
   }
 
   const task = await env.ADMIN_DB.prepare(`
-    SELECT id, title, description, checkpoint_version, attempt_count
+    SELECT id, title, description, checkpoint_version, attempt_count, project_key, project_phase
     FROM admin_tasks WHERE id = ? AND workspace_id = ? AND lease_owner = ?
   `).bind(payload.taskId, payload.workspaceId, leaseId).first();
   const workspace = await env.ADMIN_DB.prepare(`
@@ -751,6 +754,22 @@ export async function processAdminTaskMessage(message, env) {
     return;
   }
 
+  if (!["BARQ", "BARQ_ADMIN"].includes(task.project_key)) {
+    await env.ADMIN_DB.prepare(`
+      UPDATE admin_tasks SET status = 'needs_approval', lease_owner = NULL, lease_expires_at = NULL,
+        next_action = 'Assign this legacy task to BARQ or BARQ Admin before execution',
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND workspace_id = ? AND lease_owner = ? AND status = 'running'
+    `).bind(task.id, payload.workspaceId, leaseId).run();
+    message.ack();
+    return;
+  }
+
+  const taskWorkspace = {
+    ...workspace,
+    current_project: task.project_key,
+    current_phase: task.project_phase || "not set"
+  };
   let heartbeatTimer;
   let leaseLost = false;
   try {
@@ -764,8 +783,8 @@ export async function processAdminTaskMessage(message, env) {
     const aiProvider = getAdminAiProvider(env);
     if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
     const generated = await aiProvider.run(model, {
-      messages: buildAssistantMessages(task, workspace,
-        await retrieveKnowledgeForTask(env, payload.workspaceId, task.title + " " + task.description, workspace.current_project)),
+      messages: buildAssistantMessages(task, taskWorkspace,
+        await retrieveKnowledgeForTask(env, payload.workspaceId, task.title + " " + task.description, task.project_key)),
       max_tokens: 1800
     });
     if (leaseLost) throw new Error("task_lease_lost");
@@ -1199,13 +1218,18 @@ async function audit(env, workspace, actor, eventType, targetType, targetId, det
     eventType, targetType, targetId, JSON.stringify(details)).run();
 }
 
-async function listTasks(env, workspace) {
-  const result = await env.ADMIN_DB.prepare(`
-    SELECT id, title, description, status, priority, checkpoint_version,
+async function listTasks(env, workspace, projectKey = null) {
+  const sql = `
+    SELECT id, title, description, status, priority, project_key AS projectKey,
+      project_phase AS projectPhase, checkpoint_version,
       last_checkpoint_id, next_action, attempt_count, created_at, updated_at
     FROM admin_tasks WHERE workspace_id = ?
-    ORDER BY updated_at DESC LIMIT 100
-  `).bind(workspace).all();
+  ` + (projectKey ? " AND project_key = ?" : "") +
+    " ORDER BY updated_at DESC LIMIT 100";
+  const statement = env.ADMIN_DB.prepare(sql);
+  const result = projectKey
+    ? await statement.bind(workspace, projectKey).all()
+    : await statement.bind(workspace).all();
   return result.results || [];
 }
 
@@ -3393,6 +3417,12 @@ async function handle(request, env) {
 
   if (request.method === "POST" && url.pathname === "/v1/launch/feedback/convert-task") {
     const body = await readJson(request);
+    const projectWorkspace = await env.ADMIN_DB.prepare(
+      "SELECT current_project, current_phase FROM admin_workspaces WHERE id = ?"
+    ).bind(workspace).first();
+    const projectKey = normalizeKnowledgeProject(projectWorkspace?.current_project);
+    if (!projectKey) return response({ error: "project_selection_required" }, 409, allowedOrigin);
+    const projectPhase = String(projectWorkspace?.current_phase || "not set").slice(0, 120);
     const feedbackId = typeof body?.feedbackId === "string" ? body.feedbackId.trim() : "";
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(feedbackId)) {
       return response({ error: "invalid_growth_feedback_id" }, 400, allowedOrigin);
@@ -3408,9 +3438,9 @@ async function handle(request, env) {
       await env.ADMIN_DB.batch([
         env.ADMIN_DB.prepare(`
           INSERT OR IGNORE INTO admin_tasks
-            (id, workspace_id, created_by, title, description, priority, idempotency_key)
-          VALUES (?, ?, ?, ?, ?, 'normal', ?)
-        `).bind(taskId, workspace, actor.subject, "Feedback: " + feedback.title, feedback.details, idempotencyKey),
+            (id, workspace_id, created_by, title, description, priority, idempotency_key, project_key, project_phase)
+          VALUES (?, ?, ?, ?, ?, 'normal', ?, ?, ?)
+        `).bind(taskId, workspace, actor.subject, "Feedback: " + feedback.title, feedback.details, idempotencyKey, projectKey, projectPhase),
         env.ADMIN_DB.prepare(`
           UPDATE admin_growth_feedback
           SET status = 'converted_to_task', updated_by = ?, updated_at = CURRENT_TIMESTAMP
@@ -3427,7 +3457,7 @@ async function handle(request, env) {
         )
       ]);
       const task = await env.ADMIN_DB.prepare(`
-        SELECT id, title, status FROM admin_tasks
+        SELECT id, title, status, project_key AS projectKey, project_phase AS projectPhase FROM admin_tasks
         WHERE workspace_id = ? AND idempotency_key = ?
       `).bind(workspace, idempotencyKey).first();
       return response({ task, feedbackId }, 200, allowedOrigin);
@@ -3650,13 +3680,27 @@ async function handle(request, env) {
   }
 
   if (request.method === "GET" && url.pathname === "/v1/tasks") {
-    return response({ tasks: await listTasks(env, workspace) }, 200, allowedOrigin);
+    const rawProject = url.searchParams.get("project");
+    const projectKey = rawProject == null ? null : normalizeKnowledgeProject(rawProject);
+    if (rawProject != null && !projectKey) return response({ error: "invalid_project_key" }, 400, allowedOrigin);
+    return response({ tasks: await listTasks(env, workspace, projectKey) }, 200, allowedOrigin);
   }
 
   if (request.method === "POST" && url.pathname === "/v1/tasks") {
     const body = await readJson(request);
     const parsed = validateTaskInput(body);
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    const projectWorkspace = await env.ADMIN_DB.prepare(
+      "SELECT current_project, current_phase FROM admin_workspaces WHERE id = ?"
+    ).bind(workspace).first();
+    const workspaceProject = normalizeKnowledgeProject(projectWorkspace?.current_project);
+    if (!workspaceProject) return response({ error: "project_selection_required" }, 409, allowedOrigin);
+    if (parsed.value.projectKey && parsed.value.projectKey !== workspaceProject) {
+      return response({ error: "project_selection_mismatch" }, 409, allowedOrigin);
+    }
+    const projectKey = parsed.value.projectKey || workspaceProject;
+    const projectPhase = String(projectWorkspace?.current_phase || "not set").slice(0, 120);
+    const taskInput = { ...parsed.value, projectKey };
     const conversationId = body?.conversationId == null ? null : body.conversationId;
     if (conversationId !== null) {
       if (typeof conversationId !== "string" || !/^[0-9a-f-]{36}$/i.test(conversationId)) {
@@ -3673,10 +3717,11 @@ async function handle(request, env) {
     const idempotencyKey = idempotency.value;
     try {
       await env.ADMIN_DB.prepare(`
-        INSERT INTO admin_tasks (id, workspace_id, created_by, title, description, priority, idempotency_key)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO admin_tasks
+          (id, workspace_id, created_by, title, description, priority, idempotency_key, project_key, project_phase)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(id, workspace, actor.subject, parsed.value.title, parsed.value.description,
-        parsed.value.priority, idempotencyKey).run();
+        parsed.value.priority, idempotencyKey, projectKey, projectPhase).run();
     } catch (error) {
       if (idempotencyKey) {
         const existing = await env.ADMIN_DB.prepare(
@@ -3716,9 +3761,9 @@ async function handle(request, env) {
       ).bind(conversationId, workspace).run();
     }
     await audit(env, workspace, actor, "task.created", "task", id,
-      { priority: parsed.value.priority, conversationId });
+      { priority: parsed.value.priority, conversationId, projectKey, projectPhase });
     const task = await env.ADMIN_DB.prepare(
-      "SELECT id, title, description, status, priority, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = ? AND workspace_id = ?"
+      "SELECT id, title, description, status, priority, project_key AS projectKey, project_phase AS projectPhase, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = ? AND workspace_id = ?"
     ).bind(id, workspace).first();
     let dispatched = false;
     if (env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
