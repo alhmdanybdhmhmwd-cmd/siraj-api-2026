@@ -1421,6 +1421,30 @@ test("BARQ Brain prompts include current workspace context and no execution auth
   assert.match(messages[0].content, /owner explicitly approved Google OIDC with Authorization Code \+ PKCE/);
 });
 
+test("BARQ Brain follows the latest message language and provides consultation without execution authority", () => {
+  const arabic = buildAssistantMessages(
+    { title: "استشرني في خطة تطوير", description: "أريد خطة عملية مع المخاطر والخطوات" },
+    { current_project: "BARQ Admin", current_phase: "5" },
+    []
+  );
+  assert.match(arabic[0].content, /language of the latest user message/);
+  assert.match(arabic[0].content, /use Arabic when the latest message is Arabic/);
+  assert.match(arabic[0].content, /follow a clear language switch immediately/);
+  assert.match(arabic[0].content, /practical advisor/);
+  assert.match(arabic[0].content, /compare only materially different approaches/);
+  assert.match(arabic[0].content, /sequenced steps with risks and verification gates/);
+  assert.match(arabic[0].content, /planning request never grants permission/);
+
+  const english = buildAssistantMessages(
+    { title: "Consult on the next release", description: "Give me a practical plan and risks" },
+    { current_project: "BARQ Admin", current_phase: "5" },
+    []
+  );
+  assert.match(english[0].content, /use English when it is English/);
+  assert.match(english[0].content, /Separate advice and plans from execution/);
+  assert.match(english[0].content, /no authority to publish/);
+});
+
 test("vision requests accept bounded JPEG PNG and WebP data URLs only", () => {
   const valid = validateVisionInput({
     prompt: "What is in this picture?",
