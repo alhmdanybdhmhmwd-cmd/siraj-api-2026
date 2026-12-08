@@ -2619,6 +2619,12 @@ class _AdminHomePageState extends State<AdminHomePage>
       final remaining = await retryOutboxDrafts(
         pending,
         (item) async {
+          final pendingProject = (item['projectKey'] ?? 'UNASSIGNED').toString();
+          if (pendingProject != 'UNASSIGNED' &&
+              pendingProject != workspaceProjectKey(_workspace)) {
+            // Keep this draft until the owner returns to its original project.
+            return false;
+          }
           Future<http.Response> sendPendingTask() => http
               .post(
                 Uri.parse(_base + '/v1/tasks'),
@@ -2630,7 +2636,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                   'title': item['title'],
                   'description': item['description'],
                   'priority': item['priority'] ?? 'normal',
-                  'projectKey': item['projectKey'] ?? 'UNASSIGNED',
+                          'projectKey': item['projectKey'] ?? 'UNASSIGNED',
+                  'projectPhase': item['projectPhase'] ?? 'غير محددة',
                 }),
               )
               .timeout(const Duration(seconds: 18));
@@ -2685,6 +2692,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       'description': description.trim(),
       'priority': 'normal',
       'projectKey': projectKey,
+      'projectPhase': workspacePhaseValue(_workspace),
       'idempotencyKey': idempotencyKey,
     };
     String? deliveryIssue;
@@ -2699,6 +2707,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 'description': description.trim(),
                 'priority': 'normal',
                 'projectKey': projectKey,
+                'projectPhase': workspacePhaseValue(_workspace),
               }),
             )
             .timeout(const Duration(seconds: 18));
@@ -2741,7 +2750,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             description: description.trim(),
             status: 'draft_offline',
             projectKey: projectKey,
-            projectPhase: (_workspace['currentPhase'] ?? 'not set').toString(),
+            projectPhase: workspacePhaseValue(_workspace),
             nextAction: 'سيتم الإرسال عند عودة الاتصال',
           ),
           ..._tasks,
