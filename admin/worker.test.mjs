@@ -2219,8 +2219,8 @@ test("worker crash after claiming a task is recovered after lease expiry without
     ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },
       async run(_model, options) {
         aiCalls += 1;
-        assert.match(options.messages[0].content, /Workspace project: BARQ/);
-        assert.match(options.messages[0].content, /Current phase: phase-9/);
+        assert.match(options.messages[1].content, /Workspace project: BARQ/);
+        assert.match(options.messages[1].content, /Current phase: phase-9/);
         return { response: "Recovered once after the expired lease." };
       }
     }
