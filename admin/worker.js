@@ -3728,13 +3728,19 @@ async function handle(request, env) {
     const idempotency = validateIdempotencyKey(request.headers.get("X-Idempotency-Key"));
     if (!idempotency.ok) return response({ error: idempotency.error }, 400, allowedOrigin);
     const idempotencyKey = idempotency.value;
+    const initialTaskStatus = projectKey === "UNASSIGNED" ? "needs_approval" : "queued";
+    const initialNextAction = projectKey === "UNASSIGNED"
+      ? "Assign this legacy offline task to BARQ or BARQ Admin before execution"
+      : "";
     try {
       await env.ADMIN_DB.prepare(`
         INSERT INTO admin_tasks
-          (id, workspace_id, created_by, title, description, priority, idempotency_key, project_key, project_phase)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (id, workspace_id, created_by, title, description, priority, idempotency_key,
+           project_key, project_phase, status, next_action)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(id, workspace, actor.subject, parsed.value.title, parsed.value.description,
-        parsed.value.priority, idempotencyKey, projectKey, projectPhase).run();
+        parsed.value.priority, idempotencyKey, projectKey, projectPhase,
+        initialTaskStatus, initialNextAction).run();
     } catch (error) {
       if (idempotencyKey) {
         const existing = await env.ADMIN_DB.prepare(
@@ -3779,11 +3785,12 @@ async function handle(request, env) {
       "SELECT id, title, description, status, priority, project_key AS projectKey, project_phase AS projectPhase, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = ? AND workspace_id = ?"
     ).bind(id, workspace).first();
     let dispatched = false;
-    if (env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
+    if (projectKey !== "UNASSIGNED" && env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
       await env.ADMIN_TASK_QUEUE.send({ taskId: id, workspaceId: workspace });
       dispatched = true;
     }
-    return response({ task, conversationId, execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 201, allowedOrigin);
+    return response({ task, conversationId, execution: dispatched ? "queued_for_server_worker" :
+      projectKey === "UNASSIGNED" ? "waiting_for_project_assignment" : "persisted_waiting_for_queue" }, 201, allowedOrigin);
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/conversations") {
