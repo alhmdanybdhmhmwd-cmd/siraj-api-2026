@@ -1858,7 +1858,7 @@ test("knowledge project selection is canonical and fails closed for unknown valu
   ), true);
 });
 
-test("knowledge sources remain isolated by selected project with only owner context shared", () => {
+test("knowledge sources remain isolated by selected project with only approved owner references shared", () => {
   assert.equal(knowledgeProjectScope("owner/repo/admin/worker.js"), "BARQ_ADMIN");
   assert.equal(knowledgeProjectScope("owner/repo/src/api.js"), "BARQ");
   assert.equal(knowledgeProjectScope("owner/repo/admin/knowledge/BARQ_OWNER_CONTEXT.md"), "shared");
