@@ -17,7 +17,7 @@ test("real libSQL applies every isolated Preview migration and supports BARQ dat
       .filter(name => name.endsWith(".sql"))
       .sort();
 
-    assert.equal(migrations.length, 17, "all 17 Preview migrations must be exercised");
+    assert.equal(migrations.length, 18, "all 18 Preview migrations must be exercised");
 
     for (const migration of migrations) {
       const sql = readFileSync(join(migrationsDirectory, migration), "utf8");
@@ -36,7 +36,7 @@ test("real libSQL applies every isolated Preview migration and supports BARQ dat
       "users", "friendships", "messages", "group_messages",
       "message_reactions", "pinned_messages", "ephemeral_messages",
       "media_upload_sessions", "media_upload_parts", "media_upload_chunks",
-      "hidden_private_messages", "private_conversation_state"
+      "hidden_private_messages", "private_conversation_state", "barq_mobile_diagnostics"
     ]) {
       assert.ok(tableNames.has(name), `missing migrated table: ${name}`);
     }

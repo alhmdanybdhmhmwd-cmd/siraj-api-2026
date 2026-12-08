@@ -4,9 +4,41 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdminPreviewMigrations, createNodeApiServer, createNodeEnvironment, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
+
+test("standalone startup Guardian probe runs only in Preview and emits a privacy-minimal result", async () => {
+  let calls = 0;
+  const logs = [];
+  const runCheck = async (controller, env) => {
+    calls++;
+    assert.equal(controller.scheduledTime > 0, true);
+    assert.equal(env.BARQ_RUNTIME_ENVIRONMENT, "preview");
+    return [{
+      status: "fulfilled",
+      value: { processed: 1, considered: 1, mobileDiagnosticsAvailable: true, mobileErrorCount: 0 }
+    }];
+  };
+  const skipped = await runPreviewStartupGuardianCheck(
+    { BARQ_RUNTIME_ENVIRONMENT: "production" }, runCheck, { log: (...args) => logs.push(args) }
+  );
+  assert.deepEqual(skipped, { skipped: "not_preview" });
+  assert.equal(calls, 0);
+
+  const results = await runPreviewStartupGuardianCheck(
+    { BARQ_RUNTIME_ENVIRONMENT: "preview" }, runCheck, { log: (...args) => logs.push(args) }
+  );
+  assert.equal(calls, 1);
+  assert.equal(results[0].status, "fulfilled");
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0][0], "BARQ Preview Guardian startup check:");
+  assert.deepEqual(logs[0][1], [{
+    status: "ok", processed: 1, considered: 1,
+    mobileDiagnosticsAvailable: true, mobileErrorCount: 0
+  }]);
+});
+
 
 async function withServer(fetchHandler, run) {
   const server = createNodeApiServer({
@@ -33,8 +65,7 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     await mkdir(migrationDirectory);
     for (const name of [
       "0019_ai_provider_secrets.sql",
-      "0020_brain_gemini_groq_credentials.sql",
-      "0021_remove_legacy_openai_provider.sql"
+      "0020_brain_gemini_groq_credentials.sql"
     ]) {
       const migration = await readFile(
         new URL("../admin/migrations/" + name, import.meta.url),
@@ -44,10 +75,25 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     }
     const first = await applyAdminPreviewMigrations(client, migrationDirectory);
     const second = await applyAdminPreviewMigrations(client, migrationDirectory);
-    assert.equal(first, 3);
-    assert.equal(second, 3);
-    const legacyColumns = await client.execute("PRAGMA table_info(admin_ai_provider_secrets)");
-    assert.equal(legacyColumns.rows.length, 0, "retired OpenAI credential table must be dropped");
+    assert.equal(first, 2);
+    assert.equal(second, 2);
+    await client.execute("INSERT INTO admin_workspaces (id, owner_subject) VALUES ('workspace-legacy', 'owner-legacy')");
+    await client.execute({
+      sql: "INSERT INTO admin_ai_provider_secrets (workspace_id, provider, ciphertext, nonce, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)",
+      args: ["workspace-legacy", "openai_compatible", "legacy-ciphertext", "legacy-nonce", "owner-legacy", "owner-legacy"]
+    });
+    const retirementMigration = await readFile(
+      new URL("../admin/migrations/0021_remove_legacy_openai_provider.sql", import.meta.url),
+      "utf8"
+    );
+    await writeFile(join(migrationDirectory, "0021_remove_legacy_openai_provider.sql"), retirementMigration);
+    const retired = await applyAdminPreviewMigrations(client, migrationDirectory);
+    const repeated = await applyAdminPreviewMigrations(client, migrationDirectory);
+    assert.equal(retired, 3);
+    assert.equal(repeated, 3);
+    const legacy = await client.execute("SELECT ciphertext, nonce FROM admin_ai_provider_secrets WHERE workspace_id = ?", ["workspace-legacy"]);
+    assert.equal(legacy.rows.length, 1, "retired provider credential history must be preserved");
+    assert.equal(legacy.rows[0].ciphertext, "legacy-ciphertext");
     const columns = await client.execute("PRAGMA table_info(admin_ai_provider_credentials)");
     assert.ok(columns.rows.some(row => row.name === "provider"));
     assert.ok(columns.rows.some(row => row.name === "ciphertext"));
@@ -62,6 +108,73 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
     }), /CHECK constraint/i);
   } finally {
     client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("BARQ mobile diagnostics migration creates only the additive diagnostics table and indexes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-mobile-diagnostics-migration-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await client.execute("CREATE TABLE users (id TEXT PRIMARY KEY)");
+    const first = await applyBarqMobileDiagnosticsMigration(client);
+    const second = await applyBarqMobileDiagnosticsMigration(client);
+    assert.deepEqual(first, {
+      applied: true,
+      migration: "0018_barq_mobile_diagnostics.sql"
+    });
+    assert.deepEqual(second, first, "targeted migration must be safe to retry");
+    const table = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'barq_mobile_diagnostics'"
+    );
+    const indexes = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_barq_mobile_diagnostics_received', 'idx_barq_mobile_diagnostics_user_received')"
+    );
+    assert.equal(table.rows.length, 1);
+    assert.equal(indexes.rows.length, 2);
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("BARQ mobile diagnostics migration refuses to run without the BARQ users schema", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-mobile-diagnostics-guard-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await assert.rejects(
+      () => applyBarqMobileDiagnosticsMigration(client),
+      /users schema must exist/
+    );
+    const table = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'barq_mobile_diagnostics'"
+    );
+    assert.equal(table.rows.length, 0);
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("BARQ mobile diagnostics targeted migration is Preview-only", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-mobile-diagnostics-production-"));
+  const env = createNodeEnvironment({
+    LIBSQL_URL: "file:" + join(directory, "production.db"),
+    JWT_SECRET: "isolated-node-admin-production-test-secret",
+    BARQ_MOBILE_DIAGNOSTICS_MIGRATE: "true",
+    BARQ_RUNTIME_ENVIRONMENT: "production"
+  });
+  try {
+    await assert.rejects(
+      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
+      /restricted to isolated Preview/
+    );
+    const table = await env.__databaseClient.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'barq_mobile_diagnostics'"
+    );
+    assert.equal(table.rows.length, 0, "production guard must run before any schema change");
+  } finally {
+    await env.__databaseClient.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
@@ -84,6 +197,7 @@ test("standalone environment requires a database URL and JWT secret", async () =
     JWT_SECRET: "test-secret",
     BARQ_ADMIN_JWT_SECRET: "barq-admin-test-root-secret-32-bytes-minimum",
     BARQ_ADMIN_OWNER_SUBJECT: "owner-subject",
+    GITHUB_APP_CLIENT_ID: "Iv1.test-client-id-0123456789",
     BARQ_ADMIN_AI_API_KEY: "obsolete-openai-key-must-be-ignored",
     OPENAI_API_KEY: "obsolete-openai-key-must-be-ignored",
     BARQ_ADMIN_AI_MODEL: "gpt-4o-mini"
@@ -99,6 +213,25 @@ test("standalone environment requires a database URL and JWT secret", async () =
   assert.equal(await configured.ADMIN_AI.isConfigured(), false,
     "obsolete OpenAI environment keys must not configure BARQ Brain");
   assert.equal(configured.BARQ_ADMIN_AI_MODEL, "gemini-3.8-flash");
+  assert.equal(configured.GITHUB_APP_CLIENT_ID, "Iv1.test-client-id-0123456789",
+    "Local Worker-compatible runtime must expose the public GitHub App Client ID to the Admin Device Flow");
+
+  const previewHealth = createNodeEnvironment({
+    JWT_SECRET: "test-secret",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready"
+  }, { DB: { prepare() {} } });
+  assert.equal(previewHealth.BARQ_API_HEALTH_URL,
+    "https://siraj-api.example.workers.dev/health/ready",
+    "Guardian must receive a readiness URL derived from Cloudflare Worker endpoint");
+
+  const explicitHealth = createNodeEnvironment({
+    JWT_SECRET: "test-secret",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/ready",
+    BARQ_API_HEALTH_URL: "https://siraj-api.example.workers.dev/health/live"
+  }, { DB: { prepare() {} } });
+  assert.equal(explicitHealth.BARQ_API_HEALTH_URL,
+    "https://siraj-api.example.workers.dev/health/live",
+    "An explicit Guardian health target must override the derived default");
 });
 
 test("Node HTTP adapter forwards method, auth, range and binary request body", async () => {
@@ -136,6 +269,63 @@ test("Node HTTP adapter forwards method, auth, range and binary request body", a
   assert.equal(observed.authorization, "Bearer test-token");
   assert.equal(observed.range, "bytes=0-2");
   assert.deepEqual([...observed.body], [4, 5, 6]);
+});
+
+test("Guardian GitHub migration applies only additive device tables and preserves unrelated legacy data", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-guardian-github-migration-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await client.execute("CREATE TABLE admin_workspaces (id TEXT PRIMARY KEY)");
+    await client.execute("CREATE TABLE admin_ai_provider_secrets (id TEXT PRIMARY KEY, ciphertext TEXT)");
+    const result = await applyAdminGuardianGithubMigration(client);
+    assert.deepEqual(result, {
+      applied: true,
+      migration: "0022_guardian_github_device_authorization.sql"
+    });
+    const guardianCredentials = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_guardian_github_credentials'"
+    );
+    const guardianSessions = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_guardian_github_device_sessions'"
+    );
+    const legacy = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_ai_provider_secrets'"
+    );
+    const migrationLedger = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_schema_migrations'"
+    );
+    assert.equal(guardianCredentials.rows.length, 1);
+    assert.equal(guardianSessions.rows.length, 1);
+    assert.equal(legacy.rows.length, 1, "targeted migration must not run unrelated migration 0021");
+    assert.equal(migrationLedger.rows.length, 0, "targeted migration must not mark the full chain as applied");
+    await applyAdminGuardianGithubMigration(client);
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Guardian GitHub targeted migration is Preview-only", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-guardian-github-production-"));
+  const env = createNodeEnvironment({
+    LIBSQL_URL: "file:" + join(directory, "production.db"),
+    JWT_SECRET: "isolated-node-admin-production-test-secret",
+    BARQ_ADMIN_GITHUB_DEVICE_MIGRATE: "true",
+    BARQ_RUNTIME_ENVIRONMENT: "production"
+  });
+  try {
+    await assert.rejects(
+      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
+      /restricted to isolated Preview/
+    );
+    const tables = await env.__databaseClient.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'admin_guardian_github_%'"
+    );
+    assert.equal(tables.rows.length, 0, "production guard must run before any schema change");
+  } finally {
+    await env.__databaseClient.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("standalone adapter preserves HEAD and OPTIONS behavior", async () => {
@@ -200,3 +390,88 @@ test("standalone Node API serves real Worker readiness over a local libSQL datab
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("isolated Preview startup applies Admin migrations and exposes the /admin route", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-"));
+  let instance;
+  try {
+    const env = createNodeEnvironment({
+      LIBSQL_URL: "file:" + join(directory, "barq-admin-test.db"),
+      JWT_SECRET: "isolated-node-admin-test-secret",
+      BARQ_ADMIN_AUTO_MIGRATE: "true",
+      BARQ_RUNTIME_ENVIRONMENT: "preview"
+    });
+    instance = await startNodeApiServer({
+      env,
+      port: 0,
+      host: "127.0.0.1",
+      disableScheduler: true,
+      logger: silentLogger
+    });
+    const response = await fetch("http://127.0.0.1:" + instance.port + "/admin/health");
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, service: "barq-admin" });
+    const applied = await env.__databaseClient.execute(
+      "SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name"
+    );
+    assert.equal(applied.rows.length, 24);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0025_cloudflare_approval_execution_claims.sql");
+  } finally {
+    await instance?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("automatic Admin migrations are rejected outside isolated Preview", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-production-"));
+  const env = createNodeEnvironment({
+    LIBSQL_URL: "file:" + join(directory, "barq-admin-production-test.db"),
+    JWT_SECRET: "isolated-node-admin-test-secret",
+    BARQ_ADMIN_AUTO_MIGRATE: "true",
+    BARQ_RUNTIME_ENVIRONMENT: "production"
+  });
+  try {
+    await assert.rejects(
+      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
+      /restricted to isolated Preview/
+    );
+    await assert.rejects(
+      () => env.__databaseClient.execute("SELECT migration_name FROM admin_schema_migrations"),
+      /no such table/i,
+      "production startup guard must reject before creating migration metadata"
+    );
+  } finally {
+    await env.__databaseClient.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview database", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-admin-full-migrations-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    const first = await applyAdminPreviewMigrations(client);
+    const second = await applyAdminPreviewMigrations(client);
+    assert.equal(first, 24);
+    assert.equal(second, 24);
+    const applied = await client.execute("SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name");
+    assert.equal(applied.rows.length, 24);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0025_cloudflare_approval_execution_claims.sql");
+    const cloudflareCredentials = await client.execute("PRAGMA table_info(admin_cloudflare_credentials)");
+    assert.ok(cloudflareCredentials.rows.some(row => row.name === "ciphertext"));
+    assert.ok(cloudflareCredentials.rows.some(row => row.name === "account_id"));
+    const approvalClaims = await client.execute("PRAGMA table_info(admin_cloudflare_approval_claims)");
+    assert.ok(approvalClaims.rows.some(row => row.name === "approval_id"));
+    const credentials = await client.execute("PRAGMA table_info(admin_guardian_github_credentials)");
+    const sessions = await client.execute("PRAGMA table_info(admin_guardian_github_device_sessions)");
+    assert.ok(credentials.rows.some(row => row.name === "ciphertext"));
+    assert.ok(credentials.rows.some(row => row.name === "github_user_id"));
+    assert.ok(sessions.rows.some(row => row.name === "user_code"));
+    assert.ok(sessions.rows.some(row => row.name === "expires_at"));
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+

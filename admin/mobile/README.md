@@ -32,7 +32,7 @@ Arabic RTL Flutter client for the independent BARQ Admin owner workspace.
 
 The Worker validates Google RS256 signatures using Google's published signing keys and checks issuer, audience, expiry, verified email, owner allowlist, and one-time OIDC nonce. The Worker then issues its own session tokens. Google access tokens are not used as Admin API bearer tokens. The opaque refresh token is stored server-side only as a SHA-256 hash and rotated on every refresh; reuse revokes that session. Each API request checks that its session and device are still active. No signing secret belongs in the APK.
 
-The app currently allows the owner to configure the HTTPS Admin API base URL from Settings. Google login remains disabled until the public client ID is supplied at build time and the matching server Preview configuration is installed.
+The app defaults to the public BARQ gateway at `https://siraj-api-2026.vercel.app/api`; the gateway forwards Admin requests to the shared Cloudflare Worker `/admin` namespace. This avoids asking the owner to enter a server URL manually and keeps Cloudflare as the application backend. A different HTTPS gateway can be supplied at build time with `--dart-define=BARQ_ADMIN_API_BASE=...` or changed from the in-app connection settings. Google login remains disabled until the public client ID is supplied at build time and the matching server configuration is installed.
 
 ## Build and test
 

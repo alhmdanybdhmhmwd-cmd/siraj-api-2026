@@ -34,8 +34,6 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.BARQ_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.BARQ_CLOUDFLARE_ACCOUNT_ID }}
       BARQ_PREVIEW_JWT_SECRET: ${{ secrets.BARQ_PREVIEW_JWT_SECRET }}
-      BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID: ${{ secrets.BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID }}
-      BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY: ${{ secrets.BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -60,8 +58,9 @@ jobs:
           assert test["d1_databases"][0]["database_id"] == "5bfada32-4f9b-4edb-85dd-3b3b30ab73b0"
           assert test["d1_databases"][0]["database_id"] != prod["d1_databases"][0]["database_id"]
           assert test["d1_databases"][0]["database_id"] != "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"
-          assert test["vars"]["TIGRIS_BUCKET"] == "barq-preview-media"
-          assert test["vars"]["TIGRIS_BUCKET"] != prod["vars"]["TIGRIS_BUCKET"]
+          assert test["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+          assert test["r2_buckets"][0]["bucket_name"] == "barq-preview-media"
+          assert test["r2_buckets"][0]["bucket_name"] != prod["r2_buckets"][0]["bucket_name"]
           assert test["d1_databases"][0]["migrations_dir"] == "migrations"
           assert prod["d1_databases"][0]["migrations_dir"] == "migrations/production"
           assert "routes" not in test
@@ -70,6 +69,24 @@ jobs:
           print("Preview target guard passed: dedicated Worker + isolated D1/media namespace, no production routes.")
           PY
           npx --yes wrangler@4 whoami
+      - name: Ensure isolated Cloudflare R2 Preview bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets")"
+          echo "$BUCKETS" | jq -e '.success == true' >/dev/null
+          if echo "$BUCKETS" | jq -e '.result | any(.name == "barq-preview-media")' >/dev/null; then
+            echo "Isolated R2 Preview bucket already exists."
+          else
+            curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+              -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data '{"name":"barq-preview-media"}' \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" | jq -e '.success == true' >/dev/null
+            echo "Created isolated R2 Preview bucket."
+          fi
       - name: Apply migrations to the isolated Preview D1 database only
         shell: bash
         run: |
@@ -88,6 +105,9 @@ jobs:
           PY
           npx --yes wrangler@4 d1 migrations apply barq-phase2-test-2026-11-20 --remote --config wrangler.test.toml
 
+      - name: Apply BARQ Admin schema to isolated Preview D1
+        shell: bash
+        run: bash scripts/apply-admin-d1-migrations.sh barq-phase2-test-2026-11-20 wrangler.test.toml
       - name: Deploy isolated Preview Worker
         shell: bash
         run: |
@@ -96,17 +116,6 @@ jobs:
           URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy.log | head -n 1 || true)"
           test -n "$URL"
           echo "BARQ_PREVIEW_URL=$URL" >> "$GITHUB_ENV"
-      - name: Install Preview-only secrets
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf '%s' "$BARQ_PREVIEW_JWT_SECRET" | npx --yes wrangler@4 secret put JWT_SECRET --config wrangler.test.toml
-          if [ -n "$BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID" ] && [ -n "$BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY" ]; then
-            printf '%s' "$BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID" | npx --yes wrangler@4 secret put TIGRIS_ACCESS_KEY_ID --config wrangler.test.toml
-            printf '%s' "$BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY" | npx --yes wrangler@4 secret put TIGRIS_SECRET_ACCESS_KEY --config wrangler.test.toml
-          else
-            echo "Preview media storage credentials are not configured; media routes remain unavailable in this Preview deployment."
-          fi
       - name: Verify deployed Preview health endpoints
         shell: bash
         run: |
@@ -131,7 +140,6 @@ jobs:
       - name: Verify live Preview media upload, download, range, and recipient access
         env:
           BARQ_PREVIEW_URL: ${{ env.BARQ_PREVIEW_URL }}
-          BARQ_PREVIEW_MEDIA_CREDENTIALS_CONFIGURED: ${{ secrets.BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID != '' && secrets.BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY != '' }}
         run: node test/barq_preview_media_integration.mjs
 
       - name: Verify signup and phone login through the Vercel Preview proxy

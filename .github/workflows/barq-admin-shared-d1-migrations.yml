@@ -21,7 +21,9 @@ concurrency:
 
 jobs:
   apply-admin-only-schema:
-    if: inputs.confirm_shared_d1_migration == 'yes'
+    # Retired: this legacy workflow checks out an old branch and applies a partial schema.
+    # Shared D1 changes now belong only to the protected Cloudflare production workflow.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: barq-admin-preview

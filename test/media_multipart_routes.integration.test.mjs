@@ -81,26 +81,47 @@ class FakeD1 {
   async batch(statements){const out=[];for(const s of statements)out.push(await s.run());return out;}
 }
 function fixture(){
-  const DB=new FakeD1(),objects=new Map(),uploads=new Map(),originalFetch=globalThis.fetch; let failDeletes=false, completionGate=null;
-  globalThis.fetch=async(input,init={})=>{
-    const req=input instanceof Request?input:new Request(input,init),u=new URL(req.url);
-    const key=decodeURIComponent(u.pathname.split("/").slice(1).join("/")),uploadId=u.searchParams.get("uploadId"),part=Number(u.searchParams.get("partNumber"));
-    if(req.method==="POST"&&u.searchParams.has("uploads")){const id="upload-"+(uploads.size+1);uploads.set(id,{key,parts:new Map(),aborted:false});return new Response("<UploadId>"+id+"</UploadId>");}
-    if(uploadId&&req.method==="PUT"&&part){const up=uploads.get(uploadId);if(!up||up.aborted)return new Response("",{status:404});const b=new Uint8Array(await req.arrayBuffer()),etag=createHash("md5").update(b).digest("hex");up.parts.set(part,{bytes:b,etag});return new Response("",{headers:{ETag:'"'+etag+'"'}});}
-    if(uploadId&&req.method==="POST"){const up=uploads.get(uploadId);if(!up)return new Response("",{status:404});if(completionGate){completionGate.startedResolve();await completionGate.promise;}const list=[...up.parts.entries()].sort((a,b)=>a[0]-b[0]),len=list.reduce((s,x)=>s+x[1].bytes.length,0),out=new Uint8Array(len);let off=0;for(const [,p] of list){out.set(p.bytes,off);off+=p.bytes.length;}objects.set(up.key,out);return new Response("<CompleteMultipartUploadResult/>");}
-    if(req.method==="DELETE"&&failDeletes)return new Response("storage unavailable",{status:503});
-    if(uploadId&&req.method==="DELETE"){const up=uploads.get(uploadId);if(up)up.aborted=true;return new Response(null,{status:204});}
-    if(req.method==="PUT"){objects.set(key,new Uint8Array(await req.arrayBuffer()));return new Response("",{status:200});}
-    if(req.method==="GET"){const b=objects.get(key);return b?new Response(b):new Response("",{status:404});}
-    if(req.method==="DELETE"){objects.delete(key);return new Response(null,{status:204});}
-    return new Response("unsupported",{status:400});
+  const DB=new FakeD1(),objects=new Map(),objectOptions=new Map(),uploads=new Map();
+  let failDeletes=false,completionGate=null,nextUploadId=1;
+  const bucket={
+    async put(key,value,options={}){objects.set(key,new Uint8Array(value));objectOptions.set(key,options);},
+    async get(key){const bytes=objects.get(key);if(!bytes)return null;const options=objectOptions.get(key)||{};return {
+      body:bytes,size:bytes.byteLength,httpEtag:'"'+createHash("md5").update(bytes).digest("hex")+'"',
+      customMetadata:options.customMetadata||{},
+      writeHttpMetadata(headers){if(options.httpMetadata?.contentType)headers.set("Content-Type",options.httpMetadata.contentType);}
+    };},
+    async head(key){const bytes=objects.get(key);if(!bytes)return null;const options=objectOptions.get(key)||{};return {
+      size:bytes.byteLength,httpEtag:'"'+createHash("md5").update(bytes).digest("hex")+'"',
+      customMetadata:options.customMetadata||{},
+      writeHttpMetadata(headers){if(options.httpMetadata?.contentType)headers.set("Content-Type",options.httpMetadata.contentType);}
+    };},
+    async delete(key){if(failDeletes)throw new Error("storage unavailable");objects.delete(key);objectOptions.delete(key);},
+    async createMultipartUpload(key,options={}){const id="upload-"+(nextUploadId++);uploads.set(id,{key,options,parts:new Map(),aborted:false});return {uploadId:id};},
+    resumeMultipartUpload(key,id){
+      const upload=uploads.get(id);
+      if(!upload)return {
+        async uploadPart(){throw new Error("multipart upload not found");},
+        async complete(){throw new Error("multipart upload not found");},
+        async abort(){}
+      };
+      assert.equal(upload.key,key);
+      return {
+        async uploadPart(number,body){const bytes=new Uint8Array(body);const etag=createHash("md5").update(bytes).digest("hex");upload.parts.set(number,{bytes,etag});return {etag};},
+        async complete(parts){if(completionGate){completionGate.startedResolve();await completionGate.promise;}const ordered=parts.slice().sort((x,y)=>x.partNumber-y.partNumber);const length=ordered.reduce((sum,part)=>sum+upload.parts.get(part.partNumber).bytes.length,0);const output=new Uint8Array(length);let offset=0;for(const part of ordered){const bytes=upload.parts.get(part.partNumber).bytes;output.set(bytes,offset);offset+=bytes.length;}objects.set(key,output);objectOptions.set(key,upload.options);uploads.delete(id);},
+        async abort(){upload.aborted=true;uploads.delete(id);}
+      };
+    }
   };
-  const env={DB,TIGRIS_ACCESS_KEY_ID:"fake-key",TIGRIS_SECRET_ACCESS_KEY:"fake-secret",TIGRIS_BUCKET:"test-bucket"};
+  const env={DB,MEDIA_BUCKET:bucket};
   async function call(path,method="POST",body=null,user=USER){
     const request=new Request("https://preview.invalid"+path,{method,headers:{"Content-Type":"application/json"},body:body===null?undefined:(body instanceof Uint8Array?body:JSON.stringify(body))});
     return handleResumableMediaUpload(request,env,user,new URL(request.url),path,method);
   }
-  return {DB,objects,uploads,call,setFailDeletes(value){failDeletes=value;},holdCompletion(){let release,startedResolve;const promise=new Promise(resolve=>{release=resolve;});const started=new Promise(resolve=>{startedResolve=resolve;});completionGate={promise,startedResolve};return {started,release(){completionGate=null;release();}};},restore(){globalThis.fetch=originalFetch;}};
+  return {DB,objects,uploads,bucket,call,
+    setFailDeletes(value){failDeletes=value;},
+    holdCompletion(){let release,startedResolve;const promise=new Promise(resolve=>{release=resolve;});const started=new Promise(resolve=>{startedResolve=resolve;});completionGate={promise,startedResolve};return {started,release(){completionGate=null;release();}};},
+    restore(){}
+  };
 }
 const declaration=(size,key="idem-key-0001",extra={})=>({size,contentType:"application/octet-stream",fileName:"payload.bin",caption:"",recipientId:"friend-1",idempotencyKey:key,...extra});
 const chunk=(data,n)=>data.slice((n-1)*MiB,Math.min(n*MiB,data.length));
@@ -144,7 +165,7 @@ test("route integration: interruption, resume, duplicate chunks, exact final byt
   const stagedKey=f.DB.sessions.get(sessionId).object_key+".barq-staging/"+sessionId+"/1";
   f.objects.set(stagedKey,Uint8Array.from([4,5,6]));
   f.DB.chunks.set(sessionId+":1",{session_id:sessionId,chunk_number:1,size:3});
-  const cleanup=await cleanupExpiredUploadSessions({DB:f.DB,TIGRIS_ACCESS_KEY_ID:"fake-key",TIGRIS_SECRET_ACCESS_KEY:"fake-secret",TIGRIS_BUCKET:"test-bucket"},Date.now());
+  const cleanup=await cleanupExpiredUploadSessions({DB:f.DB,MEDIA_BUCKET:f.bucket},Date.now());
   assert.equal(cleanup.cleaned,1);
   assert.equal(f.objects.has(stagedKey),false,"cleanup must remove leftover staging bytes");
   assert.equal(f.objects.has(attachment.attachmentId),true,"cleanup must preserve completed final media");
@@ -292,7 +313,7 @@ test("cleanup integration: expired incomplete sessions abort multipart and remov
   const stagingKey=session.object_key+".barq-staging/"+id+"/1";
   f.objects.set(stagingKey,Uint8Array.from([1,2,3]));
   f.DB.chunks.set(id+":1",{session_id:id,chunk_number:1,size:3});
-  const result=await cleanupExpiredUploadSessions({DB:f.DB,TIGRIS_ACCESS_KEY_ID:"fake-key",TIGRIS_SECRET_ACCESS_KEY:"fake-secret",TIGRIS_BUCKET:"test-bucket"},Date.parse("2001-01-01T00:00:00.000Z"));
+  const result=await cleanupExpiredUploadSessions({DB:f.DB,MEDIA_BUCKET:f.bucket},Date.parse("2001-01-01T00:00:00.000Z"));
   assert.equal(result.checked,1);assert.equal(result.cleaned,1);
   assert.equal(f.DB.sessions.has(id),false);
   assert.equal(f.objects.has(stagingKey),false);
@@ -308,7 +329,7 @@ test("cleanup integration: aborted session metadata and staging are eventually r
   const key=session.object_key+".barq-staging/"+id+"/1";
   f.objects.set(key,Uint8Array.from([9]));
   f.DB.chunks.set(id+":1",{session_id:id,chunk_number:1,size:1});
-  const result=await cleanupExpiredUploadSessions({DB:f.DB,TIGRIS_ACCESS_KEY_ID:"fake-key",TIGRIS_SECRET_ACCESS_KEY:"fake-secret",TIGRIS_BUCKET:"test-bucket"},Date.now());
+  const result=await cleanupExpiredUploadSessions({DB:f.DB,MEDIA_BUCKET:f.bucket},Date.now());
   assert.equal(result.cleaned,1);assert.equal(f.DB.sessions.has(id),false);
   assert.equal(f.objects.has(key),false);
 });
@@ -323,7 +344,7 @@ test("cleanup integration: storage failure retains session and chunk metadata fo
   f.objects.set(key,Uint8Array.from([7]));
   f.DB.chunks.set(id+":1",{session_id:id,chunk_number:1,size:1});
   f.setFailDeletes(true);
-  const env={DB:f.DB,TIGRIS_ACCESS_KEY_ID:"fake-key",TIGRIS_SECRET_ACCESS_KEY:"fake-secret",TIGRIS_BUCKET:"test-bucket"};
+  const env={DB:f.DB,MEDIA_BUCKET:f.bucket};
   const failed=await cleanupExpiredUploadSessions(env,Date.parse("2001-01-01T00:00:00.000Z"));
   assert.equal(failed.cleaned,0);assert.equal(f.DB.sessions.has(id),true);assert.equal(f.DB.chunks.has(id+":1"),true);
   f.setFailDeletes(false);

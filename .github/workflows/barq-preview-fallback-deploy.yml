@@ -35,8 +35,6 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.BARQ_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.BARQ_CLOUDFLARE_ACCOUNT_ID }}
       BARQ_PREVIEW_JWT_SECRET: ${{ secrets.BARQ_PREVIEW_JWT_SECRET }}
-      BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID: ${{ secrets.BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID }}
-      BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY: ${{ secrets.BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,8 +49,6 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           test -n "$BARQ_PREVIEW_JWT_SECRET"
-          test -n "$BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID"
-          test -n "$BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY"
           python3 - <<'PY'
           import tomllib
           from pathlib import Path
@@ -66,8 +62,9 @@ jobs:
           assert fallback["d1_databases"][0]["database_id"] == "5bfada32-4f9b-4edb-85dd-3b3b30ab73b0"
           assert fallback["d1_databases"][0]["database_id"] == preview["d1_databases"][0]["database_id"]
           assert fallback["d1_databases"][0]["database_id"] != production["d1_databases"][0]["database_id"]
-          assert fallback["vars"]["TIGRIS_BUCKET"] == "barq-preview-media"
-          assert fallback["vars"]["TIGRIS_BUCKET"] != production["vars"]["TIGRIS_BUCKET"]
+          assert fallback["r2_buckets"][0]["binding"] == "MEDIA_BUCKET"
+          assert fallback["r2_buckets"][0]["bucket_name"] == "barq-preview-media"
+          assert fallback["r2_buckets"][0]["bucket_name"] != production["r2_buckets"][0]["bucket_name"]
           assert fallback["name"] != preview["name"] and fallback["name"] != production["name"]
           print("Fallback guard passed: distinct Preview Worker; shared isolated Preview D1/media only; no production route, database, bucket, or cron.")
           PY
@@ -84,11 +81,32 @@ jobs:
           SUBDOMAIN="$(echo "$RESPONSE" | jq -r '.result.subdomain')"
           echo "Verified workers.dev account subdomain: $SUBDOMAIN"
           echo "BARQ_WORKERS_DEV_SUBDOMAIN=$SUBDOMAIN" >> "$GITHUB_ENV"
+      - name: Ensure isolated Cloudflare R2 Preview bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets")"
+          echo "$BUCKETS" | jq -e '.success == true' >/dev/null
+          if echo "$BUCKETS" | jq -e '.result | any(.name == "barq-preview-media")' >/dev/null; then
+            echo "Isolated R2 Preview bucket already exists."
+          else
+            curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+              -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data '{"name":"barq-preview-media"}' \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" | jq -e '.success == true' >/dev/null
+            echo "Created isolated R2 Preview bucket."
+          fi
       - name: Apply migrations to isolated Preview D1 only
         shell: bash
         run: |
           set -euo pipefail
           npx --yes wrangler@4 d1 migrations apply barq-phase2-test-2026-11-20 --remote --config wrangler.fallback.test.toml
+      - name: Apply BARQ Admin schema to isolated Preview D1
+        shell: bash
+        run: bash scripts/apply-admin-d1-migrations.sh barq-phase2-test-2026-11-20 wrangler.fallback.test.toml
       - name: Deploy isolated fallback Worker
         id: deploy
         shell: bash
@@ -99,13 +117,6 @@ jobs:
           test -n "$URL"
           echo "BARQ_FALLBACK_PREVIEW_URL=$URL" >> "$GITHUB_ENV"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
-      - name: Install fallback Preview-only secrets
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf '%s' "$BARQ_PREVIEW_JWT_SECRET" | npx --yes wrangler@4 secret put JWT_SECRET --config wrangler.fallback.test.toml
-          printf '%s' "$BARQ_PREVIEW_TIGRIS_ACCESS_KEY_ID" | npx --yes wrangler@4 secret put TIGRIS_ACCESS_KEY_ID --config wrangler.fallback.test.toml
-          printf '%s' "$BARQ_PREVIEW_TIGRIS_SECRET_ACCESS_KEY" | npx --yes wrangler@4 secret put TIGRIS_SECRET_ACCESS_KEY --config wrangler.fallback.test.toml
       - name: Verify fallback liveness and readiness
         shell: bash
         run: |
@@ -130,91 +141,5 @@ jobs:
         timeout-minutes: 15
         env:
           BARQ_PREVIEW_URL: ${{ steps.deploy.outputs.url }}
-          BARQ_PREVIEW_MEDIA_CREDENTIALS_CONFIGURED: "true"
+          BARQ_PREVIEW_R2_CONFIGURED: "true"
         run: node test/barq_preview_media_integration.mjs
-      - name: Prepare Flutter and Android build environment
-        if: success()
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Install Flutter SDK
-        if: success()
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - name: Preinstall Android NDK with retry
-        if: success()
-        shell: bash
-        run: |
-          set -euo pipefail
-          NDK_VERSION="28.2.13676358"
-          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$SDKMANAGER"
-          # A transient SDK download previously left a truncated NDK archive.
-          # Remove only this version and retry installation before Gradle starts.
-          rm -rf "${ANDROID_HOME}/ndk/$NDK_VERSION"
-          for attempt in 1 2 3; do
-            if "$SDKMANAGER" --install "ndk;$NDK_VERSION"; then
-              test -d "${ANDROID_HOME}/ndk/$NDK_VERSION"
-              break
-            fi
-            rm -rf "${ANDROID_HOME}/ndk/$NDK_VERSION"
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Unable to install Android NDK $NDK_VERSION after 3 attempts"
-              exit 1
-            fi
-            sleep $((attempt * 10))
-          done
-      - name: Install Android dependencies
-        if: success()
-        working-directory: android
-        run: flutter pub get
-      - name: Analyze Android source
-        if: success()
-        working-directory: android
-        run: flutter analyze
-      - name: Run Android unit and widget tests
-        if: success()
-        working-directory: android
-        run: flutter test
-      - name: Build optimized Preview-connected arm64 APK
-        if: success()
-        working-directory: android
-        run: |
-          set -euo pipefail
-          BARQ_API_BASE="$BARQ_FALLBACK_PREVIEW_URL"
-          BARQ_MEDIA_BASE="$BARQ_FALLBACK_PREVIEW_URL"
-          case "$BARQ_API_BASE" in https://*.workers.dev) ;; *) echo "::error::API endpoint is not this run's isolated Preview Worker."; exit 1;; esac
-          test "$BARQ_MEDIA_BASE" = "$BARQ_API_BASE"
-          flutter build apk --release --target-platform android-arm64 --split-per-abi \
-            --dart-define=BARQ_API_BASE="$BARQ_API_BASE" \
-            --dart-define=BARQ_MEDIA_BASE="$BARQ_MEDIA_BASE"
-          test -s build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          ls -lh build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-      - name: Upload Preview-connected BARQ APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: barq-phase8-preview-arm64-apk
-          path: android/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          if-no-files-found: error
-          retention-days: 14
-      - name: Publish direct Preview APK download
-        if: success()
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: barq-preview-${{ github.run_number }}-${{ github.run_attempt }}
-          name: BARQ Preview APK ${{ github.run_number }}
-          prerelease: true
-          files: android/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          fail_on_unmatched_files: true
-      - name: Publish isolated Preview integration summary
-        if: always()
-        run: |
-          echo "### BARQ isolated Preview integration" >> "$GITHUB_STEP_SUMMARY"
-          echo "The account and media suites above target the URL emitted by this run's isolated fallback Worker deployment." >> "$GITHUB_STEP_SUMMARY"
-          echo "No Vercel alias or legacy Worker URL is used by these live integration tests." >> "$GITHUB_STEP_SUMMARY"
-
-# Build request marker: run the isolated Preview verification and ARM64 APK artifact pipeline.

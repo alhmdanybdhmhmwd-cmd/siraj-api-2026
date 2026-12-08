@@ -5,9 +5,7 @@ import {
   createChatCompletionsTransport,
   createDatabaseProvider,
   createLibsqlDatabaseProvider,
-  createObjectStorageClient,
   createObjectStorageProvider,
-  createS3ObjectStorageProvider,
   createObjectStorageUrl,
   createPushProvider,
   createBackgroundTaskScheduler,
@@ -201,22 +199,20 @@ test("libSQL adapter exposes D1-compatible prepared statements and atomic batche
   );
 });
 
-test("object storage URLs preserve Tigris defaults and support generic S3 endpoints", () => {
+test("object storage URLs are internal to the Cloudflare R2 binding", () => {
+  const env = { MEDIA_BUCKET: {} };
   assert.equal(
-    createObjectStorageUrl({ TIGRIS_BUCKET: "barq-media" }, "users/u1/profile photo.png"),
-    "https://barq-media.t3.storage.dev/users/u1/profile%20photo.png"
+    createObjectStorageUrl(env, "users/u1/profile photo.png"),
+    "https://r2.internal/users/u1/profile%20photo.png"
   );
   assert.equal(
-    createObjectStorageUrl({ OBJECT_STORAGE_BUCKET: "barq-media", OBJECT_STORAGE_ENDPOINT: "https://{bucket}.objects.example" }, "chat/a+b.png", { versionId: "v1" }),
-    "https://barq-media.objects.example/chat/a%2Bb.png?versionId=v1"
+    createObjectStorageUrl(env, "chat/a+b.png", { versionId: "v1" }),
+    "https://r2.internal/chat/a%2Bb.png?versionId=v1"
   );
-  assert.equal(
-    createObjectStorageUrl({ OBJECT_STORAGE_BUCKET: "barq-media", OBJECT_STORAGE_ENDPOINT: "https://objects.example/s3" }, "chat/file.bin"),
-    "https://objects.example/s3/barq-media/chat/file.bin"
-  );
-  assert.throws(() => createObjectStorageUrl({}, "/absolute/key"), /safe relative object key/);
-  assert.throws(() => createObjectStorageUrl({}, "../private/file"), /safe relative object key/);
-  assert.throws(() => createObjectStorageUrl({}, "folder\\file"), /safe relative object key/);
+  assert.throws(() => createObjectStorageUrl(env, "/absolute/key"), /safe relative object key/);
+  assert.throws(() => createObjectStorageUrl(env, "../private/file"), /safe relative object key/);
+  assert.throws(() => createObjectStorageUrl(env, "folder\\file"), /safe relative object key/);
+  assert.throws(() => createObjectStorageUrl({}, "chat/file.bin"), /Cloudflare R2 media bucket/);
 });
 
 test("object storage provider exposes neutral get put delete head post and request operations", async () => {
@@ -249,41 +245,6 @@ test("object storage provider exposes neutral get put delete head post and reque
   assert.equal(new URL(calls[4].url).searchParams.has("uploads"), true);
   assert.equal(new URL(calls[5].url).searchParams.get("versionId"), "v1");
   assert.equal(calls[1].init.body, "bytes");
-});
-
-test("S3 provider adapts the runtime signer behind the neutral storage contract", async () => {
-  const requests = [];
-  class FakeSigner {
-    constructor(config) { this.config = config; }
-    async fetch(url, init) { requests.push({ url, init }); return new Response("stored"); }
-  }
-  const provider = createS3ObjectStorageProvider({
-    TIGRIS_ACCESS_KEY_ID: "access",
-    TIGRIS_SECRET_ACCESS_KEY: "secret",
-    TIGRIS_BUCKET: "barq-media"
-  }, FakeSigner);
-  const response = await provider.put("chat/file.bin", new Uint8Array([1, 2]), { "Content-Type": "application/octet-stream" });
-  assert.equal(await response.text(), "stored");
-  assert.equal(new URL(requests[0].url).hostname, "barq-media.t3.storage.dev");
-  assert.equal(requests[0].init.method, "PUT");
-  assert.equal(provider.delete instanceof Function, true);
-});
-
-test("object storage client uses the common S3-compatible configuration", () => {
-  class FakeClient { constructor(options) { this.options = options; } }
-  const client = createObjectStorageClient({
-    OBJECT_STORAGE_ACCESS_KEY_ID: "access",
-    OBJECT_STORAGE_SECRET_ACCESS_KEY: "secret",
-    OBJECT_STORAGE_REGION: "us-east-1"
-  }, FakeClient);
-  assert.deepEqual(client.options, {
-    accessKeyId: "access",
-    secretAccessKey: "secret",
-    service: "s3",
-    region: "us-east-1",
-    retries: 2
-  });
-  assert.throws(() => createObjectStorageClient({}, FakeClient), /credentials are not configured/);
 });
 
 test("push provider delegates requests to the injected transport", async () => {

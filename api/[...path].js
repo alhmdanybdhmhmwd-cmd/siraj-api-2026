@@ -51,7 +51,8 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const requestPath = new URL(req.url, "https://vercel.invalid").pathname;
+    const incomingUrl = new URL(req.url, "https://vercel.invalid");
+    const requestPath = incomingUrl.pathname;
     const isMediaUpload = req.method === "POST" && requestPath === "/api/media";
     const isMultipartChunkUpload = req.method === "PUT" &&
       /^\/api\/media\/uploads\/[A-Za-z0-9-]{1,128}\/chunks\/\d+$/.test(requestPath);
@@ -139,6 +140,15 @@ module.exports = async (req, res) => {
     if (req.headers.range) headers.Range = req.headers.range;
     if (req.headers["if-range"]) headers["If-Range"] = req.headers["if-range"];
 
+    // BARQ Admin shares the Cloudflare Worker under /admin. Its public Vercel
+    // gateway URL is /api/admin/* because Vercel functions are mounted at /api/*.
+    // Strip only that gateway prefix; ordinary BARQ /api/* paths stay unchanged.
+    const upstreamPath = requestPath === "/api/admin"
+      ? "/admin"
+      : requestPath.startsWith("/api/admin/")
+        ? requestPath.slice(4)
+        : requestPath;
+    const upstreamTarget = upstreamPath + incomingUrl.search;
     const upstreams = getUpstreamCandidates();
     const retryIsSafe = ["GET", "HEAD", "PUT", "DELETE", "OPTIONS"].includes(req.method) ||
       Boolean(headers["X-Idempotency-Key"]);
@@ -146,7 +156,7 @@ module.exports = async (req, res) => {
     let lastError = null;
     for (let index = 0; index < upstreams.length; index += 1) {
       try {
-        response = await fetch(upstreams[index] + req.url, {
+        response = await fetch(upstreams[index] + upstreamTarget, {
           method: req.method,
           headers,
           body: ["GET", "HEAD"].includes(req.method) ? undefined : body,

@@ -13,7 +13,7 @@ const SERVER_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 
 /**
  * Apply the additive BARQ Admin schema only to an explicitly opted-in
- * Railway Preview database. This is intentionally never enabled for production.
+ * isolated Preview database. This is intentionally never enabled for production.
  * Every migration is tracked after execution; the SQL files use IF NOT EXISTS
  * so a restart after a partial migration is safe to retry.
  */
@@ -44,6 +44,67 @@ export async function applyAdminPreviewMigrations(client, directory = join(SERVE
     });
   }
   return files.length;
+}
+
+/**
+ * Apply only Guardian's additive GitHub Device Flow tables.
+ * This deliberately bypasses the historical Admin migration chain (including
+ * unrelated legacy-provider cleanup) and is restricted to isolated Preview.
+ */
+export async function applyAdminGuardianGithubMigration(client, directory = join(SERVER_DIRECTORY, "admin", "migrations")) {
+  if (!client || typeof client.executeMultiple !== "function") {
+    throw new TypeError("A libSQL client with executeMultiple is required");
+  }
+  const workspaceTable = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_workspaces' LIMIT 1"
+  );
+  if (!workspaceTable.rows?.length) {
+    throw new Error("BARQ Admin workspace schema must exist before Guardian GitHub migration");
+  }
+  const sql = await readFile(join(directory, "0022_guardian_github_device_authorization.sql"), "utf8");
+  if (!sql.trim()) throw new Error("Guardian GitHub migration is empty");
+  await client.executeMultiple(sql);
+  const credentials = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_guardian_github_credentials' LIMIT 1"
+  );
+  const sessions = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_guardian_github_device_sessions' LIMIT 1"
+  );
+  if (!credentials.rows?.length || !sessions.rows?.length) {
+    throw new Error("Guardian GitHub migration verification failed");
+  }
+  return { applied: true, migration: "0022_guardian_github_device_authorization.sql" };
+}
+
+
+/**
+ * Apply only BARQ mobile diagnostics storage on an explicitly opted-in
+ * isolated Preview database. This is additive and does not run the general
+ * migration chain or touch production.
+ */
+export async function applyBarqMobileDiagnosticsMigration(client, directory = join(SERVER_DIRECTORY, "migrations")) {
+  if (!client || typeof client.execute !== "function" || typeof client.executeMultiple !== "function") {
+    throw new TypeError("A libSQL client with execute and executeMultiple is required");
+  }
+  const usersTable = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users' LIMIT 1"
+  );
+  if (!usersTable.rows?.length) {
+    throw new Error("BARQ users schema must exist before mobile diagnostics migration");
+  }
+  const sql = await readFile(join(directory, "0018_barq_mobile_diagnostics.sql"), "utf8");
+  if (!sql.trim()) throw new Error("BARQ mobile diagnostics migration is empty");
+  await client.executeMultiple(sql);
+  const table = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'barq_mobile_diagnostics' LIMIT 1"
+  );
+  const indexes = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_barq_mobile_diagnostics_received', 'idx_barq_mobile_diagnostics_user_received')"
+  );
+  if (!table.rows?.length || indexes.rows?.length !== 2) {
+    throw new Error("BARQ mobile diagnostics migration verification failed");
+  }
+  return { applied: true, migration: "0018_barq_mobile_diagnostics.sql" };
 }
 
 export function createNodeEnvironment(source = process.env, overrides = {}) {
@@ -81,14 +142,14 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     OBJECT_STORAGE_REGION: source.OBJECT_STORAGE_REGION,
     OBJECT_STORAGE_ACCESS_KEY_ID: source.OBJECT_STORAGE_ACCESS_KEY_ID,
     OBJECT_STORAGE_SECRET_ACCESS_KEY: source.OBJECT_STORAGE_SECRET_ACCESS_KEY,
-    TIGRIS_BUCKET: source.TIGRIS_BUCKET,
-    TIGRIS_ACCESS_KEY_ID: source.TIGRIS_ACCESS_KEY_ID,
-    TIGRIS_SECRET_ACCESS_KEY: source.TIGRIS_SECRET_ACCESS_KEY,
     // BARQ Admin runs inside the shared BARQ API process. Pass only server-side
     // configuration through the runtime environment; never embed owner secrets
     // in the mobile app or repository.
     BARQ_ADMIN_MASTER_CODE_HASH: source.BARQ_ADMIN_MASTER_CODE_HASH,
     BARQ_ADMIN_OWNER_SUBJECT: source.BARQ_ADMIN_OWNER_SUBJECT,
+    // GitHub App Client ID is public configuration used by the owner Device Flow.
+    // Keep it server-side; never pass it as a mobile build-time value.
+    GITHUB_APP_CLIENT_ID: source.GITHUB_APP_CLIENT_ID || "",
     BARQ_ADMIN_JWT_SECRET: source.BARQ_ADMIN_JWT_SECRET,
     BARQ_ADMIN_ALLOWED_ORIGIN: source.BARQ_ADMIN_ALLOWED_ORIGIN,
     // Preview-only model override for controlled latency testing; unset by default.
@@ -97,7 +158,11 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_TASK_QUEUE_NAME: source.BARQ_ADMIN_TASK_QUEUE_NAME,
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
     BARQ_ADMIN_AUTO_MIGRATE: source.BARQ_ADMIN_AUTO_MIGRATE === "true",
-    RAILWAY_ENVIRONMENT_NAME: source.RAILWAY_ENVIRONMENT_NAME || "",
+    BARQ_ADMIN_GITHUB_DEVICE_MIGRATE: source.BARQ_ADMIN_GITHUB_DEVICE_MIGRATE === "true",
+        BARQ_MOBILE_DIAGNOSTICS_MIGRATE: source.BARQ_MOBILE_DIAGNOSTICS_MIGRATE === "true",
+    BARQ_RUNTIME_ENVIRONMENT: source.BARQ_RUNTIME_ENVIRONMENT || "",
+    // Guardian health target is an explicit Cloudflare Worker URL; no platform hostname is inferred.
+    BARQ_API_HEALTH_URL: source.BARQ_API_HEALTH_URL || "",
     __databaseClient: client
   };
 }
@@ -161,6 +226,29 @@ export function createNodeApiServer({ env, fetchHandler = worker.fetch, logger =
   return server;
 }
 
+export async function runPreviewStartupGuardianCheck(
+  env,
+  runCheck = async (controller, environment) => {
+    const { runSharedAdminScheduled } = await import("./admin/shared_runtime.js");
+    return runSharedAdminScheduled(controller, environment);
+  },
+  logger = console
+) {
+  if (env?.BARQ_RUNTIME_ENVIRONMENT !== "preview") return { skipped: "not_preview" };
+  const results = await runCheck({ scheduledTime: Date.now() }, env);
+  const summary = results.map(result => result.status === "fulfilled"
+    ? {
+        status: "ok",
+        processed: result.value?.processed ?? 0,
+        considered: result.value?.considered ?? 0,
+        mobileDiagnosticsAvailable: result.value?.mobileDiagnosticsAvailable ?? null,
+        mobileErrorCount: result.value?.mobileErrorCount ?? null
+      }
+    : { status: "failed", errorName: result.reason?.name || "Error" });
+  logger?.log?.("BARQ Preview Guardian startup check:", summary);
+  return results;
+}
+
 export function startScheduledMaintenance(env, intervalMs = 15 * 60 * 1000, logger = console) {
   let runningTask = null;
   const timer = setInterval(() => {
@@ -181,9 +269,21 @@ export async function startNodeApiServer(options = {}) {
   if (typeof env.DB.healthCheck === "function" && !(await env.DB.healthCheck())) {
     throw new Error("Standalone BARQ database readiness check failed");
   }
+  if (env.BARQ_ADMIN_GITHUB_DEVICE_MIGRATE) {
+    if (env.BARQ_RUNTIME_ENVIRONMENT !== "preview") {
+      throw new Error("BARQ Guardian GitHub migration is restricted to isolated Preview");
+    }
+    await applyAdminGuardianGithubMigration(env.__databaseClient);
+  }
+  if (env.BARQ_MOBILE_DIAGNOSTICS_MIGRATE) {
+    if (env.BARQ_RUNTIME_ENVIRONMENT !== "preview") {
+      throw new Error("BARQ mobile diagnostics migration is restricted to isolated Preview");
+    }
+    await applyBarqMobileDiagnosticsMigration(env.__databaseClient);
+  }
   if (env.BARQ_ADMIN_AUTO_MIGRATE) {
-    if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
-      throw new Error("BARQ Admin automatic migrations are restricted to Railway Preview");
+    if (env.BARQ_RUNTIME_ENVIRONMENT !== "preview") {
+      throw new Error("BARQ Admin automatic migrations are restricted to isolated Preview");
     }
     await applyAdminPreviewMigrations(env.__databaseClient);
   }
@@ -195,6 +295,12 @@ export async function startNodeApiServer(options = {}) {
     server.listen(port, host, resolve);
   });
   const stopMaintenance = options.disableScheduler ? async () => {} : startScheduledMaintenance(env);
+  if (env.BARQ_RUNTIME_ENVIRONMENT === "preview") {
+    void runPreviewStartupGuardianCheck(env, undefined, options.logger || console)
+      .catch(error => (options.logger || console).error(
+        "BARQ Preview Guardian startup check failed:", error?.name || "Error"
+      ));
+  }
   server.requestTimeout = 120_000;
   server.headersTimeout = 30_000;
   server.keepAliveTimeout = 5_000;
