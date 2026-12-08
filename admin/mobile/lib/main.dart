@@ -2619,7 +2619,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       final remaining = await retryOutboxDrafts(
         pending,
         (item) async {
-          final pendingProject = (item['projectKey'] ?? 'UNASSIGNED').toString();
+          final pendingProject =
+              (item['projectKey'] ?? 'UNASSIGNED').toString();
           if (pendingProject != 'UNASSIGNED' &&
               pendingProject != workspaceProjectKey(_workspace)) {
             // Keep this draft until the owner returns to its original project.
