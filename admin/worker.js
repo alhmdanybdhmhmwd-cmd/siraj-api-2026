@@ -4250,7 +4250,7 @@ async function handle(request, env) {
       completedStep: parsed.value.completedStep, nextAction: parsed.value.nextAction } }, 201, allowedOrigin);
   }
 
-  const projectAssignmentMatch = url.pathname.match(/^\\/v1\\/tasks\\/([0-9a-f-]{36})\\/project$/i);
+  const projectAssignmentMatch = url.pathname.match(/^\/v1\/tasks\/([0-9a-f-]{36})\/project$/i);
   if (request.method === "PATCH" && projectAssignmentMatch) {
     const taskId = projectAssignmentMatch[1];
     const body = await readJson(request);
