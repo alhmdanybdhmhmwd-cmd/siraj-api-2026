@@ -2171,7 +2171,7 @@ async function handle(request, env) {
         return response({ error: "guardian_repair_proposal_changed_reapprove" }, 409, allowedOrigin);
       }
 
-      const branch = await createGuardianRepairBranch(guardianGitHubEnv, approvedProposal.value.slug);
+      const branch = await createGuardianRepairBranch(guardianGitHubEnv, approvedProposal.value.slug, diagnosis.project_key);
       if (!branch.ok) {
         await audit(env, workspace, actor, "brain.guardian.repair_branch_failed",
           "brain_diagnosis", diagnosisId, { reasonCode: branch.reasonCode || "github_branch_unavailable" });
@@ -2191,7 +2191,7 @@ async function handle(request, env) {
           branch: branch.branch, baseSha: branch.baseSha }, 503, allowedOrigin);
       }
 
-      const pullRequest = await openGuardianRepairPullRequest(guardianGitHubEnv, approvedProposal.value.slug);
+      const pullRequest = await openGuardianRepairPullRequest(guardianGitHubEnv, approvedProposal.value.slug, diagnosis.project_key);
       const repairStatus = pullRequest.ok ? "testing" : "branch_created";
       const repairEvents = [
         env.ADMIN_DB.prepare(`UPDATE admin_brain_repair_plans
@@ -2235,73 +2235,85 @@ async function handle(request, env) {
 
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/verify") {
     const body = await readJson(request);
-    const slug = typeof body?.slug === "string" ? body.slug : "";
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
-      return response({ error: "guardian_repair_invalid_slug" }, 400, allowedOrigin);
+    const diagnosisId = typeof body?.diagnosisId === "string" ? body.diagnosisId : "";
+    if (!/^[0-9a-f-]{36}$/i.test(diagnosisId)) {
+      return response({ error: "guardian_repair_invalid_diagnosis" }, 400, allowedOrigin);
     }
+    const repairPlan = await env.ADMIN_DB.prepare(
+      `SELECT p.id, p.diagnosis_id, p.head_sha, p.branch_name, d.project_key
+       FROM admin_brain_repair_plans p
+       JOIN admin_brain_diagnoses d
+         ON d.id = p.diagnosis_id AND d.workspace_id = p.workspace_id
+       WHERE p.diagnosis_id = ? AND p.workspace_id = ?`
+    ).bind(diagnosisId, workspace).first();
+    if (!repairPlan) return response({ error: "brain_repair_plan_not_found" }, 404, allowedOrigin);
+    const expectedPrefix = repairPlan.project_key === "BARQ"
+      ? "barq-brain/repair/barq/"
+      : repairPlan.project_key === "BARQ Admin" ? "barq-brain/repair/admin/" : null;
+    if (!expectedPrefix || typeof repairPlan.branch_name !== "string" ||
+        !repairPlan.branch_name.startsWith(expectedPrefix) ||
+        !/^barq-brain\\/repair\\/(?:barq|admin)\\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(repairPlan.branch_name)) {
+      return response({ error: "guardian_repair_project_branch_mismatch" }, 409, allowedOrigin);
+    }
+    const branch = repairPlan.branch_name;
     const token = typeof guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN === "string"
       ? guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN : null;
-    const verification = await verifyGuardianRepairBranchCi(slug, fetch, token);
+    const verification = await verifyGuardianRepairBranchCi(branch, fetch, token);
     let rollback = null;
     if (!verification.ok &&
         ["github_ci_workflow_failed", "github_ci_job_failed"].includes(verification.reasonCode)) {
-      rollback = await closeGuardianRepairPullRequest(guardianGitHubEnv, slug);
+      rollback = await closeGuardianRepairPullRequest(guardianGitHubEnv, branch);
       await audit(env, workspace, actor, "brain.guardian.repair_rollback_attempted",
-        "guardian_repair", "barq-brain/repair/" + slug, {
+        "guardian_repair", branch, {
           reasonCode: verification.reasonCode,
           closedDraftPullRequest: rollback.ok,
           rollbackReasonCode: rollback.reasonCode || "guardian_repair_draft_pr_closed"
         });
     }
-    const repairPlan = await env.ADMIN_DB.prepare(
-      "SELECT id, diagnosis_id, head_sha FROM admin_brain_repair_plans WHERE branch_name = ? AND workspace_id = ?"
-    ).bind("barq-brain/repair/" + slug, workspace).first();
-    if (repairPlan) {
-      const repairEvents = [];
-      if (verification.ok) {
-        repairEvents.push(env.ADMIN_DB.prepare(`UPDATE admin_brain_repair_plans
-          SET status = 'verified', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?`)
-          .bind(repairPlan.id, workspace));
-        repairEvents.push(env.ADMIN_DB.prepare(`UPDATE admin_brain_diagnoses
-          SET status = 'verified', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?`)
-          .bind(repairPlan.diagnosis_id, workspace));
-        for (const evidence of verification.evidence.filter(item =>
-          ["backend_tests", "admin_quality", "admin_mobile_quality"].includes(item.testKey))) {
-          repairEvents.push(env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
-            (id, workspace_id, repair_plan_id, event_type, test_key, conclusion, commit_sha, created_by)
-            VALUES (?, ?, ?, 'tests.completed', ?, 'success', ?, ?)`)
-            .bind(crypto.randomUUID(), workspace, repairPlan.id, evidence.testKey,
-              evidence.commitSha, actor.subject));
-        }
+    const repairEvents = [];
+    if (verification.ok) {
+      repairEvents.push(env.ADMIN_DB.prepare(`UPDATE admin_brain_repair_plans
+        SET status = 'verified', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?`)
+        .bind(repairPlan.id, workspace));
+      repairEvents.push(env.ADMIN_DB.prepare(`UPDATE admin_brain_diagnoses
+        SET status = 'verified', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?`)
+        .bind(repairPlan.diagnosis_id, workspace));
+      for (const evidence of verification.evidence.filter(item =>
+        ["backend_tests", "admin_quality", "admin_mobile_quality"].includes(item.testKey))) {
         repairEvents.push(env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
-          (id, workspace_id, repair_plan_id, event_type, commit_sha, created_by)
-          VALUES (?, ?, ?, 'verification.passed', ?, ?)`)
-          .bind(crypto.randomUUID(), workspace, repairPlan.id, repairPlan.head_sha, actor.subject));
-      } else if (["github_ci_workflow_failed", "github_ci_job_failed"].includes(verification.reasonCode)) {
-        const rolledBack = rollback?.ok === true;
-        repairEvents.push(env.ADMIN_DB.prepare(`UPDATE admin_brain_repair_plans
-          SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?`)
-          .bind(rolledBack ? "rolled_back" : "blocked", repairPlan.id, workspace));
-        repairEvents.push(env.ADMIN_DB.prepare(`UPDATE admin_brain_diagnoses
-          SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?`)
-          .bind(rolledBack ? "rolled_back" : "blocked", repairPlan.diagnosis_id, workspace));
-        repairEvents.push(env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
-          (id, workspace_id, repair_plan_id, event_type, conclusion, commit_sha, reason_code, created_by)
-          VALUES (?, ?, ?, 'verification.failed', 'failure', ?, ?, ?)`)
-          .bind(crypto.randomUUID(), workspace, repairPlan.id, repairPlan.head_sha,
-            verification.reasonCode, actor.subject));
-        if (rolledBack) {
-          repairEvents.push(env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
-            (id, workspace_id, repair_plan_id, event_type, commit_sha, reason_code, created_by)
-            VALUES (?, ?, ?, 'rollback.recorded', ?, ?, ?)`)
-            .bind(crypto.randomUUID(), workspace, repairPlan.id, repairPlan.head_sha,
-              "guardian_repair_draft_pr_closed", actor.subject));
-        }
+          (id, workspace_id, repair_plan_id, event_type, test_key, conclusion, commit_sha, created_by)
+          VALUES (?, ?, ?, 'tests.completed', ?, 'success', ?, ?)`)
+          .bind(crypto.randomUUID(), workspace, repairPlan.id, evidence.testKey,
+            evidence.commitSha, actor.subject));
       }
-      if (repairEvents.length) await env.ADMIN_DB.batch(repairEvents);
+      repairEvents.push(env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
+        (id, workspace_id, repair_plan_id, event_type, commit_sha, created_by)
+        VALUES (?, ?, ?, 'verification.passed', ?, ?)`)
+        .bind(crypto.randomUUID(), workspace, repairPlan.id, repairPlan.head_sha, actor.subject));
+    } else if (["github_ci_workflow_failed", "github_ci_job_failed"].includes(verification.reasonCode)) {
+      const rolledBack = rollback?.ok === true;
+      repairEvents.push(env.ADMIN_DB.prepare(`UPDATE admin_brain_repair_plans
+        SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?`)
+        .bind(rolledBack ? "rolled_back" : "blocked", repairPlan.id, workspace));
+      repairEvents.push(env.ADMIN_DB.prepare(`UPDATE admin_brain_diagnoses
+        SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND workspace_id = ?`)
+        .bind(rolledBack ? "rolled_back" : "blocked", repairPlan.diagnosis_id, workspace));
+      repairEvents.push(env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
+        (id, workspace_id, repair_plan_id, event_type, conclusion, commit_sha, reason_code, created_by)
+        VALUES (?, ?, ?, 'verification.failed', 'failure', ?, ?, ?)`)
+        .bind(crypto.randomUUID(), workspace, repairPlan.id, repairPlan.head_sha,
+          verification.reasonCode, actor.subject));
+      if (rolledBack) {
+        repairEvents.push(env.ADMIN_DB.prepare(`INSERT INTO admin_brain_repair_events
+          (id, workspace_id, repair_plan_id, event_type, commit_sha, reason_code, created_by)
+          VALUES (?, ?, ?, 'rollback.recorded', ?, ?, ?)`)
+          .bind(crypto.randomUUID(), workspace, repairPlan.id, repairPlan.head_sha,
+            "guardian_repair_draft_pr_closed", actor.subject));
+      }
     }
+    if (repairEvents.length) await env.ADMIN_DB.batch(repairEvents);
     await audit(env, workspace, actor, "brain.guardian.repair_ci_checked",
-      "guardian_repair", "barq-brain/repair/" + slug, {
+      "guardian_repair", branch, {
         ok: verification.ok,
         reasonCode: verification.reasonCode,
         evidenceCount: verification.ok ? verification.evidence.length : 0
@@ -2336,7 +2348,7 @@ async function handle(request, env) {
       await audit(env, workspace, actor, "brain.guardian.repair_approval_mismatch", "brain_diagnosis", diagnosisId, { reasonCode: "guardian_repair_proposal_changed" });
       return response({ error: "guardian_repair_proposal_changed_reapprove" }, 409, allowedOrigin);
     }
-    const result = await createGuardianRepairBranch(guardianGitHubEnv, body?.slug);
+    const result = await createGuardianRepairBranch(guardianGitHubEnv, body?.slug, diagnosis.project_key);
     await audit(env, workspace, actor, "brain.guardian.repair_branch_created", "guardian_repair",
       result.ok ? result.branch : "unavailable",
       { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_branch_created" });
@@ -2393,7 +2405,7 @@ async function handle(request, env) {
       await audit(env, workspace, actor, "brain.guardian.repair_approval_mismatch", "brain_diagnosis", diagnosisId, { reasonCode: "guardian_repair_proposal_changed" });
       return response({ error: "guardian_repair_proposal_changed_reapprove" }, 409, allowedOrigin);
     }
-    const result = await openGuardianRepairPullRequest(guardianGitHubEnv, body?.slug);
+    const result = await openGuardianRepairPullRequest(guardianGitHubEnv, body?.slug, diagnosis.project_key);
     await audit(env, workspace, actor, "brain.guardian.repair_pr_opened", "guardian_repair",
       result.ok ? String(result.number) : "unavailable",
       { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_pr_opened" });
