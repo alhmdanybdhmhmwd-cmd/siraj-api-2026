@@ -710,16 +710,16 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /completed SUCCESS/);
   assert.doesNotMatch(system, /configured \/health\/ready check succeeded/);
   assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4 SUCCESS/);
-  assert.match(system, /BARQ API Preview is Online with one running replica/);
+  assert.match(system, /health\/ready and \/ returned HTTP 200/);
   assert.match(system, /zero active warning\/critical notifications/);
   assert.match(system, /transcription_rate_limits/);
   assert.match(system, /storage credentials/i);
-  assert.match(system, /9631fd92-e5f2-4526-a997-c6fb0cb18017/);
+  assert.match(system, /superseded by the 2026-12-08 Railway checkpoint/);
   assert.match(system, /latest verified deployment is the 2026-12-08 Railway deployment/);
   assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /exposed factual-accuracy defects/);
   assert.match(system, /did not pass accuracy acceptance/);
-  assert.match(system, /cleanup issues remain diagnosed but unresolved/);
+  assert.match(system, /diagnosed as unresolved at that historical checkpoint/);
   assert.match(messages[1].content, /Workspace label: admin-foundation \(this is not a roadmap stage\)/);
   assert.doesNotMatch(messages[1].content, /Current phase: admin-foundation/);
 
@@ -819,7 +819,7 @@ test("BARQ Brain keeps the two product ledgers independent while sharing one rep
   assert.match(system, /BARQ Admin roadmap: Stage 0 through Stage 12/);
   assert.match(system, /Stage 12 is recorded as started, not accepted/);
   assert.match(system, /item 5 means managing both projects, not Phase 5 or Stage 5/);
-  assert.match(system, /feat\\/barq-railway-ops-2026-12-06/);
+  assert.ok(system.includes("feat/barq-railway-ops-2026-12-06"));
   assert.match(system, /792b582a-cf7e-4956-ba16-321d1e426bd4/);
   assert.match(system, /mobileErrorCount 0/);
   assert.match(system, /Do not create an APK or test the server from the phone/);
@@ -886,10 +886,10 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /BARQ ROADMAP STATUS SNAPSHOT/);
   assert.match(system, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
-  assert.match(system, /Historical checkpoint (2026-12-05): 2026-12-08 Railway deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
+  assert.match(system, /2026-12-08 Railway deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
   assert.match(system, /commit de8f10823908eb2ea67fdbdef058ad204a8f11a6/);
-  assert.match(system, /Historical checkpoints: PR50 deployment dc64dc2d-31ac-4605-881a-37d9604f9e1d/);
-  assert.match(system, /commit 8e2c8984542cf9b490e1535d16fb16724eb9f116 preceded PR51/);
+  assert.match(system, /Historical PR50, PR49, and PR48 deployments are not current/);
+  assert.match(system, /Do not report an older PR deployment as latest/);
   assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /exposed factual-accuracy defects/);
   assert.match(system, /did not pass accuracy acceptance/);
