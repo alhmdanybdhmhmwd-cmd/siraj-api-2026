@@ -1593,7 +1593,7 @@ test("BARQ Brain ranks matching project sources and includes their citations", (
     { current_project: "BARQ", current_phase: "phase-4" },
     ranked
   );
-  assert.match(messages[1].content, /"sourcePath":"docs\/chat\.md","sourceRevision":"c1"/);
+  assert.match(messages[1].content, /"sourcePath":"docs\\/chat\\.md","projectScope":"BARQ","sourceRevision":"c1"/);
   assert.match(messages[1].content, /"sourceType":"product_requirement","evidenceClass":"requirement_candidate","indexedAt":"2026-11-20"/);
   assert.match(messages[1].content, /"evidenceClass":"requirement_candidate"/);
   assert.match(messages[0].content, /indexed-at timestamp records ingestion time only/);
@@ -1864,7 +1864,7 @@ test("indexed knowledge stays outside system authority and remains explicitly un
   assert.match(messages[0].content, /freshness unknown\/stale/);
   assert.doesNotMatch(messages[0].content, new RegExp(injected));
   assert.match(messages[1].content, new RegExp(injected));
-  assert.match(messages[1].content, /"sourcePath":"docs\/untrusted\.md","sourceRevision":"abc123"/);
+  assert.match(messages[1].content, /"sourcePath":"docs\\/untrusted\\.md","projectScope":"BARQ","sourceRevision":"abc123"/);
   assert.match(messages[1].content, /"sourceType":"test_report","evidenceClass":"verification_candidate","indexedAt":"2026-11-22"/);
 });
 
