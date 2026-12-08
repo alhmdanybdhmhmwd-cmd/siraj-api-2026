@@ -1712,6 +1712,17 @@ test("BARQ Brain extracts bounded multilingual search terms for knowledge retrie
   assert.equal(knowledgeSearchTerms("one two three", 999).length, 3);
 });
 
+test("BARQ Brain source references carry explicit project ownership", () => {
+  const refs = buildKnowledgeSourceReferences([
+    { source_path: "admin/worker.js", source_revision: "a".repeat(40), title: "Admin worker", source_type: "repository_file" },
+    { source_path: "src/main.dart", source_revision: "b".repeat(40), title: "BARQ app", source_type: "repository_file" },
+    { source_path: "admin/knowledge/BARQ_PROJECT_PORTFOLIO.md", source_revision: "c".repeat(40), title: "Shared portfolio", source_type: "runbook" }
+  ]);
+  assert.equal(refs[0].projectScope, "BARQ_ADMIN");
+  assert.equal(refs[1].projectScope, "BARQ");
+  assert.equal(refs[2].projectScope, "shared");
+});
+
 test("knowledge ranking prefers title/path evidence, phrase matches, and bounded results", () => {
   const chunks = [
     { title: "General notes", source_path: "docs/other.md", content: "BARQ messages" },
