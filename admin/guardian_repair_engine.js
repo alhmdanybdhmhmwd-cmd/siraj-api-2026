@@ -21,7 +21,7 @@ function extractText(result) {
   return "";
 }
 
-export function validateGuardianRepairProposal(value) {
+export function validateGuardianRepairProposal(value, projectKey) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       typeof value.slug !== "string" ||
       !Array.isArray(value.files) || value.files.length < 1 || value.files.length > 5) {
@@ -43,7 +43,7 @@ export function validateGuardianRepairProposal(value) {
   if (totalBytes > MAX_PROPOSAL_BYTES) return fail("guardian_repair_proposal_too_large");
   return {
     ok: true,
-    value: { slug: validated.value.slug, files: validated.value.files }
+    value: { projectKey, slug: validated.value.slug, files: validated.value.files }
   };
 }
 
@@ -120,7 +120,7 @@ export async function generateGuardianRepairProposal({
             "You generate a proposed code patch for BARQ Guardian.",
             "Return only valid JSON with shape: {\"slug\":\"short-lowercase-slug\",\"files\":[{\"path\":\"allowed/path\",\"content\":\"complete file content\"}]}",
             "No markdown fences, commentary, secrets, credentials, migrations, database changes, deployment changes, or production operations.",
-            "Only use paths supplied in currentSourceFiles and accepted by the server allowlist. Include 1-5 complete replacement files.",
+            "Only modify files inside the project-specific source roots provided by the server. BARQ is limited to android/, api/, src/, and test/; BARQ Admin is limited to admin/. Include 1-5 complete replacement files only from currentSourceFiles.",
             "Preserve existing behavior and features. Never invent test results or claim verification.",
             "If a safe bounded patch cannot be produced, return {\"slug\":\"blocked\",\"files\":[]}."
           ].join(" ")
@@ -142,7 +142,7 @@ export async function generateGuardianRepairProposal({
     let parsed;
     try { parsed = JSON.parse(raw); }
     catch { return fail("guardian_repair_proposal_invalid_json"); }
-    const validated = validateGuardianRepairProposal(parsed);
+    const validated = validateGuardianRepairProposal(parsed, diagnosis.projectKey);
     if (!validated.ok) return validated;
     if (new TextEncoder().encode(JSON.stringify(validated.value)).byteLength > 30 * 1024) {
       return fail("guardian_repair_proposal_too_large");
