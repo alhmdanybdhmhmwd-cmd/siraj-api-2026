@@ -2,6 +2,13 @@ const GITHUB_API = "https://api.github.com";
 const REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";
 const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
 const REPAIR_PREFIX = "barq-brain/repair/";
+function repairProjectSegment(projectKey) {
+  return projectKey === "BARQ" ? "barq" : projectKey === "BARQ Admin" ? "admin" : null;
+}
+function repairBranchName(projectKey, slug) {
+  const segment = repairProjectSegment(projectKey);
+  return segment ? REPAIR_PREFIX + segment + "/" + slug : null;
+}
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 64 * 1024;
 const PROJECT_ROOTS = {
@@ -192,7 +199,7 @@ async function apiRequest(fetchImpl, token, path, method = "GET", body = undefin
   catch { return fail("github_app_invalid_response"); }
 }
 
-export async function createGuardianRepairBranch(env, slug, fetchImpl = fetch, now = Date.now()) {
+export async function createGuardianRepairBranch(env, slug, projectKey, fetchImpl = fetch, now = Date.now()) {
   if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
     return fail("guardian_repair_invalid_branch");
   }
@@ -206,7 +213,7 @@ export async function createGuardianRepairBranch(env, slug, fetchImpl = fetch, n
       typeof baseSha !== "string" || !/^[a-f0-9]{40}$/i.test(baseSha)) {
     return fail("guardian_repair_untrusted_base");
   }
-  const branch = REPAIR_PREFIX + slug;
+  const branch = repairBranchName(projectKey, slug);
   const created = await apiRequest(fetchImpl, auth.token,
     "/repos/" + REPOSITORY + "/git/refs", "POST", {
       ref: "refs/heads/" + branch, sha: baseSha
@@ -264,16 +271,16 @@ export async function commitGuardianRepair(env, input, fetchImpl = fetch, now = 
   return { ok: true, branch, commitSha: commit.value.sha.toLowerCase() };
 }
 
-export async function openGuardianRepairPullRequest(env, slug, fetchImpl = fetch, now = Date.now()) {
-  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
+export async function openGuardianRepairPullRequest(env, slug, projectKey, fetchImpl = fetch, now = Date.now()) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug) ||\n      !repairProjectSegment(projectKey)) {
     return fail("guardian_repair_invalid_branch");
   }
   const auth = await getInstallationToken(env, fetchImpl, now);
   if (!auth.ok) return auth;
-  const branch = REPAIR_PREFIX + slug;
+  const branch = repairBranchName(projectKey, slug);
   const result = await apiRequest(fetchImpl, auth.token,
     "/repos/" + REPOSITORY + "/pulls", "POST", {
-      title: "BARQ Guardian repair: " + slug,
+      title: "BARQ Guardian repair (" + projectKey + "): " + slug,
       head: branch,
       base: BASE_BRANCH,
       draft: true,
@@ -287,8 +294,8 @@ export async function openGuardianRepairPullRequest(env, slug, fetchImpl = fetch
 }
 
 
-export async function closeGuardianRepairPullRequest(env, slug, fetchImpl = fetch, now = Date.now()) {
-  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
+export async function closeGuardianRepairPullRequest(env, branch, fetchImpl = fetch, now = Date.now()) {
+  if (typeof branch !== "string" || !/^barq-brain\\/repair\\/(?:barq|admin)\\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(branch)) {
     return fail("guardian_repair_invalid_branch");
   }
   const auth = await getInstallationToken(env, fetchImpl, now);
