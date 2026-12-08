@@ -22,23 +22,23 @@ function sourceFetch() {
 }
 
 test("Guardian accepts only bounded allowlisted Gemini repair proposals", () => {
-  assert.equal(validateGuardianRepairProposal(validProposal).ok, true);
+  assert.equal(validateGuardianRepairProposal(validProposal, "BARQ Admin").ok, true);
   assert.equal(validateGuardianRepairProposal({
     ...validProposal,
     files: [{ path: "admin/migrations/0007_schema.sql", content: "protected" }]
-  }).reasonCode, "guardian_repair_path_or_content_not_allowed");
+  }, "BARQ Admin").reasonCode, "guardian_repair_path_or_content_not_allowed");
 });
 
 test("Guardian rejects secret-bearing, malformed, empty, and oversized repair proposals", () => {
   assert.equal(validateGuardianRepairProposal({
     slug: "fix-secret",
     files: [{ path: "admin/guardian_ci.js", content: "const token = 'ghp_123456789012345678901234567890';" }]
-  }).reasonCode, "guardian_repair_sensitive_content_blocked");
-  assert.equal(validateGuardianRepairProposal({ slug: "blocked", files: [] }).ok, false);
+  }, "BARQ Admin").reasonCode, "guardian_repair_sensitive_content_blocked");
+  assert.equal(validateGuardianRepairProposal({ slug: "blocked", files: [] }, "BARQ Admin").ok, false);
   assert.equal(validateGuardianRepairProposal({
     slug: "fix-large",
     files: [{ path: "admin/guardian_ci.js", content: "x".repeat(64 * 1024 + 1) }]
-  }).ok, false);
+  }, "BARQ Admin").ok, false);
 });
 
 test("Guardian asks Gemini using trusted current source files and validates its patch", async () => {
@@ -52,7 +52,7 @@ test("Guardian asks Gemini using trusted current source files and validates its 
       }
     },
     model: "gemini-3.8-flash",
-    diagnosis: { projectKey: "barq-admin", causeCode: "guardian_test", summary: "Failure in admin/guardian_ci.js." },
+    diagnosis: { projectKey: "BARQ Admin", causeCode: "guardian_test", summary: "Failure in admin/guardian_ci.js." },
     fetchImpl: source.fetch
   });
   assert.equal(result.ok, true);
