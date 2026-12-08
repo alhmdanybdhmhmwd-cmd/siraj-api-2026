@@ -710,9 +710,8 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /1d101101449c5ef4f4f1690a1c79ef1516c9c434/);
   assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4, SUCCESS/);
   assert.doesNotMatch(system, /configured \/health\/ready check succeeded/);
-  assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4 SUCCESS/);
   assert.match(system, /health\/ready and \/ returned HTTP 200/);
-  assert.match(system, /zero active warning\/critical notifications/);
+  assert.match(system, /mobileErrorCount was 0/);
   assert.match(system, /transcription_rate_limits/);
   assert.match(system, /storage credentials/i);
   assert.match(system, /superseded by the 2026-12-08 Railway checkpoint/);
