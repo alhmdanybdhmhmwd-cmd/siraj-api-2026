@@ -43,16 +43,18 @@ void main() {
         {'idempotencyKey': 'offline-1', 'title': 'Duplicate draft'},
         {'idempotencyKey': '', 'title': 'Invalid draft'},
         {'idempotencyKey': 'offline-2', 'title': '   '},
+        {'idempotencyKey': 'offline-3', 'title': 'Legacy draft'},
       ];
       final merged = mergeOutboxDrafts(cached, pending);
       expect(
         merged.map((task) => task.id).toList(),
-        ['local-offline-1', 'server-1'],
+        ['local-offline-1', 'local-offline-3', 'server-1'],
       );
       expect(merged.first.title, 'Draft task');
       expect(merged.first.status, 'draft_offline');
       expect(merged.first.projectKey, 'BARQ');
       expect(merged.first.projectPhase, 'phase-9');
+      expect(merged[1].projectKey, 'UNASSIGNED');
       expect(merged.first.nextAction, 'سيتم الإرسال عند عودة الاتصال');
     },
   );
