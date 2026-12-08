@@ -1949,6 +1949,7 @@ test("task portfolio routes persist and return explicit project ownership", () =
   assert.ok(source.includes("task.project_phase"));
   assert.ok(source.includes("projectKey, projectPhase"));
   assert.ok(source.includes("approval.requested"));
+  assert.ok(source.includes("UPDATE admin_approvals SET project_key = ?"));
   assert.match(source, /project_key AS projectKey, requested_by/);
 });
 
