@@ -158,11 +158,11 @@ export async function verifyGuardianBranchCi(fetchImpl = fetch, token = null) {
 
 // Verify a repair branch by resolving its head from GitHub; callers cannot
 // provide a commit SHA or substitute CI evidence.
-export async function verifyGuardianRepairBranchCi(slug, fetchImpl = fetch, token = null) {
-  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
-    return failure("github_ci_invalid_repair_slug");
+export async function verifyGuardianRepairBranchCi(branch, fetchImpl = fetch, token = null) {
+  if (typeof branch !== "string" ||
+      !/^barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(branch)) {
+    return failure("github_ci_invalid_repair_branch");
   }
-  const branch = "barq-brain/repair/" + slug;
   const refResponse = await githubJson(fetchImpl,
     `${GITHUB_API}/repos/${GITHUB_REPOSITORY}/git/ref/heads/${encodeURIComponent(branch)}`, token);
   if (!refResponse.ok) return failure(refResponse.reasonCode);
