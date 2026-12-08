@@ -6995,6 +6995,14 @@ class _AdminHomePageState extends State<AdminHomePage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Text('المشروع: ${proposal['projectKey'] ?? diagnosis['project_key'] ?? '—'}'),
+                  const SizedBox(height: 6),
+                  const Text('نسخة المصدر التي بُني عليها الإصلاح:'),
+                  SelectableText(
+                    (proposal['sourceCommit'] ?? '—').toString(),
+                    style: const TextStyle(fontSize: 11, color: _gold),
+                  ),
+                  const SizedBox(height: 8),
                   Text('الفرع المقترح: ${proposal['slug'] ?? '—'}'),
                   const SizedBox(height: 8),
                   const Text('بصمة SHA-256 للمقترح المعروض:'),
@@ -7287,3 +7295,4 @@ class _AdminHomePageState extends State<AdminHomePage>
         ),
       );
 }
+
