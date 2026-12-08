@@ -29,8 +29,11 @@ class AdminTask {
         nextAction:
             (json['next_action'] ?? json['nextAction'] ?? '').toString(),
         priority: (json['priority'] ?? 'normal').toString(),
-        projectKey: (json['projectKey'] ?? json['project_key'] ?? 'UNASSIGNED').toString(),
-        projectPhase: (json['projectPhase'] ?? json['project_phase'] ?? 'not set').toString(),
+        projectKey: (json['projectKey'] ?? json['project_key'] ?? 'UNASSIGNED')
+            .toString(),
+        projectPhase:
+            (json['projectPhase'] ?? json['project_phase'] ?? 'not set')
+                .toString(),
         checkpointVersion: (json['checkpoint_version'] ??
             json['checkpointVersion'] ??
             0) as int,
@@ -69,7 +72,8 @@ class AdminApproval {
         actionType:
             (json['action_type'] ?? json['actionType'] ?? '').toString(),
         status: (json['status'] ?? 'pending').toString(),
-        projectKey: (json['projectKey'] ?? json['project_key'] ?? 'UNASSIGNED').toString(),
+        projectKey: (json['projectKey'] ?? json['project_key'] ?? 'UNASSIGNED')
+            .toString(),
         preview: Map<String, dynamic>.from(
           json['preview'] is Map ? json['preview'] as Map : const {},
         ),
