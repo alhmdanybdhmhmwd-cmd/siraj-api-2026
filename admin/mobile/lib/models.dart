@@ -19,6 +19,13 @@ String workspacePhaseLabel(Map<String, dynamic> workspace) {
   return value.isEmpty ? 'لم تُحدد المرحلة' : value;
 }
 
+String workspacePhaseValue(Map<String, dynamic> workspace) {
+  final value = (workspace['current_phase'] ?? workspace['currentPhase'] ?? '')
+      .toString()
+      .trim();
+  return value.isEmpty ? 'غير محددة' : value;
+}
+
 class AdminTask {
   const AdminTask({
     required this.id,
