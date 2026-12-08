@@ -2704,3 +2704,16 @@ test("Railway connection enforces project-token scope and selects auth header by
   assert.match(route, /token_type/);
   assert.doesNotMatch(route, /console\.log\([^)]*railwayToken/);
 });
+
+test("workspace position updates are restricted to the two approved product scopes", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('if (request.method === "PATCH" && url.pathname === "/v1/workspace")');
+  const end = source.indexOf('if (request.method === "GET" && url.pathname === "/v1/tasks")', start);
+  assert.ok(start >= 0 && end > start);
+  const route = source.slice(start, end);
+  assert.match(route, /normalizeKnowledgeProject\(currentProjectInput\)/);
+  assert.match(route, /if \(!currentProject \|\| !currentPhase \|\| currentPhase\.length > 100\)/);
+  assert.match(route, /SET current_project = \?, current_phase = \?/);
+  assert.match(route, /workspace\.position\.changed/);
+});
+
