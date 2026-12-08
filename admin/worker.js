@@ -885,9 +885,9 @@ export function knowledgeSearchTerms(query, limit = 12) {
 
 export function knowledgeProjectScope(sourcePath) {
   const rawPath = String(sourcePath || "");
-  if (rawPath === "admin/knowledge/BARQ_OWNER_CONTEXT.md") return "shared";
+  if (["admin/knowledge/BARQ_OWNER_CONTEXT.md", "admin/knowledge/BARQ_PROJECT_PORTFOLIO.md"].includes(rawPath)) return "shared";
   const path = rawPath.replace(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\//, "");
-  if (path === "admin/knowledge/BARQ_OWNER_CONTEXT.md") return "shared";
+  if (["admin/knowledge/BARQ_OWNER_CONTEXT.md", "admin/knowledge/BARQ_PROJECT_PORTFOLIO.md"].includes(path)) return "shared";
   return path.startsWith("admin/") ? "BARQ_ADMIN" : "BARQ";
 }
 
@@ -916,8 +916,10 @@ export function knowledgeProjectSqlFilter(currentProject) {
     "instr(substr(source_path, instr(source_path, '/') + 1), '/') + 1)";
   const adminPath = "(source_path LIKE 'admin/%' OR " +
     "(" + repositoryRelativePath + " LIKE 'admin/%'))";
-  const sharedPath = "(source_path = 'admin/knowledge/BARQ_OWNER_CONTEXT.md' OR " +
-    repositoryRelativePath + " = 'admin/knowledge/BARQ_OWNER_CONTEXT.md')";
+  const sharedPath = "((source_path = 'admin/knowledge/BARQ_OWNER_CONTEXT.md' OR " +
+    repositoryRelativePath + " = 'admin/knowledge/BARQ_OWNER_CONTEXT.md') OR " +
+    "(source_path = 'admin/knowledge/BARQ_PROJECT_PORTFOLIO.md' OR " +
+    repositoryRelativePath + " = 'admin/knowledge/BARQ_PROJECT_PORTFOLIO.md'))";
   if (project === "BARQ_ADMIN") {
     return "(" + adminPath + " OR " + sharedPath + ")";
   }
