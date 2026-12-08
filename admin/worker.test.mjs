@@ -2788,3 +2788,60 @@ test("BARQ Brain retrieval returns the shared portfolio to both projects without
   assert.deepEqual(unknown, []);
   assert.equal(statements.length, beforeUnknownProject);
 });
+
+
+test("BARQ Brain preserves conflicting decision revisions as unknown-freshness evidence instead of selecting by ingestion time", async () => {
+  const olderRevision = "1".repeat(40);
+  const newerRevision = "2".repeat(40);
+  const rows = [
+    {
+      source_type: "architecture_decision",
+      source_path: "docs/decisions/messaging.md",
+      source_revision: olderRevision,
+      title: "Messaging retention decision",
+      content: "Accepted decision: retain message history for the agreed retention window.",
+      updated_at: "2026-12-09T09:00:00.000Z"
+    },
+    {
+      source_type: "architecture_decision",
+      source_path: "docs/decisions/messaging.md",
+      source_revision: newerRevision,
+      title: "Messaging retention decision",
+      content: "Rejected proposal: remove message history immediately after delivery.",
+      updated_at: "2026-12-09T11:00:00.000Z"
+    }
+  ];
+  const env = {
+    ADMIN_DB: {
+      prepare() {
+        return {
+          bind() {
+            return { async all() { return { results: rows }; } };
+          }
+        };
+      }
+    }
+  };
+
+  const retrieved = await retrieveKnowledgeForTask(
+    env, "workspace-item5", "messaging retention decision", "BARQ"
+  );
+  assert.equal(retrieved.length, 2);
+  assert.deepEqual(new Set(retrieved.map(item => item.source_revision)),
+    new Set([olderRevision, newerRevision]));
+
+  const messages = buildAssistantMessages(
+    { title: "Review messaging retention", description: "Resolve conflicting decision records" },
+    { current_project: "BARQ", current_phase: "9" },
+    retrieved
+  );
+  const serializedEvidence = messages[0].content;
+  assert.ok(serializedEvidence.includes(olderRevision));
+  assert.ok(serializedEvidence.includes(newerRevision));
+  assert.match(serializedEvidence, /"freshness":"unknown"/);
+  assert.match(serializedEvidence, /do not silently choose a winner/);
+  assert.match(serializedEvidence, /immutable revision chronology or an explicit supersession decision proves it/);
+  assert.match(serializedEvidence, /preserve accepted, rejected, postponed, and superseded owner decisions/);
+  assert.match(messages[1].content, /Accepted decision: retain message history/);
+  assert.match(messages[1].content, /Rejected proposal: remove message history/);
+});
