@@ -346,7 +346,8 @@ export function validateTaskInput(value) {
   const title = typeof value.title === "string" ? value.title.trim() : "";
   const description = typeof value.description === "string" ? value.description.trim() : "";
   const priority = value.priority ?? "normal";
-  const projectKey = value.projectKey == null ? null : normalizeKnowledgeProject(value.projectKey);
+  const projectKey = value.projectKey == null ? null :
+    (String(value.projectKey).trim().toUpperCase() === "UNASSIGNED" ? "UNASSIGNED" : normalizeKnowledgeProject(value.projectKey));
   if (value.projectKey != null && !projectKey) return { ok: false, error: "invalid_project_key" };
   if (!title || title.length > 180 || description.length > 8000) {
     return { ok: false, error: "invalid_task_text" };
@@ -3695,11 +3696,14 @@ async function handle(request, env) {
     ).bind(workspace).first();
     const workspaceProject = normalizeKnowledgeProject(projectWorkspace?.current_project);
     if (!workspaceProject) return response({ error: "project_selection_required" }, 409, allowedOrigin);
-    if (parsed.value.projectKey && parsed.value.projectKey !== workspaceProject) {
+    if (parsed.value.projectKey && parsed.value.projectKey !== "UNASSIGNED" &&
+        parsed.value.projectKey !== workspaceProject) {
       return response({ error: "project_selection_mismatch" }, 409, allowedOrigin);
     }
     const projectKey = parsed.value.projectKey || workspaceProject;
-    const projectPhase = String(projectWorkspace?.current_phase || "not set").slice(0, 120);
+    const projectPhase = projectKey === "UNASSIGNED"
+      ? "not set"
+      : String(projectWorkspace?.current_phase || "not set").slice(0, 120);
     const taskInput = { ...parsed.value, projectKey };
     const conversationId = body?.conversationId == null ? null : body.conversationId;
     if (conversationId !== null) {
@@ -4244,6 +4248,50 @@ async function handle(request, env) {
       { version: nextVersion, completedStep: parsed.value.completedStep });
     return response({ checkpoint: { id: checkpointId, version: nextVersion,
       completedStep: parsed.value.completedStep, nextAction: parsed.value.nextAction } }, 201, allowedOrigin);
+  }
+
+  const projectAssignmentMatch = url.pathname.match(/^\\/v1\\/tasks\\/([0-9a-f-]{36})\\/project$/i);
+  if (request.method === "PATCH" && projectAssignmentMatch) {
+    const taskId = projectAssignmentMatch[1];
+    const body = await readJson(request);
+    const projectKey = normalizeKnowledgeProject(body?.projectKey);
+    if (!projectKey) return response({ error: "invalid_project_key" }, 400, allowedOrigin);
+    const projectWorkspace = await env.ADMIN_DB.prepare(
+      "SELECT current_project, current_phase FROM admin_workspaces WHERE id = ?"
+    ).bind(workspace).first();
+    if (normalizeKnowledgeProject(projectWorkspace?.current_project) !== projectKey) {
+      return response({ error: "project_selection_mismatch" }, 409, allowedOrigin);
+    }
+    const task = await env.ADMIN_DB.prepare(
+      "SELECT id, status, project_key FROM admin_tasks WHERE id = ? AND workspace_id = ?"
+    ).bind(taskId, workspace).first();
+    if (!task) return response({ error: "task_not_found" }, 404, allowedOrigin);
+    if (task.project_key !== "UNASSIGNED" ||
+        !["queued", "needs_approval", "failed", "paused"].includes(task.status)) {
+      return response({ error: "task_project_assignment_not_allowed" }, 409, allowedOrigin);
+    }
+    const projectPhase = String(projectWorkspace.current_phase || "not set").slice(0, 120);
+    const changed = await env.ADMIN_DB.prepare(`
+      UPDATE admin_tasks SET project_key = ?, project_phase = ?,
+        status = CASE WHEN status = 'needs_approval' THEN 'queued' ELSE status END,
+        next_action = CASE WHEN status = 'needs_approval' THEN 'Project assigned; ready for server execution' ELSE next_action END,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND workspace_id = ? AND project_key = 'UNASSIGNED'
+        AND status IN ('queued','needs_approval','failed','paused')
+    `).bind(projectKey, projectPhase, taskId, workspace).run();
+    if (!changed?.meta?.changes) return response({ error: "task_project_assignment_conflict" }, 409, allowedOrigin);
+    await audit(env, workspace, actor, "task.project.assigned", "task", taskId,
+      { projectKey, projectPhase });
+    let dispatched = false;
+    if (task.status === "needs_approval" || task.status === "queued") {
+      if (env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
+        await env.ADMIN_TASK_QUEUE.send({ taskId, workspaceId: workspace });
+        dispatched = true;
+      }
+    }
+    return response({ task: { id: taskId, projectKey, projectPhase,
+      status: task.status === "needs_approval" ? "queued" : task.status },
+      execution: dispatched ? "queued_for_server_worker" : "persisted_waiting_for_queue" }, 200, allowedOrigin);
   }
 
   const statusMatch = url.pathname.match(/^\/v1\/tasks\/([0-9a-f-]{36})\/status$/i);
