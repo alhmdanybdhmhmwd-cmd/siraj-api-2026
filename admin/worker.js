@@ -2156,7 +2156,7 @@ async function handle(request, env) {
       ).bind(diagnosisId, workspace).first();
       if (!repairPlan) return response({ error: "brain_repair_plan_not_found" }, 409, allowedOrigin);
 
-      const approvedProposal = validateGuardianRepairProposal(body?.proposal);
+      const approvedProposal = validateGuardianRepairProposal(body?.proposal, diagnosis.project_key);
       if (!approvedProposal.ok) {
         return response({ error: approvedProposal.reasonCode || "guardian_repair_invalid_proposal" }, 422, allowedOrigin);
       }
@@ -2179,6 +2179,7 @@ async function handle(request, env) {
       }
 
       const commit = await commitGuardianRepair(guardianGitHubEnv, {
+        projectKey: diagnosis.project_key,
         slug: approvedProposal.value.slug,
         expectedHeadSha: branch.baseSha,
         files: approvedProposal.value.files
@@ -2322,7 +2323,13 @@ async function handle(request, env) {
     if (!/^[0-9a-f-]{36}$/i.test(diagnosisId) || typeof body?.proposalHash !== "string" || !/^[a-f0-9]{64}$/.test(body.proposalHash)) {
       return response({ error: "guardian_repair_proposal_approval_hash_required" }, 400, allowedOrigin);
     }
-    const approvedProposal = validateGuardianRepairProposal({ slug: body?.slug, files: body?.files });
+    const diagnosis = await env.ADMIN_DB.prepare(
+      "SELECT project_key FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
+    ).bind(diagnosisId, workspace).first();
+    if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
+    const approvedProposal = validateGuardianRepairProposal({
+      projectKey: body?.projectKey, slug: body?.slug, files: body?.files
+    }, diagnosis.project_key);
     if (!approvedProposal.ok) return response({ error: approvedProposal.reasonCode || "guardian_repair_invalid_proposal" }, 422, allowedOrigin);
     const approvedProposalHash = await guardianRepairProposalHash(diagnosisId, approvedProposal.value);
     if (approvedProposalHash !== body.proposalHash) {
@@ -2344,14 +2351,20 @@ async function handle(request, env) {
     if (!/^[0-9a-f-]{36}$/i.test(diagnosisId) || typeof body?.proposalHash !== "string" || !/^[a-f0-9]{64}$/.test(body.proposalHash)) {
       return response({ error: "guardian_repair_proposal_approval_hash_required" }, 400, allowedOrigin);
     }
-    const approvedProposal = validateGuardianRepairProposal({ slug: body?.slug, files: body?.files });
+    const diagnosis = await env.ADMIN_DB.prepare(
+      "SELECT project_key FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
+    ).bind(diagnosisId, workspace).first();
+    if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
+    const approvedProposal = validateGuardianRepairProposal({
+      projectKey: body?.projectKey, slug: body?.slug, files: body?.files
+    }, diagnosis.project_key);
     if (!approvedProposal.ok) return response({ error: approvedProposal.reasonCode || "guardian_repair_invalid_proposal" }, 422, allowedOrigin);
     const approvedProposalHash = await guardianRepairProposalHash(diagnosisId, approvedProposal.value);
     if (approvedProposalHash !== body.proposalHash) {
       await audit(env, workspace, actor, "brain.guardian.repair_approval_mismatch", "brain_diagnosis", diagnosisId, { reasonCode: "guardian_repair_proposal_changed" });
       return response({ error: "guardian_repair_proposal_changed_reapprove" }, 409, allowedOrigin);
     }
-    const result = await commitGuardianRepair(guardianGitHubEnv, body);
+    const result = await commitGuardianRepair(guardianGitHubEnv, { ...body, projectKey: diagnosis.project_key });
     await audit(env, workspace, actor, "brain.guardian.repair_commit_created", "guardian_repair",
       result.ok ? result.commitSha : "unavailable",
       { ok: result.ok, reasonCode: result.reasonCode || "guardian_repair_commit_created",
@@ -2367,7 +2380,13 @@ async function handle(request, env) {
     if (!/^[0-9a-f-]{36}$/i.test(diagnosisId) || typeof body?.proposalHash !== "string" || !/^[a-f0-9]{64}$/.test(body.proposalHash)) {
       return response({ error: "guardian_repair_proposal_approval_hash_required" }, 400, allowedOrigin);
     }
-    const approvedProposal = validateGuardianRepairProposal({ slug: body?.slug, files: body?.files });
+    const diagnosis = await env.ADMIN_DB.prepare(
+      "SELECT project_key FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
+    ).bind(diagnosisId, workspace).first();
+    if (!diagnosis) return response({ error: "brain_diagnosis_not_found" }, 404, allowedOrigin);
+    const approvedProposal = validateGuardianRepairProposal({
+      projectKey: body?.projectKey, slug: body?.slug, files: body?.files
+    }, diagnosis.project_key);
     if (!approvedProposal.ok) return response({ error: approvedProposal.reasonCode || "guardian_repair_invalid_proposal" }, 422, allowedOrigin);
     const approvedProposalHash = await guardianRepairProposalHash(diagnosisId, approvedProposal.value);
     if (approvedProposalHash !== body.proposalHash) {
