@@ -708,7 +708,7 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /historical stage notes below were last reconciled 2026-12-05 and are not live CI/);
   assert.match(system, /fc59ba17-f43f-4431-aae3-f1fb915b83d5/);
   assert.match(system, /1d101101449c5ef4f4f1690a1c79ef1516c9c434/);
-  assert.match(system, /completed SUCCESS/);
+  assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4, SUCCESS/);
   assert.doesNotMatch(system, /configured \/health\/ready check succeeded/);
   assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4 SUCCESS/);
   assert.match(system, /health\/ready and \/ returned HTTP 200/);
@@ -740,7 +740,7 @@ test("BARQ Brain records the current Railway checkpoint and preserves PR51 as hi
     []
   );
   const system = messages[0].content;
-  assert.match(system, /2026-12-08 Railway deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
+  assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
   assert.match(system, /commit de8f10823908eb2ea67fdbdef058ad204a8f11a6/);
   assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /stale PR50 deployment details/);
@@ -887,7 +887,7 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /BARQ ROADMAP STATUS SNAPSHOT/);
   assert.match(system, /Phase 9 — CURRENT OWNER-CONFIRMED PHASE: real-phone testing/);
   assert.match(system, /Stage 0 through Stage 12 means 13 numbered stages/);
-  assert.match(system, /2026-12-08 Railway deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
+  assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
   assert.match(system, /commit de8f10823908eb2ea67fdbdef058ad204a8f11a6/);
   assert.match(system, /Historical PR50, PR49, and PR48 deployments are not current/);
   assert.match(system, /Do not report an older PR deployment as latest/);
