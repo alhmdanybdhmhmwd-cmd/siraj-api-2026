@@ -2630,6 +2630,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   'title': item['title'],
                   'description': item['description'],
                   'priority': item['priority'] ?? 'normal',
+                  'projectKey': item['projectKey'] ?? 'UNASSIGNED',
                 }),
               )
               .timeout(const Duration(seconds: 18));
@@ -6195,6 +6196,37 @@ class _AdminHomePageState extends State<AdminHomePage>
         ],
       );
 
+  Future<void> _assignTaskToCurrentProject(AdminTask task) async {
+    final projectKey = (_workspace['currentProject'] ?? '').toString();
+    if (projectKey.isEmpty || task.projectKey != 'UNASSIGNED' || _token.isEmpty) {
+      return;
+    }
+    try {
+      final response = await http
+          .patch(
+            Uri.parse(_base + '/v1/tasks/' + task.id + '/project'),
+            headers: _headers,
+            body: jsonEncode({'projectKey': projectKey}),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        await _load();
+        return;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر إسناد المهمة: HTTP ${response.statusCode}')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر الاتصال لإسناد المهمة')),
+        );
+      }
+    }
+  }
+
   Widget _taskTile(AdminTask task) {
     final local = task.status == 'draft_offline';
     final statusColor = local
@@ -6246,6 +6278,17 @@ class _AdminHomePageState extends State<AdminHomePage>
                       : 'المشروع: غير محدد — يلزم الإسناد',
               style: const TextStyle(color: Colors.white54, fontSize: 11),
             ),
+            if (task.projectKey == 'UNASSIGNED' && !local) ...[
+              const SizedBox(height: 7),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () => _assignTaskToCurrentProject(task),
+                  icon: const Icon(Icons.drive_file_move_outline, size: 16),
+                  label: const Text('إسناد للمشروع المحدد'),
+                ),
+              ),
+            ],
             if (task.description.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
