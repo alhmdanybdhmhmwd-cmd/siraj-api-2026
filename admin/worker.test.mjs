@@ -2723,3 +2723,68 @@ test("workspace position updates are restricted to the two approved product scop
   assert.match(route, /workspace\.position\.changed/);
 });
 
+
+
+test("BARQ Brain retrieval returns the shared portfolio to both projects without crossing private project sources", async () => {
+  const rows = [
+    {
+      source_type: "architecture_decision",
+      source_path: "admin/knowledge/BARQ_PROJECT_PORTFOLIO.md",
+      source_revision: "a".repeat(40),
+      title: "Shared project portfolio",
+      content: "Project portfolio records the messaging architecture and ownership boundaries for both projects.",
+      updated_at: "2026-12-09T10:00:00.000Z"
+    },
+    {
+      source_type: "repository_file",
+      source_path: "src/chat/messages.dart",
+      source_revision: "b".repeat(40),
+      title: "BARQ messaging architecture",
+      content: "BARQ consumer messaging architecture and chat implementation.",
+      updated_at: "2026-12-09T10:01:00.000Z"
+    },
+    {
+      source_type: "repository_file",
+      source_path: "admin/worker.js",
+      source_revision: "c".repeat(40),
+      title: "BARQ Admin management architecture",
+      content: "BARQ Admin management worker and project ownership implementation.",
+      updated_at: "2026-12-09T10:02:00.000Z"
+    }
+  ];
+  const statements = [];
+  const env = {
+    ADMIN_DB: {
+      prepare(sql) {
+        statements.push(sql);
+        return {
+          bind(...bindings) {
+            return {
+              async all() {
+                assert.equal(bindings[0], "workspace-item5");
+                return { results: rows };
+              }
+            };
+          }
+        };
+      }
+    }
+  };
+
+  const barq = await retrieveKnowledgeForTask(env, "workspace-item5", "project messaging architecture", "BARQ");
+  const admin = await retrieveKnowledgeForTask(env, "workspace-item5", "project messaging architecture", "BARQ_ADMIN");
+  assert.ok(barq.some(item => item.source_path === "admin/knowledge/BARQ_PROJECT_PORTFOLIO.md"));
+  assert.ok(admin.some(item => item.source_path === "admin/knowledge/BARQ_PROJECT_PORTFOLIO.md"));
+  assert.ok(barq.some(item => item.source_path === "src/chat/messages.dart"));
+  assert.ok(!barq.some(item => item.source_path === "admin/worker.js"));
+  assert.ok(admin.some(item => item.source_path === "admin/worker.js"));
+  assert.ok(!admin.some(item => item.source_path === "src/chat/messages.dart"));
+  assert.equal(statements.length, 2);
+  assert.match(statements[0], /NOT \(source_path LIKE 'admin\/%'/);
+  assert.match(statements[1], /source_path LIKE 'admin\/%'/);
+
+  const beforeUnknownProject = statements.length;
+  const unknown = await retrieveKnowledgeForTask(env, "workspace-item5", "project messaging architecture", "unassigned");
+  assert.deepEqual(unknown, []);
+  assert.equal(statements.length, beforeUnknownProject);
+});
