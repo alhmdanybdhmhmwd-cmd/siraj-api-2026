@@ -144,7 +144,7 @@ test("Guardian refuses stale branch heads before creating any repair commit", as
 test("Guardian rejects out-of-scope paths before requesting an installation token", async () => {
   let calls = 0;
   const result = await commitGuardianRepair({}, {
-    slug: "fix-chat-sync", expectedHeadSha: SHA,
+    projectKey: "BARQ Admin", slug: "fix-chat-sync", expectedHeadSha: SHA,
     files: [{ path: "admin/migrations/0007_schema.sql", content: "protected schema change" }]
   }, async () => { calls++; throw new Error("must not fetch"); }, NOW);
   assert.deepEqual(result, {
