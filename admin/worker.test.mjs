@@ -1571,6 +1571,8 @@ test("task knowledge retrieval receives the project pinned to the task", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   assert.match(source,
     /retrieveKnowledgeForTask\\(env, payload\\.workspaceId, task\\.title \\+ " " \\+ task\\.description, task\\.project_key\\)/);
+  assert.ok(source.includes("current_project: task.project_key"));
+  assert.ok(source.includes("current_phase: task.project_phase"));
   const start = source.indexOf("async function retrieveKnowledgeForTask");
   const end = source.indexOf("\nexport function validateAdminAccessClaims", start);
   assert.ok(start >= 0 && end > start);
@@ -1953,7 +1955,7 @@ test("task portfolio routes persist and return explicit project ownership", () =
 test("task and checkpoint writes always retain workspace ownership in SQL predicates", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   assert.match(source,
-    /SELECT id, title, description, status, priority, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = \? AND workspace_id = \?/);
+    /SELECT id, title, description, status, priority, project_key AS projectKey, project_phase AS projectPhase, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = \? AND workspace_id = \?/);
   assert.match(source,
     /SELECT 1 FROM admin_tasks WHERE id = \? AND workspace_id = \? AND last_checkpoint_id = \?/);
   assert.match(source,
