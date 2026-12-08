@@ -6365,6 +6365,15 @@ class _AdminHomePageState extends State<AdminHomePage>
                           ),
                         ],
                       ),
+                      const SizedBox(height: 7),
+                      Text(
+                        approval.projectKey == 'BARQ'
+                            ? 'المشروع: برق'
+                            : approval.projectKey == 'BARQ_ADMIN'
+                                ? 'المشروع: BARQ Admin'
+                                : 'المشروع: غير محدد',
+                        style: const TextStyle(color: Colors.white54, fontSize: 11),
+                      ),
                       const SizedBox(height: 10),
                       Text((approval.preview['summary'] ?? '').toString()),
                       const SizedBox(height: 5),
