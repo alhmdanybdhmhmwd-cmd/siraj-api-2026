@@ -66,3 +66,21 @@ Record:
 - PR #58 is the Draft implementation review for capability item 5.
 - The first CI attempt found one incorrect assertion in the new test; the test is being corrected. No passing CI acceptance is claimed yet.
 - PR #58 is not merged or deployed. No APK is authorized in this work batch.
+
+## Capability item 5 implementation checkpoint — 2026-12-09 (current)
+
+- Draft PR #58 head: `034f3bba9fec20f089801f6872bf933719027443`; based on `feat/barq-railway-ops-2026-12-06`. Not merged and not deployed.
+- The portfolio control is injected into BARQ Brain's system context, while the shared owner portfolio document is explicitly classified as shared knowledge for both project scopes. Project-specific Admin and BARQ sources remain isolated in retrieval.
+- Knowledge citations now include `projectScope` so the assistant can identify BARQ, BARQ_ADMIN, or shared evidence.
+- Task records now persist `project_key` and `project_phase`; task execution retrieves knowledge using the task's pinned project/phase rather than whichever project is selected later. Task listing exposes project ownership and supports a project filter.
+- Approval records persist project ownership. Approvals linked to an unassigned legacy task inherit its project when that task is explicitly assigned.
+- Migration `0024_task_project_ownership.sql` preserves historical tasks and approvals as `UNASSIGNED` rather than guessing. The owner can assign eligible legacy tasks from the Admin task list; the assignment is audited.
+- BARQ Admin mobile task and approval models display project ownership. Offline outbox drafts retain their project; old drafts without a known project remain unassigned until selected.
+- Verification on head `034f3bba9fec20f089801f6872bf933719027443`:
+  - Backend tests run `48168882399`: SUCCESS.
+  - BARQ Admin Quality run `48168882405`: SUCCESS, including Admin unit/schema tests, isolation/security/recovery regressions, Flutter analyze/tests, Android manifest validation, and Kotlin source compilation.
+  - The Android workflow compiled Kotlin sources without packaging an APK.
+  - Vercel Preview check: SUCCESS; this is preview validation only, not a Railway deployment or production release.
+- The earlier failed CI assertions were corrected and superseded by the successful runs above. Do not present those historical failures as current blockers.
+- Remaining gate: owner review/approval to merge PR #58. No merge, Railway deployment, production change, phone test, or APK build was performed.
+
