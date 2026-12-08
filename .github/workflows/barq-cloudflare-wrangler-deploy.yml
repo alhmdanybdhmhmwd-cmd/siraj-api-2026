@@ -211,7 +211,7 @@ jobs:
             test "$GITHUB_REF" = "refs/heads/fix/barq-brain-contextual-memory-2026-12-05"
             COMMIT_MESSAGE="$(jq -r '.head_commit.message' "$GITHUB_EVENT_PATH")"
             case "$COMMIT_MESSAGE" in
-              "release(barq): approved Cloudflare production cutover 2026-12-07"|"fix(deploy): allow guarded token fallback validation run") ;;
+              "release(barq): approved Cloudflare production cutover 2026-12-07"|"fix(deploy): authorize guarded production validation retry") ;;
               *) echo "::error::Push does not match an explicitly approved release commit."; exit 1;;
             esac
           fi
