@@ -146,14 +146,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \\
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \\
+          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets")"
           echo "$BUCKETS" | jq -e '.success == true' >/dev/null
           if ! echo "$BUCKETS" | jq -e '.result | any(.name == "barq-preview-media")' >/dev/null; then
-            curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \\
-              -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \\
-              -H "Content-Type: application/json" --data '{"name":"barq-preview-media"}' \\
+            curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+              -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" --data '{"name":"barq-preview-media"}' \
               "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" | jq -e '.success == true' >/dev/null
           fi
       - name: Apply isolated Preview BARQ D1 migrations
@@ -165,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes wrangler@4 deploy --config wrangler.test.toml 2>&1 | tee wrangler-preview-deploy.log
-          PREVIEW_URL="$(grep -Eo 'https://[^[:space:]]+\\.workers\\.dev' wrangler-preview-deploy.log | tail -n 1 || true)"
+          PREVIEW_URL="$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' wrangler-preview-deploy.log | tail -n 1 || true)"
           test -n "$PREVIEW_URL" || { echo "Wrangler did not report a workers.dev URL"; exit 1; }
           echo "BARQ_PREVIEW_DEPLOYED_URL=$PREVIEW_URL" >> "$GITHUB_ENV"
       - name: Verify Preview Worker health
@@ -233,8 +233,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \\
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \\
+          BUCKETS="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets")"
           echo "$BUCKETS" | jq -e '.success == true' >/dev/null
           echo "$BUCKETS" | jq -e '.result | any(.name == "barq-media")' >/dev/null || {
@@ -245,11 +245,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DATABASE_INFO="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \\
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \\
+          DATABASE_INFO="$(curl --connect-timeout 10 --max-time 30 --silent --show-error --fail \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0")"
           echo "$DATABASE_INFO" | jq -e '.success == true and .result.name == "siraj-db" and .result.uuid == "0db93afd-4bf5-4423-9e25-7a2f4f4bdbe0"' >/dev/null
-          SCHEMA="$(npx --yes wrangler@4 d1 execute siraj-db --remote --config wrangler.toml --json \\
+          SCHEMA="$(npx --yes wrangler@4 d1 execute siraj-db --remote --config wrangler.toml --json \
             --command "SELECT CASE WHEN COUNT(DISTINCT name) = 6 THEN 'BARQ_PRODUCTION_SCHEMA_OK' ELSE 'BARQ_PRODUCTION_SCHEMA_MISMATCH' END AS status FROM sqlite_master WHERE type IN ('table','view') AND name IN ('users','messages','groups','group_members','group_messages','media_assets')")"
           printf '%s' "$SCHEMA" | grep -Fq "BARQ_PRODUCTION_SCHEMA_OK" || {
             echo "::error::Production D1 schema does not match the expected BARQ baseline. No migrations were run."
