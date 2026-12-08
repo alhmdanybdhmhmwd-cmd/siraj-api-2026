@@ -1405,16 +1405,19 @@ test("legacy unassigned tasks are held for owner assignment instead of guessing 
 test("task input is normalized and bounded", () => {
   assert.deepEqual(validateTaskInput({ title: "  Prepare global launch  ", priority: "high" }), {
     ok: true,
-    value: { title: "Prepare global launch", description: "", priority: "high", projectKey: null }
+    value: { title: "Prepare global launch", description: "", priority: "high", projectKey: null, projectPhase: null }
   });
   assert.equal(validateTaskInput({ title: " " }).ok, false);
   assert.equal(validateTaskInput({ title: "x".repeat(181) }).ok, false);
   assert.equal(validateTaskInput({ title: "valid", priority: "root" }).error, "invalid_priority");
   assert.equal(validateTaskInput({ title: "valid", projectKey: "SPARK" }).error, "invalid_project_key");
   assert.equal(validateTaskInput({ title: "valid", projectKey: "BARQ Admin" }).value.projectKey, "BARQ_ADMIN");
+  assert.equal(validateTaskInput({ title: "valid", projectKey: "BARQ", projectPhase: "Phase 9" }).value.projectPhase, "Phase 9");
+  assert.equal(validateTaskInput({ title: "valid", projectPhase: "x".repeat(121) }).error, "invalid_project_phase");
   assert.equal(validateTaskInput({ title: "legacy", projectKey: "UNASSIGNED" }).value.projectKey, "UNASSIGNED");
   assert.equal(idempotentTaskMatches({ title: "A", description: "", priority: "normal", project_key: "BARQ" }, { title: "A", description: "", priority: "normal", projectKey: "BARQ" }), true);
   assert.equal(idempotentTaskMatches({ title: "A", description: "", priority: "normal", project_key: "BARQ" }, { title: "A", description: "", priority: "normal", projectKey: "BARQ_ADMIN" }), false);
+  assert.equal(idempotentTaskMatches({ title: "A", description: "", priority: "normal", project_key: "BARQ", project_phase: "Phase 8" }, { title: "A", description: "", priority: "normal", projectKey: "BARQ", projectPhase: "Phase 9" }), false);
 });
 
 test("only the server worker can mark tasks running or completed", () => {
