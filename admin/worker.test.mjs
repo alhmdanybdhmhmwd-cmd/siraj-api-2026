@@ -1343,6 +1343,8 @@ test("task project ownership migration preserves legacy tasks without guessing",
   const migration = readFileSync(new URL("./migrations/0024_task_project_ownership.sql", import.meta.url), "utf8");
   assert.match(migration, /DEFAULT 'UNASSIGNED'/);
   assert.ok(migration.includes("project_key IN ('BARQ', 'BARQ_ADMIN', 'UNASSIGNED')"));
+  assert.ok(migration.includes("ALTER TABLE admin_approvals"));
+  assert.ok(migration.includes("idx_admin_approvals_project_status"));
   assert.match(migration, /project_phase TEXT NOT NULL DEFAULT 'not set'/);
   assert.match(migration, /idx_admin_tasks_project_updated/);
 });
