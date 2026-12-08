@@ -6961,8 +6961,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _proposeAndReviewGuardianRepair(
       Map<String, dynamic> diagnosis) async {
     final diagnosisId = (diagnosis['id'] ?? '').toString();
-    if (diagnosisId.isEmpty ||
-        _token.isEmpty ||
+    if (diagnosisId.isEmpty || _guardianRepairBusy.contains(diagnosisId))
+      return;
         _guardianRepairBusy.contains(diagnosisId)) return;
     setState(() => _guardianRepairBusy.add(diagnosisId));
     try {
