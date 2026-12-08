@@ -12,7 +12,8 @@ const ALLOWED_SOURCE_EXTENSION = /\.(?:js|mjs|ts|tsx|jsx|dart|py|md|mdx)$/i;
 const PROTECTED_REPAIR_PATH = /(^|\/)(?:migrations|node_modules|vendor|build|dist|coverage|\.git|\.github|secrets?|credentials?)(\/|$)|(^|\/)(?:\.env(?:\..*)?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|gradle-wrapper\.properties|google-services\.json|firebase-admin[^/]*|service-account[^/]*)$/i;
 
 export function isAllowedGuardianRepairPath(path, projectKey) {
-  const allowedRoots = PROJECT_ROOTS[projectKey];\n  if (!allowedRoots || typeof path !== "string" || !path || path.length > 200 ||
+  const allowedRoots = PROJECT_ROOTS[projectKey];
+  if (!allowedRoots || typeof path !== "string" || !path || path.length > 200 ||
       /[\x00-\x1f\x7f]/.test(path) || path.includes("\\") ||
       path.startsWith("/")) return false;
   const segments = path.split("/");
@@ -73,7 +74,8 @@ function validAppConfig(env) {
 export function validateGuardianRepairRequest(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       typeof input.slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(input.slug) ||
-      !Object.hasOwn(PROJECT_ROOTS, input.projectKey) ||\n      typeof input.expectedHeadSha !== "string" || !/^[a-f0-9]{40}$/i.test(input.expectedHeadSha) ||
+      !Object.hasOwn(PROJECT_ROOTS, input.projectKey) ||
+      typeof input.expectedHeadSha !== "string" || !/^[a-f0-9]{40}$/i.test(input.expectedHeadSha) ||
       !Array.isArray(input.files) || input.files.length < 1 || input.files.length > MAX_FILES) {
     return fail("guardian_repair_invalid_request");
   }
