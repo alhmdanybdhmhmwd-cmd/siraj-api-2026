@@ -65,6 +65,7 @@ test("Guardian asks Gemini using trusted current source files and validates its 
   });
   assert.equal(result.ok, true);
   assert.equal(result.proposal.slug, validProposal.slug);
+  assert.equal(result.proposal.projectKey, "BARQ Admin");
   assert.equal(received.model, "gemini-3.8-flash");
   assert.equal(received.options.provider, "gemini");
   assert.equal(received.options.max_tokens, 5000);
@@ -112,7 +113,7 @@ test("Guardian refuses to generate patches without a source path or trusted sour
   const missingSource = await generateGuardianRepairProposal({
     provider: { async run() { throw new Error("must_not_call"); } },
     model: "gemini-3.8-flash",
-    diagnosis: { projectKey: "barq-admin", causeCode: "guardian_test", summary: "Failure in admin/guardian_ci.js." },
+    diagnosis: { projectKey: "BARQ Admin", causeCode: "guardian_test", summary: "Failure in admin/guardian_ci.js." },
     fetchImpl: async () => new Response("", { status: 404 })
   });
   assert.equal(missingSource.reasonCode, "guardian_repair_source_file_unavailable");
@@ -123,7 +124,7 @@ test("Guardian never treats free-form or invalid provider output as a repair", a
   const result = await generateGuardianRepairProposal({
     provider: { async run() { return { response: "I fixed it successfully." }; } },
     model: "gemini-3.8-flash",
-    diagnosis: { projectKey: "barq-admin", causeCode: "guardian_test", summary: "A test failure in admin/guardian_ci.js." },
+    diagnosis: { projectKey: "BARQ Admin", causeCode: "guardian_test", summary: "A test failure in admin/guardian_ci.js." },
     fetchImpl: source.fetch
   });
   assert.equal(result.ok, false);
