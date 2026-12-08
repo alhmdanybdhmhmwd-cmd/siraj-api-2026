@@ -29,6 +29,14 @@ test("Guardian accepts only bounded allowlisted Gemini repair proposals", () => 
   }, "BARQ Admin").reasonCode, "guardian_repair_path_or_content_not_allowed");
 });
 
+test("Guardian rejects a proposal or source path belonging to the other project", () => {
+  assert.equal(validateGuardianRepairProposal(validProposal, "BARQ").reasonCode,
+    "guardian_repair_path_or_content_not_allowed");
+  assert.equal(validateGuardianRepairProposal({
+    ...validProposal, projectKey: "BARQ"
+  }, "BARQ Admin").reasonCode, "guardian_repair_invalid_proposal");
+});
+
 test("Guardian rejects secret-bearing, malformed, empty, and oversized repair proposals", () => {
   assert.equal(validateGuardianRepairProposal({
     slug: "fix-secret",
@@ -65,6 +73,21 @@ test("Guardian asks Gemini using trusted current source files and validates its 
   assert.match(source.seen[0], /raw\.githubusercontent\.com\/alhmdanybdhmhmwd-cmd\/siraj-api-2026\/feat\/barq-railway-ops-2026-12-06\/admin\/guardian_ci\.js$/);
 });
 
+test("Guardian refuses to load another project's source even when its path is mentioned", async () => {
+  let called = false;
+  const result = await generateGuardianRepairProposal({
+    provider: { async run() { called = true; return { response: JSON.stringify(validProposal) }; } },
+    model: "gemini-3.8-flash",
+    diagnosis: {
+      projectKey: "BARQ Admin", causeCode: "scope_test",
+      summary: "Cross-project reference src/src/index.js"
+    },
+    fetchImpl: sourceFetch().fetch
+  });
+  assert.equal(result.reasonCode, "guardian_repair_target_file_missing_or_disallowed");
+  assert.equal(called, false);
+});
+
 test("Guardian rejects proposals that cannot fit the authenticated execution request", async () => {
   const oversized = {
     slug: "fix-guardian-check",
@@ -83,7 +106,7 @@ test("Guardian refuses to generate patches without a source path or trusted sour
   const noPath = await generateGuardianRepairProposal({
     provider: { async run() { throw new Error("must_not_call"); } },
     model: "gemini-3.8-flash",
-    diagnosis: { projectKey: "barq-admin", causeCode: "guardian_test", summary: "A test failure." }
+    diagnosis: { projectKey: "BARQ Admin", causeCode: "guardian_test", summary: "A test failure." }
   });
   assert.equal(noPath.reasonCode, "guardian_repair_target_file_missing_or_disallowed");
   const missingSource = await generateGuardianRepairProposal({
