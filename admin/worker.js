@@ -2250,11 +2250,11 @@ async function handle(request, env) {
     const expectedPrefix = repairPlan.project_key === "BARQ"
       ? "barq-brain/repair/barq/"
       : repairPlan.project_key === "BARQ Admin" ? "barq-brain/repair/admin/" : null;
-    if (!expectedPrefix || typeof repairPlan.branch_name !== "string" ||
-        !(repairPlan.branch_name.startsWith(expectedPrefix) ||
-          (repairPlan.project_key === "BARQ Admin" &&
-            /^barq-brain\\/repair\\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(repairPlan.branch_name))) ||
-        !/^barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(repairPlan.branch_name)) {
+    const legacyAdminBranch = repairPlan.project_key === "BARQ Admin" &&
+      /^barq-brain\/repair\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(repairPlan.branch_name || "");
+    const scopedBranch = typeof repairPlan.branch_name === "string" &&
+      /^barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(repairPlan.branch_name);
+    if (!expectedPrefix || !(scopedBranch && repairPlan.branch_name.startsWith(expectedPrefix)) && !legacyAdminBranch) {
       return response({ error: "guardian_repair_project_branch_mismatch" }, 409, allowedOrigin);
     }
     const branch = repairPlan.branch_name;
