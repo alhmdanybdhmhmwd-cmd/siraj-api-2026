@@ -166,6 +166,7 @@ test("Guardian discovers source files from the selected project's trusted reposi
   assert.deepEqual(result.proposal.files.map(file => file.path), ["admin/mobile/lib/main.dart"]);
   assert.equal(callsToModel, 2);
   assert.equal(calls.filter(url => url.includes("/git/trees/")).length, 1);
+  assert.ok(calls.some(url => url.includes("/" + "a".repeat(40) + "/admin/mobile/lib/main.dart")));
 });
 
 test("Guardian refuses truncated source trees and cross-project file selections", async () => {
