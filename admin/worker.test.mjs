@@ -718,7 +718,7 @@ test("BARQ Brain distinguishes workspace labels, roadmap stage count, and deploy
   assert.match(system, /latest verified deployment is the 2026-12-08 Railway deployment/);
   assert.match(system, /The post-PR51 owner conversation exposed factual-accuracy defects/i);
   assert.match(system, /exposed factual-accuracy defects/);
-  assert.match(system, /did not pass accuracy acceptance/);
+  assert.match(system, /did not pass factual-accuracy review/);
   assert.match(system, /diagnosed as unresolved at that historical checkpoint/);
   assert.match(messages[1].content, /Workspace label: admin-foundation \(this is not a roadmap stage\)/);
   assert.doesNotMatch(messages[1].content, /Current phase: admin-foundation/);
@@ -742,8 +742,8 @@ test("BARQ Brain records the current Railway checkpoint and preserves PR51 as hi
   assert.match(system, /deployment 792b582a-cf7e-4956-ba16-321d1e426bd4/);
   assert.match(system, /commit de8f10823908eb2ea67fdbdef058ad204a8f11a6/);
   assert.match(system, /The post-PR51 owner conversation exposed factual-accuracy defects/i);
-  assert.match(system, /stale PR50 deployment details/);
-  assert.match(system, /did not pass accuracy acceptance/);
+  assert.match(system, /repeated the old PR50 checkpoint/);
+  assert.match(system, /did not pass factual-accuracy review/);
   assert.match(system, /optional transcription_rate_limits table and missing Tigris storage credentials were diagnosed as unresolved at that historical checkpoint/);
   assert.match(system, /latest verified deployment is the 2026-12-08 Railway deployment/);
   assert.doesNotMatch(system, /PR50 is the latest verified BARQ Admin Preview deployment/);
@@ -790,7 +790,7 @@ test("BARQ Brain treats owner recap and next-step wording as explicit progress i
   assert.match(recap[0].content, /BARQ ADMIN ROADMAP STATUS SNAPSHOT/);
   assert.match(recap[0].content, /Historical checkpoint \\(2026-12-05\\): PR51 deployment/);
   assert.match(recap[0].content, /The post-PR51 owner conversation exposed factual-accuracy defects/i);
-  assert.match(recap[0].content, /did not pass accuracy acceptance/);
+  assert.match(recap[0].content, /did not pass factual-accuracy review/);
 
   const continueWork = buildAssistantMessages(
     {
@@ -892,7 +892,7 @@ test("BARQ Brain uses the latest Preview deployment and keeps the two projects d
   assert.match(system, /Do not report an older PR deployment as latest/);
   assert.match(system, /one actual post-PR51 Brain conversation test/i);
   assert.match(system, /exposed factual-accuracy defects/);
-  assert.match(system, /did not pass accuracy acceptance/);
+  assert.match(system, /did not pass factual-accuracy review/);
   assert.match(system, /diagnosed as unresolved at that historical checkpoint/);
   assert.doesNotMatch(system, /For the 2026-12-04 PR48 checkpoint/);
 });
