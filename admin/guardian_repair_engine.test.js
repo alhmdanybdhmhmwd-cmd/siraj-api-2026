@@ -89,6 +89,89 @@ test("Guardian refuses to load another project's source even when its path is me
   assert.equal(called, false);
 });
 
+test("Guardian discovers source files from the selected project's trusted repository tree", async () => {
+  const calls = [];
+  const fetchImpl = async url => {
+    const target = String(url);
+    calls.push(target);
+    if (target.includes("/branches/")) {
+      return new Response(JSON.stringify({
+        commit: { sha: "a".repeat(40), commit: { tree: { sha: "b".repeat(40) } } }
+      }), { status: 200 });
+    }
+    if (target.includes("/git/trees/")) {
+      return new Response(JSON.stringify({
+        truncated: false,
+        tree: [
+          { type: "blob", path: "admin/mobile/lib/main.dart" },
+          { type: "blob", path: "admin/worker.js" },
+          { type: "blob", path: "android/lib/main.dart" },
+          { type: "blob", path: "admin/migrations/0001_schema.js" }
+        ]
+      }), { status: 200 });
+    }
+    if (target.includes("/admin/mobile/lib/main.dart")) {
+      return new Response("class AdminHome {}\n", { status: 200 });
+    }
+    throw new Error("unexpected source request");
+  };
+  let callsToModel = 0;
+  const result = await generateGuardianRepairProposal({
+    provider: {
+      async run(model, options) {
+        callsToModel++;
+        if (callsToModel === 1) {
+          const prompt = options.messages[1].content;
+          assert.match(prompt, /admin\/mobile\/lib\/main\.dart/);
+          assert.doesNotMatch(prompt, /android\/lib\/main\.dart/);
+          return { response: JSON.stringify({ paths: ["admin/mobile/lib/main.dart"] }) };
+        }
+        return { response: JSON.stringify({
+          slug: "fix-admin-home",
+          files: [{ path: "admin/mobile/lib/main.dart", content: "class AdminHome { bool ready = true; }" }]
+        }) };
+      }
+    },
+    model: "gemini-3.8-flash",
+    diagnosis: {
+      projectKey: "BARQ Admin", causeCode: "admin_ui_crash",
+      summary: "Repair the owner dashboard startup crash and preserve its existing navigation."
+    },
+    fetchImpl
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.proposal.projectKey, "BARQ Admin");
+  assert.deepEqual(result.proposal.files.map(file => file.path), ["admin/mobile/lib/main.dart"]);
+  assert.equal(callsToModel, 2);
+  assert.equal(calls.filter(url => url.includes("/git/trees/")).length, 1);
+});
+
+test("Guardian refuses truncated source trees and cross-project file selections", async () => {
+  const fetchImpl = async url => {
+    if (String(url).includes("/branches/")) {
+      return new Response(JSON.stringify({
+        commit: { sha: "a".repeat(40), commit: { tree: { sha: "b".repeat(40) } } }
+      }), { status: 200 });
+    }
+    if (String(url).includes("/git/trees/")) {
+      return new Response(JSON.stringify({
+        truncated: false, tree: [{ type: "blob", path: "admin/mobile/lib/main.dart" }]
+      }), { status: 200 });
+    }
+    return new Response("class AdminHome {}", { status: 200 });
+  };
+  const crossProject = await generateGuardianRepairProposal({
+    provider: { async run() { return { response: JSON.stringify({ paths: ["android/lib/main.dart"] }) }; } },
+    model: "gemini-3.8-flash",
+    diagnosis: {
+      projectKey: "BARQ Admin", causeCode: "scope_test",
+      summary: "Please identify the correct file for a dashboard crash."
+    },
+    fetchImpl
+  });
+  assert.equal(crossProject.reasonCode, "guardian_repair_path_selection_out_of_scope");
+});
+
 test("Guardian rejects proposals that cannot fit the authenticated execution request", async () => {
   const oversized = {
     slug: "fix-guardian-check",
