@@ -74,6 +74,28 @@ test("Guardian asks Gemini using trusted current source files and validates its 
   assert.match(source.seen[0], /raw\.githubusercontent\.com\/alhmdanybdhmhmwd-cmd\/siraj-api-2026\/feat\/barq-railway-ops-2026-12-06\/admin\/guardian_ci\.js$/);
 });
 
+test("Guardian refuses incomplete GitHub trees before asking Gemini to select files", async () => {
+  let called = false;
+  const result = await generateGuardianRepairProposal({
+    provider: { async run() { called = true; return { response: JSON.stringify({ paths: ["admin/mobile/lib/main.dart"] }) }; } },
+    model: "gemini-3.8-flash",
+    diagnosis: {
+      projectKey: "BARQ Admin", causeCode: "tree_test",
+      summary: "Find the source for an owner dashboard rendering issue."
+    },
+    fetchImpl: async url => {
+      if (String(url).includes("/branches/")) {
+        return new Response(JSON.stringify({
+          commit: { sha: "a".repeat(40), commit: { tree: { sha: "b".repeat(40) } } }
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ truncated: true, tree: [] }), { status: 200 });
+    }
+  });
+  assert.equal(result.reasonCode, "guardian_repair_repository_tree_incomplete");
+  assert.equal(called, false);
+});
+
 test("Guardian refuses to load another project's source even when its path is mentioned", async () => {
   let called = false;
   const result = await generateGuardianRepairProposal({
