@@ -1,7 +1,7 @@
 import { validateGuardianRepairRequest } from "./guardian_github_app.js";
 
 const MAX_PROPOSAL_BYTES = 64 * 1024;
-const BASE_BRANCH = "fix/barq-brain-contextual-memory-2026-12-05";
+const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
 const REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";
 const SECRET_CONTENT_PATTERNS = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
