@@ -4129,7 +4129,7 @@ async function handle(request, env) {
 
   if (request.method === "GET" && url.pathname === "/v1/approvals") {
     const rows = await env.ADMIN_DB.prepare(`
-      SELECT id, task_id, requested_by, action_type, action_preview_json, status,
+      SELECT id, task_id, project_key AS projectKey, requested_by, action_type, action_preview_json, status,
         decided_by, decision_note, created_at, decided_at
       FROM admin_approvals WHERE workspace_id = ?
       ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 100
@@ -4142,20 +4142,27 @@ async function handle(request, env) {
   if (request.method === "POST" && url.pathname === "/v1/approvals") {
     const parsed = validateApprovalInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
+    let projectKey = "UNASSIGNED";
     if (parsed.value.taskId) {
-      const task = await env.ADMIN_DB.prepare("SELECT id FROM admin_tasks WHERE id = ? AND workspace_id = ?")
+      const task = await env.ADMIN_DB.prepare("SELECT id, project_key FROM admin_tasks WHERE id = ? AND workspace_id = ?")
         .bind(parsed.value.taskId, workspace).first();
       if (!task) return response({ error: "task_not_found" }, 404, allowedOrigin);
+      projectKey = task.project_key || "UNASSIGNED";
+    } else {
+      const projectWorkspace = await env.ADMIN_DB.prepare(
+        "SELECT current_project FROM admin_workspaces WHERE id = ?"
+      ).bind(workspace).first();
+      projectKey = normalizeKnowledgeProject(projectWorkspace?.current_project) || "UNASSIGNED";
     }
     const id = crypto.randomUUID();
     await env.ADMIN_DB.prepare(`
       INSERT INTO admin_approvals
-        (id, workspace_id, task_id, requested_by, action_type, action_preview_json)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).bind(id, workspace, parsed.value.taskId, actor.subject, parsed.value.actionType,
+        (id, workspace_id, task_id, project_key, requested_by, action_type, action_preview_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).bind(id, workspace, parsed.value.taskId, projectKey, actor.subject, parsed.value.actionType,
       JSON.stringify(parsed.value.preview)).run();
     await audit(env, workspace, actor, "approval.requested", "approval", id,
-      { actionType: parsed.value.actionType, environment: parsed.value.preview.environment });
+      { actionType: parsed.value.actionType, environment: parsed.value.preview.environment, projectKey });
     return response({ approval: { id, status: "pending", ...parsed.value } }, 201, allowedOrigin);
   }
 
