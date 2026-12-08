@@ -33,44 +33,48 @@ function jsonResponse(value, status = 200) {
   return new Response(JSON.stringify(value), { status });
 }
 
-test("Guardian validates only bounded, allowlisted repair files and safe slugs", () => {
-  const good = validateGuardianRepairRequest({
+test("Guardian enforces separate bounded BARQ and BARQ Admin repair roots", () => {
+  const goodAdmin = validateGuardianRepairRequest({
+    projectKey: "BARQ Admin",
+    slug: "fix-admin-chat",
+    expectedHeadSha: SHA,
+    files: [{ path: "admin/mobile/lib/main.dart", content: "export const safe = true;" }]
+  });
+  assert.equal(goodAdmin.ok, true);
+  assert.equal(goodAdmin.value.projectKey, "BARQ Admin");
+  const goodBarq = validateGuardianRepairRequest({
+    projectKey: "BARQ",
     slug: "fix-chat-sync",
     expectedHeadSha: SHA,
-    files: [{ path: "admin/guardian_recovery.js", content: "export const safe = true;" }]
+    files: [{ path: "android/lib/main.dart", content: "class Chat {}" }]
   });
-  assert.equal(good.ok, true);
-  assert.equal(good.value.expectedHeadSha, SHA);
+  assert.equal(goodBarq.ok, true);
   for (const path of [
-    "admin/guardian_ci.js", "admin/guardian_github_app.js",
-    "admin/guardian_github_device_flow.js", "admin/guardian_repair_engine.js",
-    "android/lib/barq_guardian.dart", "android/test/barq_guardian_test.dart",
-    "test/health.test.mjs"
+    "admin/worker.js", "admin/mobile/lib/main.dart", "admin/guardian_ci.js"
   ]) {
     assert.equal(validateGuardianRepairRequest({
-      slug: "safe-repair", expectedHeadSha: SHA, files: [{ path, content: "reviewed" }]
-    }).ok, true, path);
+      projectKey: "BARQ", slug: "safe-repair", expectedHeadSha: SHA,
+      files: [{ path, content: "cross-project" }]
+    }).ok, false, "BARQ must not write BARQ Admin path: " + path);
   }
   for (const path of [
-    "admin/worker.js", "admin/mobile/lib/main.dart", "android/lib/main.dart",
-    "src/services/chat.ts", "test/chat_sync.test.mjs", "packages/core/index.ts",
-    "server/routes/messages.js"
+    "android/lib/main.dart", "api/[...path].js", "src/src/index.js", "test/health.test.mjs"
   ]) {
     assert.equal(validateGuardianRepairRequest({
-      slug: "safe-repair", expectedHeadSha: SHA, files: [{ path, content: "reviewed" }]
-    }).ok, true, path);
+      projectKey: "BARQ Admin", slug: "safe-repair", expectedHeadSha: SHA,
+      files: [{ path, content: "cross-project" }]
+    }).ok, false, "BARQ Admin must not write BARQ path: " + path);
   }
   for (const bad of [
-    { slug: "../main", expectedHeadSha: SHA, files: [{ path: "admin/guardian_x.js", content: "" }] },
-    { slug: "valid", expectedHeadSha: "bad", files: [{ path: "admin/guardian_x.js", content: "" }] },
-    { slug: "valid", expectedHeadSha: SHA, files: [{ path: "migrations/0022_guardian.sql", content: "" }] },
-    { slug: "valid", expectedHeadSha: SHA, files: [{ path: ".github/workflows/deploy.yml", content: "" }] },
-    { slug: "valid", expectedHeadSha: SHA, files: [{ path: "src/src/../index.js", content: "" }] },
-    ...["admin/migrations/0006_sensitive.sql", "admin/.env", "admin/secrets/token.js",
-      ".github/workflows/release.yml", "admin/mobile/build/app.js",
+    { projectKey: "BARQ Admin", slug: "../main", expectedHeadSha: SHA, files: [{ path: "admin/guardian_x.js", content: "" }] },
+    { projectKey: "BARQ Admin", slug: "valid", expectedHeadSha: "bad", files: [{ path: "admin/guardian_x.js", content: "" }] },
+    { projectKey: "BARQ Admin", slug: "valid", expectedHeadSha: SHA, files: [{ path: "admin/migrations/0022_guardian.js", content: "" }] },
+    { projectKey: "BARQ", slug: "valid", expectedHeadSha: SHA, files: [{ path: ".github/workflows/deploy.yml", content: "" }] },
+    { projectKey: "BARQ", slug: "valid", expectedHeadSha: SHA, files: [{ path: "src/src/../index.js", content: "" }] },
+    ...["admin/.env", "admin/secrets/token.js", "admin/mobile/build/app.js",
       "android/app/google-services.json", "package-lock.json", "src/../../etc/passwd"]
-      .map(path => ({ slug: "valid", expectedHeadSha: SHA, files: [{ path, content: "" }] })),
-    { slug: "valid", expectedHeadSha: SHA, files: [
+      .map(path => ({ projectKey: "BARQ Admin", slug: "valid", expectedHeadSha: SHA, files: [{ path, content: "" }] })),
+    { projectKey: "BARQ Admin", slug: "valid", expectedHeadSha: SHA, files: [
       { path: "admin/guardian_x.js", content: "" },
       { path: "admin/guardian_x.js", content: "" }
     ] }
@@ -130,7 +134,7 @@ test("Guardian refuses stale branch heads before creating any repair commit", as
     });
   };
   const result = await commitGuardianRepair(env, {
-    slug: "fix-chat-sync", expectedHeadSha: SHA,
+    projectKey: "BARQ Admin", slug: "fix-chat-sync", expectedHeadSha: SHA,
     files: [{ path: "admin/guardian_recovery.js", content: "safe" }]
   }, fetchImpl, NOW);
   assert.deepEqual(result, { ok: false, reasonCode: "guardian_repair_head_changed" });
@@ -201,7 +205,7 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
   const branchResult = await createGuardianRepairBranch(env, "fix-chat-sync", fetchImpl, NOW);
   assert.equal(branchResult.ok, true);
   const commitResult = await commitGuardianRepair(env, {
-    slug: "fix-chat-sync", expectedHeadSha: expectedHead,
+    projectKey: "BARQ Admin", slug: "fix-chat-sync", expectedHeadSha: expectedHead,
     files: [{ path: "admin/guardian_recovery.js", content: "export const recovered = true;" }]
   }, fetchImpl, NOW);
   assert.deepEqual(commitResult, {
