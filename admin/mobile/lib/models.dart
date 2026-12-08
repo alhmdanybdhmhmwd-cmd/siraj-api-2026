@@ -142,6 +142,8 @@ List<AdminTask> mergeOutboxDrafts(
         title: title,
         description: (item['description'] ?? '').toString(),
         priority: (item['priority'] ?? 'normal').toString(),
+        projectKey: (item['projectKey'] ?? 'UNASSIGNED').toString(),
+        projectPhase: (item['projectPhase'] ?? 'not set').toString(),
         status: 'draft_offline',
         nextAction: 'سيتم الإرسال عند عودة الاتصال',
       ),
