@@ -337,7 +337,8 @@ export function idempotentTaskMatches(existing, requested) {
     (existing.description || "") === requested.description &&
     existing.priority === requested.priority &&
     (!requested.projectKey || existing.project_key === requested.projectKey) &&
-    (!requested.projectPhase || existing.project_phase === requested.projectPhase));
+    (!requested.projectPhase || requested.projectKey === "UNASSIGNED" ||
+      existing.project_phase === requested.projectPhase));
 }
 
 export function validateTaskInput(value) {
