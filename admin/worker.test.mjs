@@ -2637,7 +2637,7 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
   assert.match(source.slice(propose, execute), /'repair\.proposed'/);
   assert.match(source.slice(propose, execute), /SET status = 'repair_proposed'/);
   assert.match(source.slice(execute, verify), /SELECT id FROM admin_brain_repair_plans/);
-  assert.match(source.slice(execute, verify), /validateGuardianRepairProposal\\(body\\?\\.proposal, diagnosis\\.project_key\\)/);
+  assert.match(source.slice(execute, verify), /validateGuardianRepairProposal\(body\?\.proposal, diagnosis\.project_key\)/);
   assert.match(source.slice(execute, verify), /guardianRepairProposalHash\(diagnosisId, approvedProposal\.value\)/);
   assert.match(source.slice(execute, verify), /approvedProposalHash !== body\.proposalHash/);
   assert.match(source.slice(execute, verify), /approvedProposal\.value\.files/);
@@ -2671,7 +2671,7 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
     assert.notEqual(bodyRead, -1, route);
     const routeSource = source.slice(bodyRead, routeEnd);
     assert.match(routeSource, /body\?\.approved !== true/);
-    assert.match(routeSource, /validateGuardianRepairProposal\(\{ slug: body\?\.slug, files: body\?\.files \}\)/);
+    assert.match(routeSource, /validateGuardianRepairProposal\(\{\s*projectKey: body\?\.projectKey, slug: body\?\.slug, files: body\?\.files\s*\}, diagnosis\.project_key\)/);
     assert.match(routeSource, /guardianRepairProposalHash\(diagnosisId, approvedProposal\.value\)/);
     assert.match(routeSource, /approvedProposalHash !== body\.proposalHash/);
     assert.match(routeSource, /guardian_repair_proposal_changed_reapprove/);
