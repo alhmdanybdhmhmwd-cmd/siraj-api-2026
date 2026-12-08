@@ -2251,7 +2251,9 @@ async function handle(request, env) {
       ? "barq-brain/repair/barq/"
       : repairPlan.project_key === "BARQ Admin" ? "barq-brain/repair/admin/" : null;
     if (!expectedPrefix || typeof repairPlan.branch_name !== "string" ||
-        !repairPlan.branch_name.startsWith(expectedPrefix) ||
+        !(repairPlan.branch_name.startsWith(expectedPrefix) ||
+          (repairPlan.project_key === "BARQ Admin" &&
+            /^barq-brain\\/repair\\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(repairPlan.branch_name))) ||
         !/^barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(repairPlan.branch_name)) {
       return response({ error: "guardian_repair_project_branch_mismatch" }, 409, allowedOrigin);
     }
