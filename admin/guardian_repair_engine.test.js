@@ -234,7 +234,11 @@ test("Guardian refuses to generate patches without a source path or trusted sour
     provider: { async run() { throw new Error("must_not_call"); } },
     model: "gemini-3.8-flash",
     diagnosis: { projectKey: "BARQ Admin", causeCode: "guardian_test", summary: "Failure in admin/guardian_ci.js." },
-    fetchImpl: async () => new Response("", { status: 404 })
+    fetchImpl: async url => String(url).includes("/branches/")
+      ? new Response(JSON.stringify({
+          commit: { sha: SOURCE_SHA, commit: { tree: { sha: "b".repeat(40) } } }
+        }), { status: 200 })
+      : new Response("", { status: 404 })
   });
   assert.equal(missingSource.reasonCode, "guardian_repair_source_file_unavailable");
 });
