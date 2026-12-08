@@ -1761,6 +1761,7 @@ test("knowledge sources remain isolated by selected project with only owner cont
   assert.equal(knowledgeProjectScope("owner/repo/admin/worker.js"), "BARQ_ADMIN");
   assert.equal(knowledgeProjectScope("owner/repo/src/api.js"), "BARQ");
   assert.equal(knowledgeProjectScope("owner/repo/admin/knowledge/BARQ_OWNER_CONTEXT.md"), "shared");
+  assert.equal(knowledgeProjectScope("owner/repo/admin/knowledge/BARQ_PROJECT_PORTFOLIO.md"), "shared");
   assert.equal(knowledgeProjectScope("admin/worker.js"), "BARQ_ADMIN");
   assert.equal(isKnowledgeSourceForProject("owner/repo/admin/worker.js", "BARQ Admin"), true);
   assert.equal(isKnowledgeSourceForProject("owner/repo/admin/worker.js", "BARQ"), false);
@@ -1768,12 +1769,16 @@ test("knowledge sources remain isolated by selected project with only owner cont
   assert.equal(isKnowledgeSourceForProject("owner/repo/src/api.js", "BARQ Admin"), false);
   assert.equal(isKnowledgeSourceForProject("owner/repo/admin/knowledge/BARQ_OWNER_CONTEXT.md", "BARQ"), true);
   assert.equal(isKnowledgeSourceForProject("owner/repo/admin/knowledge/BARQ_OWNER_CONTEXT.md", "BARQ Admin"), true);
+  assert.equal(isKnowledgeSourceForProject("owner/repo/admin/knowledge/BARQ_PROJECT_PORTFOLIO.md", "BARQ"), true);
+  assert.equal(isKnowledgeSourceForProject("owner/repo/admin/knowledge/BARQ_PROJECT_PORTFOLIO.md", "BARQ Admin"), true);
   const adminSqlFilter = knowledgeProjectSqlFilter("BARQ Admin");
   const barqSqlFilter = knowledgeProjectSqlFilter("BARQ");
   assert.match(adminSqlFilter, /source_path LIKE 'admin\/%'/);
   assert.match(adminSqlFilter, /substr\(substr\(source_path/);
+  assert.match(adminSqlFilter, /BARQ_PROJECT_PORTFOLIO\.md/);
   assert.match(barqSqlFilter, /NOT \(source_path LIKE 'admin\/%'/);
   assert.match(barqSqlFilter, /substr\(substr\(source_path/);
+  assert.match(barqSqlFilter, /BARQ_PROJECT_PORTFOLIO\.md/);
   assert.doesNotMatch(adminSqlFilter, /%\/admin\/%/);
   assert.doesNotMatch(barqSqlFilter, /%\/admin\/%/);
   assert.equal(knowledgeProjectScope("owner/repo/docs/admin/guide.md"), "BARQ");
