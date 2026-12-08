@@ -5,7 +5,9 @@ import {
   validateGuardianRepairProposal
 } from "./guardian_repair_engine.js";
 
+const SOURCE_SHA = "a".repeat(40);
 const validProposal = {
+  sourceCommit: SOURCE_SHA,
   slug: "fix-guardian-check",
   files: [{ path: "admin/guardian_ci.js", content: "export const repaired = true;\n" }]
 };
@@ -16,6 +18,11 @@ function sourceFetch() {
     seen,
     async fetch(url) {
       seen.push(String(url));
+      if (String(url).includes("/branches/")) {
+        return new Response(JSON.stringify({
+          commit: { sha: SOURCE_SHA, commit: { tree: { sha: "b".repeat(40) } } }
+        }), { status: 200 });
+      }
       return new Response("export const currentSource = true;\n", { status: 200 });
     }
   };
@@ -39,6 +46,7 @@ test("Guardian rejects a proposal or source path belonging to the other project"
 
 test("Guardian rejects secret-bearing, malformed, empty, and oversized repair proposals", () => {
   assert.equal(validateGuardianRepairProposal({
+    sourceCommit: SOURCE_SHA,
     slug: "fix-secret",
     files: [{ path: "admin/guardian_ci.js", content: "const token = 'ghp_123456789012345678901234567890';" }]
   }, "BARQ Admin").reasonCode, "guardian_repair_sensitive_content_blocked");
@@ -66,12 +74,13 @@ test("Guardian asks Gemini using trusted current source files and validates its 
   assert.equal(result.ok, true);
   assert.equal(result.proposal.slug, validProposal.slug);
   assert.equal(result.proposal.projectKey, "BARQ Admin");
+  assert.equal(result.proposal.sourceCommit, SOURCE_SHA);
   assert.equal(received.model, "gemini-3.8-flash");
   assert.equal(received.options.provider, "gemini");
   assert.equal(received.options.max_tokens, 5000);
   assert.match(received.options.messages[1].content, /currentSourceFiles/);
-  assert.equal(source.seen.length, 1);
-  assert.match(source.seen[0], /raw\.githubusercontent\.com\/alhmdanybdhmhmwd-cmd\/siraj-api-2026\/feat\/barq-railway-ops-2026-12-06\/admin\/guardian_ci\.js$/);
+  assert.equal(source.seen.length, 2);
+  assert.match(source.seen[1], /raw\.githubusercontent\.com\/alhmdanybdhmhmwd-cmd\/siraj-api-2026\/a{40}\/admin\/guardian_ci\.js$/);
 });
 
 test("Guardian refuses incomplete GitHub trees before asking Gemini to select files", async () => {
@@ -214,9 +223,13 @@ test("Guardian refuses to generate patches without a source path or trusted sour
     provider: { async run() { throw new Error("must_not_call"); } },
     model: "gemini-3.8-flash",
     diagnosis: { projectKey: "BARQ Admin", causeCode: "guardian_test", summary: "A test failure." },
-    fetchImpl: async () => new Response("", { status: 404 })
+    fetchImpl: async url => String(url).includes("/branches/")
+      ? new Response(JSON.stringify({
+          commit: { sha: SOURCE_SHA, commit: { tree: { sha: "b".repeat(40) } } }
+        }), { status: 200 })
+      : new Response("", { status: 404 })
   });
-  assert.equal(noPath.reasonCode, "guardian_repair_repository_tree_unavailable");
+  assert.equal(noPath.reasonCode, "guardian_repair_base_revision_unavailable");
   const missingSource = await generateGuardianRepairProposal({
     provider: { async run() { throw new Error("must_not_call"); } },
     model: "gemini-3.8-flash",
