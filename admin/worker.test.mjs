@@ -2638,7 +2638,7 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
   assert.match(source.slice(propose, execute), /SET status = 'repair_proposed'/);
   assert.match(source.slice(execute, verify), /SELECT id FROM admin_brain_repair_plans/);
   assert.match(source.slice(execute, verify), /projectKey: diagnosis\.project_key/);
-  assert.match(source.slice(execute, verify), /createGuardianRepairBranch\(guardianGitHubEnv, approvedProposal\.value\.slug, diagnosis\.project_key\)/);
+  assert.match(source.slice(execute, verify), /createGuardianRepairBranch\(guardianGitHubEnv, approvedProposal\.value\.slug, diagnosis\.project_key, approvedProposal\.value\.sourceCommit\)/);
   assert.match(source.slice(execute, verify), /openGuardianRepairPullRequest\(guardianGitHubEnv, approvedProposal\.value\.slug, diagnosis\.project_key\)/);
   assert.match(source.slice(execute, verify), /validateGuardianRepairProposal\(body\?\.proposal, diagnosis\.project_key\)/);
   assert.match(source.slice(execute, verify), /guardianRepairProposalHash\(diagnosisId, approvedProposal\.value\)/);
