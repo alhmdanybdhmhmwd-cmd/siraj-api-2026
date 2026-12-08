@@ -100,6 +100,7 @@ export async function generateGuardianRepairProposal({
   const targetPaths = extractTargetPaths(diagnosis.summary);
   if (!targetPaths.length) return fail("guardian_repair_target_file_missing_or_disallowed");
   const pathCheck = validateGuardianRepairRequest({
+    projectKey: diagnosis.projectKey,
     slug: "guardian-source-check",
     expectedHeadSha: "0".repeat(40),
     files: targetPaths.map(path => ({ path, content: "source" }))
