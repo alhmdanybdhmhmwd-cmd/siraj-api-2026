@@ -834,7 +834,7 @@ export async function processAdminTaskMessage(message, env) {
     await audit(env, payload.workspaceId,
       { subject: "barq-brain-worker", deviceId: "server-worker" },
       "task.server_execution.completed", "task", task.id,
-      { checkpointVersion: nextVersion, model });
+      { checkpointVersion: nextVersion, model, projectKey: task.project_key, projectPhase: task.project_phase });
     message.ack();
   } catch (error) {
     console.error("BARQ Brain task execution failed:", error);
@@ -850,7 +850,7 @@ export async function processAdminTaskMessage(message, env) {
       await audit(env, payload.workspaceId,
         { subject: "barq-brain-worker", deviceId: "server-worker" },
         "task.server_execution.failed", "task", payload.taskId,
-        { attempts: task?.attempt_count || 1 });
+        { attempts: task?.attempt_count || 1, projectKey: task?.project_key || "UNASSIGNED" });
       message.ack();
     } else {
       message.retry({ delaySeconds: Math.min(300, 15 * Number(task?.attempt_count || 1)) });
@@ -3690,7 +3690,8 @@ async function handle(request, env) {
 
   if (request.method === "GET" && url.pathname === "/v1/tasks") {
     const rawProject = url.searchParams.get("project");
-    const projectKey = rawProject == null ? null : normalizeKnowledgeProject(rawProject);
+    const projectKey = rawProject == null ? null :
+      (String(rawProject).trim().toUpperCase() === "UNASSIGNED" ? "UNASSIGNED" : normalizeKnowledgeProject(rawProject));
     if (rawProject != null && !projectKey) return response({ error: "invalid_project_key" }, 400, allowedOrigin);
     return response({ tasks: await listTasks(env, workspace, projectKey) }, 200, allowedOrigin);
   }
@@ -4163,7 +4164,7 @@ async function handle(request, env) {
       JSON.stringify(parsed.value.preview)).run();
     await audit(env, workspace, actor, "approval.requested", "approval", id,
       { actionType: parsed.value.actionType, environment: parsed.value.preview.environment, projectKey });
-    return response({ approval: { id, status: "pending", ...parsed.value } }, 201, allowedOrigin);
+    return response({ approval: { id, status: "pending", projectKey, ...parsed.value } }, 201, allowedOrigin);
   }
 
   const approvalMatch = url.pathname.match(/^\/v1\/approvals\/([0-9a-f-]{36})$/i);
