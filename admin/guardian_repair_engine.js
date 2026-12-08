@@ -25,6 +25,7 @@ export function validateGuardianRepairProposal(value, projectKey) {
   if (!["BARQ", "BARQ Admin"].includes(projectKey) ||
       !value || typeof value !== "object" || Array.isArray(value) ||
       (value.projectKey !== undefined && value.projectKey !== projectKey) ||
+      !/^[a-f0-9]{40}$/i.test(value.sourceCommit || "") ||
       typeof value.slug !== "string" ||
       !Array.isArray(value.files) || value.files.length < 1 || value.files.length > 5) {
     return fail("guardian_repair_invalid_proposal");
@@ -46,7 +47,7 @@ export function validateGuardianRepairProposal(value, projectKey) {
   if (totalBytes > MAX_PROPOSAL_BYTES) return fail("guardian_repair_proposal_too_large");
   return {
     ok: true,
-    value: { projectKey, slug: validated.value.slug, files: validated.value.files }
+    value: { projectKey, sourceCommit: value.sourceCommit.toLowerCase(), slug: validated.value.slug, files: validated.value.files }
   };
 }
 
@@ -220,8 +221,11 @@ export async function generateGuardianRepairProposal({
   }
 
   let targetPaths = extractTargetPaths(diagnosis.summary);
-  let sourceRevision = BASE_BRANCH;
+  let sourceRevision;
   if (targetPaths.length) {
+    const base = await resolveTrustedBaseCommit(fetchImpl);
+    if (!base.ok) return base;
+    sourceRevision = base.commitSha;
     const pathCheck = validateGuardianRepairRequest({
       projectKey: diagnosis.projectKey,
       slug: "guardian-source-check",
@@ -275,7 +279,7 @@ export async function generateGuardianRepairProposal({
     let parsed;
     try { parsed = JSON.parse(raw); }
     catch { return fail("guardian_repair_proposal_invalid_json"); }
-    const validated = validateGuardianRepairProposal(parsed, diagnosis.projectKey);
+    const validated = validateGuardianRepairProposal({ ...parsed, sourceCommit: sourceRevision }, diagnosis.projectKey);
     if (!validated.ok) return validated;
     if (new TextEncoder().encode(JSON.stringify(validated.value)).byteLength > 30 * 1024) {
       return fail("guardian_repair_proposal_too_large");
