@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readGuardianGitHubFile, validateGuardianGitHubReadPath } from "./guardian_github_read.js";
+import { readGuardianGitHubFile, validateGuardianGitHubReadPath, parseGuardianGitHubReadRequest } from "./guardian_github_read.js";
 
 const SHA = "a".repeat(40);
 const TOKEN = "ghu_" + "x".repeat(40);
@@ -73,4 +73,15 @@ test("GitHub live reader fails closed when GitHub access or branch resolution fa
   const noBranch = await readGuardianGitHubFile(TOKEN, "admin/worker.js",
     async () => jsonResponse({}));
   assert.equal(noBranch.reasonCode, "github_read_revision_unavailable");
+});
+
+test("GitHub read intent parser requires an explicit read action and repository file path", () => {
+  assert.deepEqual(parseGuardianGitHubReadRequest(
+    "افتح الملف admin/worker.test.mjs من مستودع GitHub"
+  ), { path: "admin/worker.test.mjs" });
+  assert.deepEqual(parseGuardianGitHubReadRequest(
+    "Read file admin/worker.test.mjs from GitHub"
+  ), { path: "admin/worker.test.mjs" });
+  assert.equal(parseGuardianGitHubReadRequest("هل GitHub متصل؟"), null);
+  assert.equal(parseGuardianGitHubReadRequest("عدّل الملف admin/worker.js"), null);
 });
