@@ -1898,6 +1898,25 @@ test("knowledge sources remain isolated by selected project with only approved o
   assert.equal(escapeKnowledgeLikePattern("a%b_c\\d"), "a\\%b\\_c\\\\d");
 });
 
+test("BARQ Brain item seven applies a bounded reasoning and planning contract", () => {
+  const messages = buildAssistantMessages(
+    { title: "Continue the BARQ Brain repair work", description: "Resume from the latest verified checkpoint and prepare a safe plan." },
+    { current_project: "BARQ_ADMIN", current_phase: "admin-foundation" },
+    []
+  );
+  const system = messages[0].content;
+  for (const required of [
+    "REASONING AND PLANNING CORE — BARQ BRAIN CAPABILITY ITEM 7",
+    "Privately reason through the problem; do not reveal hidden chain-of-thought",
+    "resume from the latest verified checkpoint and do not restart",
+    "preserve existing features",
+    "run targeted and regression tests",
+    "report the exact tested SHA",
+    "durable task ownership, checkpoints, next action, evidence references, and idempotency",
+    "Never merge, deploy, alter production data or secrets"
+  ]) assert.ok(system.includes(required), "missing reasoning contract: " + required);
+});
+
 test("BARQ Brain chat input is bounded and conversation-scoped", () => {
   assert.deepEqual(validateBrainChatInput({ message: "  كيف نطور برق؟  " }), {
     ok: true, value: { message: "كيف نطور برق؟", conversationId: null, provider: "gemini" }
