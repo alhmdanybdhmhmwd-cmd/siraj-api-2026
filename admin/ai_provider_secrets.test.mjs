@@ -205,8 +205,8 @@ test("Gemini provider retains safe per-attempt diagnostics when the request fail
   }, "gemini", async options => ({
     async run(_model, input) {
       input.onAttempt({
-        attempt: 1, elapsedMs: 1234, status: 503, outcome: "http_error",
-        retryReason: "service_unavailable_retry", upstreamRequestId: "google-request-1"
+        attempt: 1, elapsedMs: 1234, status: 503, outcome: "network_error",
+        retryReason: "network_retry", upstreamRequestId: "google-request-1"
       });
       const error = new Error("ai_provider_http_503");
       error.status = 503;
@@ -217,8 +217,8 @@ test("Gemini provider retains safe per-attempt diagnostics when the request fail
     provider.run("gemini-3.8-flash", { messages: [{ role: "user", content: "do not log this" }] }),
     error => {
       assert.deepEqual(error.attemptDiagnostics, [{
-        attempt: 1, elapsedMs: 1234, status: 503, outcome: "http_error",
-        retryReason: "service_unavailable_retry", providerFailure: undefined,
+        attempt: 1, elapsedMs: 1234, status: 503, outcome: "network_error",
+        retryReason: "network_retry", providerFailure: undefined,
         providerReason: undefined, retryAfterMs: undefined,
         upstreamRequestId: "google-request-1"
       }]);
