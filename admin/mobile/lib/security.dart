@@ -18,7 +18,7 @@ bool isValidMasterOwnerCode(String value) {
 bool isAdminCacheFresh(
   DateTime? fetchedAt,
   DateTime now, {
-  Duration maxAge = const Duration(seconds: 60),
+  Duration maxAge = const Duration(seconds: 15),
 }) {
   if (fetchedAt == null) return false;
   final age = now.difference(fetchedAt);
