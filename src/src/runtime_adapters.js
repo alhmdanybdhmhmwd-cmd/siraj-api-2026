@@ -88,6 +88,8 @@ export function createChatCompletionsTransport({
   retry503DelayMs = 500,
   retryTimeoutRetries = 0,
   retryTimeoutDelayMs = 500,
+  retryNetworkRetries = 0,
+  retryNetworkDelayMs = 500,
   retryRateLimitRetries = 1,
   requestTimeoutMs = 60000,
   requestBudgetMs = 75000
@@ -171,11 +173,18 @@ export function createChatCompletionsTransport({
       const timeoutDelayMs = Number.isSafeInteger(retryTimeoutDelayMs)
         ? Math.max(0, Math.min(retryTimeoutDelayMs, 5000))
         : 500;
+      const maxNetworkRetries = Number.isSafeInteger(retryNetworkRetries)
+        ? Math.max(0, Math.min(retryNetworkRetries, 2))
+        : 0;
+      const networkDelayMs = Number.isSafeInteger(retryNetworkDelayMs)
+        ? Math.max(0, Math.min(retryNetworkDelayMs, 5000))
+        : 500;
       const maxRateRetries = Number.isSafeInteger(retryRateLimitRetries)
         ? Math.max(0, Math.min(retryRateLimitRetries, 1))
         : 1;
-      const maxTotalAttempts = maxAttempts + maxTimeoutRetries + maxRateRetries;
+      const maxTotalAttempts = maxAttempts + maxTimeoutRetries + maxNetworkRetries + maxRateRetries;
       let timeoutRetriesUsed = 0;
+      let networkRetriesUsed = 0;
       let rateRetriesUsed = 0;
       let serviceRetriesUsed = 0;
       let response;
@@ -220,18 +229,31 @@ export function createChatCompletionsTransport({
           });
         } catch (error) {
           const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
-          const willRetry = timedOut && timeoutRetriesUsed < maxTimeoutRetries && attempt < maxTotalAttempts;
+          const networkFailure = !timedOut && (
+            error?.name === "TypeError" ||
+            /fetch failed|network|connection|dns|resolve/i.test(
+              typeof error?.message === "string" ? error.message : ""
+            )
+          );
+          const retryTimeout = timedOut && timeoutRetriesUsed < maxTimeoutRetries;
+          const retryNetwork = networkFailure && networkRetriesUsed < maxNetworkRetries;
+          const willRetry = (retryTimeout || retryNetwork) && attempt < maxTotalAttempts;
           reportAttempt({
             attempt,
             elapsedMs: Math.max(0, Date.now() - attemptStartedAt),
             status: null,
             outcome: timedOut ? "timeout" : "network_error",
-            retryReason: willRetry ? "timeout_retry" : null,
+            retryReason: willRetry ? (retryTimeout ? "timeout_retry" : "network_retry") : null,
             errorName: timedOut ? "TimeoutError" : "NetworkError"
           });
           if (!willRetry) throw attachTiming(error);
-          timeoutRetriesUsed++;
-          if (timeoutDelayMs > 0) await new Promise(resolve => setTimeout(resolve, timeoutDelayMs));
+          if (retryTimeout) {
+            timeoutRetriesUsed++;
+            if (timeoutDelayMs > 0) await new Promise(resolve => setTimeout(resolve, timeoutDelayMs));
+          } else {
+            networkRetriesUsed++;
+            if (networkDelayMs > 0) await new Promise(resolve => setTimeout(resolve, networkDelayMs));
+          }
           continue;
         }
         if (response.status === 503 && serviceRetriesUsed + 1 < maxAttempts) {

@@ -98,6 +98,43 @@ test("Gemini remains the default and Groq is used only after explicit selection"
   ]);
 });
 
+test("Gemini network failure never silently falls back to configured Groq", async () => {
+  const encrypted = await encryptAdminAiProviderSecret("sk-provider-test-key-123456", ROOT_SECRET);
+  const database = {
+    prepare(sql) {
+      return { bind(...args) { return { async first() {
+        if (sql.includes("SELECT id FROM admin_workspaces")) return { id: "owner:primary" };
+        if (sql.includes("SELECT 1 AS configured")) return { configured: 1 };
+        if (sql.includes("SELECT ciphertext")) return {
+          ...encrypted, key_version: encrypted.keyVersion,
+          chat_model: args[1] + "-test-model", vision_model: args[1] + "-vision"
+        };
+        return null;
+      } }; } };
+    }
+  };
+  const { createRoutedAdminAiProvider } = await import("./ai_provider_secrets.js");
+  const attemptedProviders = [];
+  const routed = createRoutedAdminAiProvider({
+    ADMIN_DB: database,
+    BARQ_ADMIN_JWT_SECRET: ROOT_SECRET,
+    BARQ_ADMIN_OWNER_SUBJECT: "owner-subject"
+  }, async options => ({
+    async run() {
+      attemptedProviders.push(options.baseUrl);
+      if (options.baseUrl.includes("googleapis")) throw new TypeError("fetch failed");
+      return { response: "must not be reached" };
+    }
+  }));
+  await assert.rejects(
+    () => routed.run("ignored-model", { messages: [{ role: "user", content: "hello" }] }),
+    error => error instanceof TypeError && error.message === "fetch failed"
+  );
+  assert.deepEqual(attemptedProviders, [
+    "https://generativelanguage.googleapis.com/v1beta/openai"
+  ]);
+});
+
 test("Gemini handles requests directly without attempting the Groq fallback", async () => {
   const encrypted = await encryptAdminAiProviderSecret("sk-gemini-test-key-123456", ROOT_SECRET);
   const database = {
@@ -168,8 +205,8 @@ test("Gemini provider retains safe per-attempt diagnostics when the request fail
   }, "gemini", async options => ({
     async run(_model, input) {
       input.onAttempt({
-        attempt: 1, elapsedMs: 1234, status: 503, outcome: "http_error",
-        retryReason: "service_unavailable_retry", upstreamRequestId: "google-request-1"
+        attempt: 1, elapsedMs: 1234, status: 503, outcome: "network_error",
+        retryReason: "network_retry", upstreamRequestId: "google-request-1"
       });
       const error = new Error("ai_provider_http_503");
       error.status = 503;
@@ -180,8 +217,8 @@ test("Gemini provider retains safe per-attempt diagnostics when the request fail
     provider.run("gemini-3.8-flash", { messages: [{ role: "user", content: "do not log this" }] }),
     error => {
       assert.deepEqual(error.attemptDiagnostics, [{
-        attempt: 1, elapsedMs: 1234, status: 503, outcome: "http_error",
-        retryReason: "service_unavailable_retry", providerFailure: undefined,
+        attempt: 1, elapsedMs: 1234, status: 503, outcome: "network_error",
+        retryReason: "network_retry", providerFailure: undefined,
         providerReason: undefined, retryAfterMs: undefined,
         upstreamRequestId: "google-request-1"
       }]);
@@ -232,6 +269,8 @@ test("Gemini provider uses a bounded request timeout and total budget", async ()
   assert.equal(providerOptions.requestBudgetMs, 75000);
   assert.equal(providerOptions.retryTimeoutRetries, 0);
   assert.equal(providerOptions.retry503Attempts, 2);
+  assert.equal(providerOptions.retryNetworkRetries, 1);
+  assert.equal(providerOptions.retryNetworkDelayMs, 500);
 });
 
 

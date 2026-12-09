@@ -654,6 +654,10 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
   const adminSystem = admin[0].content;
   assert.match(adminSystem, /Stage 12 — release readiness: started, not accepted/);
   assert.match(adminSystem, /Stage 5 — BARQ Brain understanding and knowledge memory/);
+  assert.match(adminSystem, /For BARQ Admin Stage 5 \(BARQ Brain understanding and knowledge memory\)/);
+  assert.match(adminSystem, /distinct from seven-item capability item 5 \(project portfolio management\)/);
+  assert.match(adminSystem, /PR #58 is merged at 2df1479194471ae5f7b9ecaf9931f6be3451c1ec/);
+  assert.match(adminSystem, /PR #59 documentation is merged at c813a4c72724829ec7174bcfe024c5d7a02657ab/);\n  assert.match(adminSystem, /PR #60 guarded repair is merged at 864d087e11b6cb8fad77376a99446b77508f93ee/);
   assert.match(adminSystem, /RESPONSE PRESERVATION AND NATURAL FRIENDLY VOICE/);
   assert.match(adminSystem, /trusted, respectful companion/);
   assert.match(adminSystem, /Use natural everyday Arabic/);
@@ -910,6 +914,8 @@ test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
     providerFailure: "rate_limited_unknown", providerReason: "HTTP_429_UNCLASSIFIED"
   })), "ai_provider_rate_limited_unknown");
   assert.equal(classifyAdminAiError(new Error("ai_provider_vpn_required")), "ai_provider_vpn_required");
+  assert.equal(classifyAdminAiError(new TypeError("fetch failed")), "ai_provider_network_unavailable");
+  assert.equal(classifyAdminAiError(new Error("DNS resolution failed")), "ai_provider_network_unavailable");
   assert.equal(classifyAdminAiError(new Error("assistant_empty_result")), "assistant_empty_result");
   const decryptError = new Error("OperationError");
   decryptError.name = "OperationError";
@@ -1890,6 +1896,25 @@ test("knowledge sources remain isolated by selected project with only approved o
   assert.equal(knowledgeProjectSqlFilter("notadmin"), null);
   assert.equal(knowledgeProjectSqlFilter("SPARK"), null);
   assert.equal(escapeKnowledgeLikePattern("a%b_c\\d"), "a\\%b\\_c\\\\d");
+});
+
+test("BARQ Brain item seven applies a bounded reasoning and planning contract", () => {
+  const messages = buildAssistantMessages(
+    { title: "Continue the BARQ Brain repair work", description: "Resume from the latest verified checkpoint and prepare a safe plan." },
+    { current_project: "BARQ_ADMIN", current_phase: "admin-foundation" },
+    []
+  );
+  const system = messages[0].content;
+  for (const required of [
+    "REASONING AND PLANNING CORE — BARQ BRAIN CAPABILITY ITEM 7",
+    "Privately reason through the problem; do not reveal hidden chain-of-thought",
+    "resume from the latest verified checkpoint and do not restart",
+    "preserve existing features",
+    "run targeted and regression tests",
+    "report the exact tested SHA",
+    "durable task ownership, checkpoints, next action, evidence references, and idempotency",
+    "Never merge, deploy, alter production data or secrets"
+  ]) assert.ok(system.includes(required), "missing reasoning contract: " + required);
 });
 
 test("BARQ Brain chat input is bounded and conversation-scoped", () => {
