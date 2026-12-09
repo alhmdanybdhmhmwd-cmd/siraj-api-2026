@@ -221,6 +221,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _usersLoading = false;
   String _usersError = '';
   List<Map<String, dynamic>> _brainConversations = [];
+  final Map<String, List<Map<String, dynamic>>> _brainMessageCache = {};
+  DateTime? _lastBrainConversationsFetchAt;
   bool _brainConversationsLoading = false;
   String _brainConversationsError = '';
   String? _activeBrainConversationId;
@@ -3057,7 +3059,12 @@ class _AdminHomePageState extends State<AdminHomePage>
     return answer;
   }
 
-  Future<void> _loadBrainConversations() async {
+  Future<void> _loadBrainConversations({bool force = false}) async {
+    if (!force &&
+        _brainConversations.isNotEmpty &&
+        isAdminCacheFresh(_lastBrainConversationsFetchAt, DateTime.now())) {
+      return;
+    }
     if (_token.isEmpty) {
       if (mounted)
         setState(() => _brainConversationsError =
@@ -3076,6 +3083,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             .whereType<Map>()
             .map((item) => Map<String, dynamic>.from(item))
             .toList();
+        _lastBrainConversationsFetchAt = DateTime.now();
       });
     } catch (error) {
       if (mounted)
@@ -3089,42 +3097,48 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _openBrainConversation(Map<String, dynamic> conversation) async {
     final id = (conversation['id'] ?? '').toString();
     if (id.isEmpty) return;
+    final cachedMessages = _brainMessageCache[id];
     setState(() {
       _activeBrainConversationId = id;
       _activeBrainConversationTitle =
           (conversation['title'] ?? 'محادثة BARQ Brain').toString();
-      _activeBrainMessages = [];
+      // Show the last in-memory snapshot immediately while refreshing it.
+      _activeBrainMessages = cachedMessages == null
+          ? []
+          : List<Map<String, dynamic>>.from(cachedMessages);
       _brainChatImageBytes = null;
       _brainChatImageName = '';
-      _brainChatLoadingHistory = true;
+      _brainChatLoadingHistory = cachedMessages == null;
       _tab = 12;
     });
     try {
       final data = await _getJson('/v1/brain/conversations/$id/messages');
       if (!mounted || _activeBrainConversationId != id) return;
+      final messages = (data['messages'] as List? ?? const [])
+          .whereType<Map>()
+          .map((item) {
+        final message = Map<String, dynamic>.from(item);
+        final sources = message['sources'];
+        var content = (message['content'] ?? '').toString();
+        if (sources is List && sources.isNotEmpty) {
+          final refs = sources.whereType<Map>().map((source) {
+            final path = (source['sourcePath'] ?? '').toString();
+            final revision = (source['sourceRevision'] ?? '').toString();
+            return revision.isEmpty ? '• $path' : '• $path @ $revision';
+          }).join('\n');
+          content += '\n\nالمصادر:\n$refs';
+        }
+        return <String, dynamic>{
+          'role': message['role'] ?? 'assistant',
+          'content': content,
+        };
+      }).toList();
       setState(() {
-        _activeBrainMessages = (data['messages'] as List? ?? const [])
-            .whereType<Map>()
-            .map((item) {
-          final message = Map<String, dynamic>.from(item);
-          final sources = message['sources'];
-          var content = (message['content'] ?? '').toString();
-          if (sources is List && sources.isNotEmpty) {
-            final refs = sources.whereType<Map>().map((source) {
-              final path = (source['sourcePath'] ?? '').toString();
-              final revision = (source['sourceRevision'] ?? '').toString();
-              return revision.isEmpty ? '• $path' : '• $path @ $revision';
-            }).join('\n');
-            content += '\n\nالمصادر:\n$refs';
-          }
-          return <String, dynamic>{
-            'role': message['role'] ?? 'assistant',
-            'content': content,
-          };
-        }).toList();
+        _activeBrainMessages = messages;
+        _rememberBrainMessages(id);
       });
     } catch (error) {
-      if (mounted && _activeBrainConversationId == id) {
+      if (mounted && _activeBrainConversationId == id && cachedMessages == null) {
         setState(() => _activeBrainMessages = [
               {
                 'role': 'error',
@@ -3136,6 +3150,18 @@ class _AdminHomePageState extends State<AdminHomePage>
       if (mounted && _activeBrainConversationId == id) {
         setState(() => _brainChatLoadingHistory = false);
       }
+    }
+  }
+
+  void _rememberBrainMessages(String id) {
+    if (id.isEmpty) return;
+    // Keep only text and source references; image bytes are deliberately not cached.
+    _brainMessageCache[id] = _activeBrainMessages.map((message) {
+      final cached = Map<String, dynamic>.from(message)..remove('imageBytes');
+      return cached;
+    }).toList(growable: false);
+    while (_brainMessageCache.length > 5) {
+      _brainMessageCache.remove(_brainMessageCache.keys.first);
     }
   }
 
@@ -3323,9 +3349,11 @@ class _AdminHomePageState extends State<AdminHomePage>
               prompt.length > 52 ? '${prompt.substring(0, 52)}…' : prompt;
         }
         _activeBrainMessages.add({'role': 'assistant', 'content': content});
+        _rememberBrainMessages(id);
+        _lastBrainConversationsFetchAt = null;
       });
       _scrollBrainChatToBottom();
-      await _loadBrainConversations();
+      await _loadBrainConversations(force: true);
     } catch (error) {
       if (mounted) {
         setState(() => _activeBrainMessages.add({
