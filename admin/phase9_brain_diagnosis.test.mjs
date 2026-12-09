@@ -102,7 +102,7 @@ test("repair event contract stores only allowlisted test and rollback metadata",
 
 test("AI diagnosis binds repair targets only to the Guardian source-file allowlist", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
-  assert.match(source, /targetFiles must be an array of 1-5 exact repository paths/);
+  assert.match(source, /targetFiles must be an array of 0-5 exact repository paths/);
   assert.match(source, /validateGuardianRepairRequest/);
   assert.match(source, /Affected source files:/);
   assert.match(source, /targetFileCandidates\.length/);

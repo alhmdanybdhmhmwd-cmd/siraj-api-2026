@@ -2637,7 +2637,10 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
   assert.match(source.slice(propose, execute), /'repair\.proposed'/);
   assert.match(source.slice(propose, execute), /SET status = 'repair_proposed'/);
   assert.match(source.slice(execute, verify), /SELECT id FROM admin_brain_repair_plans/);
-  assert.match(source.slice(execute, verify), /validateGuardianRepairProposal\(body\?\.proposal\)/);
+  assert.match(source.slice(execute, verify), /projectKey: diagnosis\.project_key/);
+  assert.match(source.slice(execute, verify), /createGuardianRepairBranch\(guardianGitHubEnv, approvedProposal\.value\.slug, diagnosis\.project_key, approvedProposal\.value\.sourceCommit\)/);
+  assert.match(source.slice(execute, verify), /openGuardianRepairPullRequest\(guardianGitHubEnv, approvedProposal\.value\.slug, diagnosis\.project_key\)/);
+  assert.match(source.slice(execute, verify), /validateGuardianRepairProposal\(body\?\.proposal, diagnosis\.project_key\)/);
   assert.match(source.slice(execute, verify), /guardianRepairProposalHash\(diagnosisId, approvedProposal\.value\)/);
   assert.match(source.slice(execute, verify), /approvedProposalHash !== body\.proposalHash/);
   assert.match(source.slice(execute, verify), /approvedProposal\.value\.files/);
@@ -2648,6 +2651,12 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
   assert.match(source.slice(execute, verify), /'tests\.started'/);
   assert.match(source.slice(execute, verify), /guardian_repair_proposal_changed_reapprove/);
   assert.match(source.slice(verify, source.indexOf('url.pathname === "/v1/brain/guardian/repairs/branch"', verify)), /'verification\.passed'/);
+  const verifyBlock = source.slice(verify, source.indexOf('url.pathname === "/v1/brain/guardian/repairs/branch"', verify));
+  assert.match(verifyBlock, /diagnosisId/);
+  assert.match(verifyBlock, /JOIN admin_brain_diagnoses/);
+  assert.match(verifyBlock, /repairPlan\.project_key/);
+  assert.match(verifyBlock, /verifyGuardianRepairBranchCi\(branch, fetch, token\)/);
+  assert.match(verifyBlock, /closeGuardianRepairPullRequest\(guardianGitHubEnv, branch\)/);
   assert.match(source.slice(verify, source.indexOf('url.pathname === "/v1/brain/guardian/repairs/branch"', verify)), /'rollback\.recorded'/);
   assert.match(source.slice(execute, verify), /body\?\.proposalHash/);
   assert.match(source, /validateGuardianRepairProposal/);
@@ -2671,7 +2680,7 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
     assert.notEqual(bodyRead, -1, route);
     const routeSource = source.slice(bodyRead, routeEnd);
     assert.match(routeSource, /body\?\.approved !== true/);
-    assert.match(routeSource, /validateGuardianRepairProposal\(\{ slug: body\?\.slug, files: body\?\.files \}\)/);
+    assert.match(routeSource, /validateGuardianRepairProposal\(\{\s*projectKey: body\?\.projectKey, (?:sourceCommit: body\?\.sourceCommit, )?slug: body\?\.slug, files: body\?\.files\s*\}, diagnosis\.project_key\)/);
     assert.match(routeSource, /guardianRepairProposalHash\(diagnosisId, approvedProposal\.value\)/);
     assert.match(routeSource, /approvedProposalHash !== body\.proposalHash/);
     assert.match(routeSource, /guardian_repair_proposal_changed_reapprove/);
