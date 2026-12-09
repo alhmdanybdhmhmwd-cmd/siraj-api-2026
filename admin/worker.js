@@ -958,6 +958,11 @@ export function normalizeKnowledgeProject(currentProject) {
   return null;
 }
 
+export function guardianGitHubReadProjectAllowed(path, currentProject) {
+  const requiredProject = String(path || "").startsWith("admin/") ? "BARQ_ADMIN" : "BARQ";
+  return normalizeKnowledgeProject(currentProject) === requiredProject;
+}
+
 export function isKnowledgeSourceForProject(sourcePath, currentProject) {
   const scope = knowledgeProjectScope(sourcePath);
   if (scope === "shared") return true;
@@ -3917,10 +3922,8 @@ async function handle(request, env) {
       const liveGitHubRequest = parseGuardianGitHubReadRequest(parsed.value.message);
       let liveGitHubSource = null;
       if (liveGitHubRequest) {
-        const isAdminPath = liveGitHubRequest.path.startsWith("admin/");
         const selectedProject = workspaceInfo?.current_project;
-        if ((isAdminPath && selectedProject !== "BARQ Admin") ||
-            (!isAdminPath && selectedProject !== "BARQ")) {
+        if (!guardianGitHubReadProjectAllowed(liveGitHubRequest.path, selectedProject)) {
           return response({ error: "github_read_project_scope_mismatch",
             message: "اختر المشروع المطابق للملف قبل طلب قراءته." }, 409, allowedOrigin);
         }
