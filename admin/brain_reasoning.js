@@ -64,3 +64,23 @@ export function buildBrainExecutionPlan(classification) {
     { id: "checkpoint", status: "pending", scope, gate: "durable_resume_and_evidence_record" }
   ];
 }
+
+export function buildTaskResumeContext(checkpoint) {
+  if (!checkpoint || typeof checkpoint !== "object") return null;
+  const safeString = (value, max) => typeof value === "string" ? value.slice(0, max) : "";
+  let output = {};
+  try {
+    const parsed = JSON.parse(String(checkpoint.output_json || "{}"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) output = parsed;
+  } catch {
+    output = { priorOutputText: safeString(checkpoint.output_json, 4000) };
+  }
+  const answer = safeString(output.answer || output.priorOutputText, 8000);
+  return Object.freeze({
+    sequence: Number.isSafeInteger(checkpoint.sequence) && checkpoint.sequence > 0 ? checkpoint.sequence : null,
+    completedStep: safeString(checkpoint.completed_step, 240),
+    nextAction: safeString(checkpoint.next_action, 500),
+    priorAnswer: answer,
+    createdAt: safeString(checkpoint.created_at, 40)
+  });
+}
