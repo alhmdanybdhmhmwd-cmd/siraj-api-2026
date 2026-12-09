@@ -269,6 +269,8 @@ test("Gemini provider uses a bounded request timeout and total budget", async ()
   assert.equal(providerOptions.requestBudgetMs, 75000);
   assert.equal(providerOptions.retryTimeoutRetries, 0);
   assert.equal(providerOptions.retry503Attempts, 2);
+  assert.equal(providerOptions.retryNetworkRetries, 1);
+  assert.equal(providerOptions.retryNetworkDelayMs, 500);
 });
 
 
