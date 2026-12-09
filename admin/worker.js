@@ -3912,7 +3912,7 @@ async function handle(request, env) {
             "response_received", "http_error", "timeout", "network_error"
           ]);
           const allowedRetries = new Set([
-            "service_unavailable_retry", "timeout_retry", "rate_limit_retry"
+            "service_unavailable_retry", "timeout_retry", "rate_limit_retry", "network_retry"
           ]);
           console.info("BARQ Brain provider attempt", {
             requestId,
@@ -3973,7 +3973,7 @@ async function handle(request, env) {
               (["timeout", "network_error"].includes(item?.outcome) ? item.outcome : undefined),
             outcome: ["response_received", "http_error", "timeout", "network_error"].includes(item?.outcome)
               ? item.outcome : undefined,
-            retryReason: ["service_unavailable_retry", "rate_limit_retry", "timeout_retry"].includes(item?.retryReason)
+            retryReason: ["service_unavailable_retry", "rate_limit_retry", "timeout_retry", "network_retry"].includes(item?.retryReason)
               ? item.retryReason : undefined,
             retryAfterMs: Number.isInteger(item?.retryAfterMs) ? item.retryAfterMs : undefined,
             providerFailure: ["quota_exceeded", "rate_limited", "rate_limited_unknown"].includes(item?.providerFailure)
