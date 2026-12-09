@@ -148,6 +148,17 @@ test("Brain chat provider defaults to Gemini and accepts only explicit Groq sele
   });
   assert.equal(validateBrainChatInput({ message: "hello", provider: "groq" }).value.provider, "groq");
   assert.equal(validateBrainChatInput({ message: "hello", provider: "unknown" }).ok, false);
+  const withImage = validateBrainChatInput({
+    message: "حلل الصورة",
+    image: "data:image/png;base64,iVBORw0KGgo="
+  });
+  assert.equal(withImage.ok, true);
+  assert.equal(withImage.value.imageMimeType, "image/png");
+  assert.equal(withImage.value.imageBytes, 8);
+  assert.equal(validateBrainChatInput({
+    message: "حلل الصورة",
+    image: "data:image/png;base64,AB=="
+  }).ok, false);
 });
 
 test("shared BARQ Worker cron invokes Admin monitoring while preserving isolated job failures", async () => {
@@ -1925,6 +1936,9 @@ test("BARQ Brain chat input is bounded and conversation-scoped", () => {
   assert.equal(validateBrainChatInput({ message: " " }).ok, false);
   assert.equal(validateBrainChatInput({ message: "x".repeat(8001) }).ok, false);
   assert.equal(validateBrainChatInput({ message: "hello", conversationId: "bad-id" }).ok, false);
+  assert.equal(validateBrainChatInput({
+    message: "image", image: "data:image/png;base64,iVBORw0KGgo="
+  }).value.image, "data:image/png;base64,iVBORw0KGgo=");
   assert.equal(validateBrainChatInput(null).ok, false);
 });
 
