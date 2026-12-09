@@ -657,7 +657,8 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
   assert.match(adminSystem, /For BARQ Admin Stage 5 \(BARQ Brain understanding and knowledge memory\)/);
   assert.match(adminSystem, /distinct from seven-item capability item 5 \(project portfolio management\)/);
   assert.match(adminSystem, /PR #58 is merged at 2df1479194471ae5f7b9ecaf9931f6be3451c1ec/);
-  assert.match(adminSystem, /PR #59 documentation is merged at c813a4c72724829ec7174bcfe024c5d7a02657ab/);\n  assert.match(adminSystem, /PR #60 guarded repair is merged at 864d087e11b6cb8fad77376a99446b77508f93ee/);
+  assert.match(adminSystem, /PR #59 documentation is merged at c813a4c72724829ec7174bcfe024c5d7a02657ab/);
+  assert.match(adminSystem, /PR #60 guarded repair is merged at 864d087e11b6cb8fad77376a99446b77508f93ee/);
   assert.match(adminSystem, /RESPONSE PRESERVATION AND NATURAL FRIENDLY VOICE/);
   assert.match(adminSystem, /trusted, respectful companion/);
   assert.match(adminSystem, /Use natural everyday Arabic/);
