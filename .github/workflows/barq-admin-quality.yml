@@ -16,6 +16,7 @@ on:
       - "feat/barq-brain-gemini-groq-routing-2026-12-03"
       - "feat/barq-railway-ops-2026-12-06"
       - "feat/barq-brain-live-github-read-2026-12-09"
+      - "feat/barq-admin-performance-smoothness-2026-12-10"
     paths:
       - "admin/**"
       - ".github/workflows/barq-admin-quality.yml"
@@ -603,10 +604,10 @@ jobs:
       - name: Resolve Flutter dependencies
         run: flutter pub get
       - name: Prepare formatted Railway screen source for review
-        if: github.event_name == 'push' && github.ref_name == 'feat/barq-railway-ops-2026-12-06'
+        if: github.event_name == 'push' && (github.ref_name == 'feat/barq-railway-ops-2026-12-06' || github.ref_name == 'feat/barq-admin-performance-smoothness-2026-12-10')
         run: dart format lib/main.dart
       - name: Commit Dart formatting on the Railway branch
-        if: github.event_name == 'push' && github.ref_name == 'feat/barq-railway-ops-2026-12-06'
+        if: github.event_name == 'push' && (github.ref_name == 'feat/barq-railway-ops-2026-12-06' || github.ref_name == 'feat/barq-admin-performance-smoothness-2026-12-10')
         run: |
           if ! git diff --quiet -- lib/main.dart; then
             git config user.name "github-actions[bot]"
