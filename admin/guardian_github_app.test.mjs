@@ -237,7 +237,7 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
   assert.deepEqual(commitResult, {
     ok: true, branch: "barq-brain/repair/admin/fix-chat-sync", commitSha
   });
-  const prResult = await openGuardianRepairPullRequest(env, "fix-chat-sync", "BARQ Admin", SHA, fetchImpl, NOW);
+  const prResult = await openGuardianRepairPullRequest(env, "fix-chat-sync", "BARQ Admin", fetchImpl, NOW);
   assert.deepEqual(prResult, {
     ok: true, number: 53,
     url: "https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/53",
