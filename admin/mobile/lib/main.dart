@@ -305,8 +305,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       final now = DateTime.now();
       final last = _lastResumeSyncAt;
       final lastSuccessful = _lastSuccessfulSyncAt;
-      if ((last != null &&
-              now.difference(last) < const Duration(seconds: 5)) ||
+      if ((last != null && now.difference(last) < const Duration(seconds: 5)) ||
           (lastSuccessful != null &&
               now.difference(lastSuccessful) < const Duration(seconds: 5))) {
         return;
@@ -517,7 +516,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       final auditData = responses[1];
       _approvals = (approvalData['approvals'] as List? ?? [])
           .whereType<Map>()
-          .map((item) => AdminApproval.fromJson(Map<String, dynamic>.from(item)))
+          .map(
+              (item) => AdminApproval.fromJson(Map<String, dynamic>.from(item)))
           .toList();
       _auditEvents = (auditData['events'] as List? ?? [])
           .whereType<Map>()
@@ -525,9 +525,11 @@ class _AdminHomePageState extends State<AdminHomePage>
           .toList();
       _auditPage = (auditData['page'] as num?)?.toInt() ?? 1;
       _auditTotalPages = (auditData['totalPages'] as num?)?.toInt() ?? 1;
-      _auditTotal = (auditData['total'] as num?)?.toInt() ?? _auditEvents.length;
+      _auditTotal =
+          (auditData['total'] as num?)?.toInt() ?? _auditEvents.length;
       await Future.wait([
-        prefs.setString(_cacheApprovals, jsonEncode(approvalData['approvals'] ?? [])),
+        prefs.setString(
+            _cacheApprovals, jsonEncode(approvalData['approvals'] ?? [])),
         prefs.setString(_cacheAudit, jsonEncode(_auditEvents)),
       ]);
       if (mounted) setState(() {});
@@ -3114,9 +3116,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     try {
       final data = await _getJson('/v1/brain/conversations/$id/messages');
       if (!mounted || _activeBrainConversationId != id) return;
-      final messages = (data['messages'] as List? ?? const [])
-          .whereType<Map>()
-          .map((item) {
+      final messages =
+          (data['messages'] as List? ?? const []).whereType<Map>().map((item) {
         final message = Map<String, dynamic>.from(item);
         final sources = message['sources'];
         var content = (message['content'] ?? '').toString();
@@ -3138,7 +3139,9 @@ class _AdminHomePageState extends State<AdminHomePage>
         _rememberBrainMessages(id);
       });
     } catch (error) {
-      if (mounted && _activeBrainConversationId == id && cachedMessages == null) {
+      if (mounted &&
+          _activeBrainConversationId == id &&
+          cachedMessages == null) {
         setState(() => _activeBrainMessages = [
               {
                 'role': 'error',
