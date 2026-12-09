@@ -25,7 +25,7 @@ export function classifyBrainRequest(task = {}, workspace = {}) {
   const status = STATUS_RE.test(text);
   const planning = PLAN_RE.test(text);
   const approvalIntentText = text
-    .replace(/\b(?:do not|don't|without)\s+(?:merge|deploy|publish|release|delete|destroy|spend)\b/gi, " ")
+    .replace(/\b(?:do not|don't|without)\s+(?:merge\w*|deploy\w*|publish\w*|release\w*|delete\w*|destroy\w*|spend\w*)\b/gi, " ")
     .replace(/لا\s*(?:تدمج|ادمج|تنشر|انشر|تحذف|احذف|تمسح|امسح)|بدون\s+(?:دمج|نشر|حذف|مسح)/gi, " ");
   const requiresApproval = APPROVAL_RE.test(approvalIntentText);
   const intent = requiresApproval ? "consequential_action" :
