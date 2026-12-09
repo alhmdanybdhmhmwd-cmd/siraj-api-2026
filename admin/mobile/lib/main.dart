@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
