@@ -17,7 +17,7 @@ const SECRET_CONTENT = [
 
 export function validateGuardianGitHubReadPath(path) {
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") ||
-      path.includes("\") || path.split("/").some(part => !part || part === "." || part === "..")) {
+      path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..")) {
     return { ok: false, reasonCode: "github_read_path_invalid" };
   }
   const [root] = path.split("/");
