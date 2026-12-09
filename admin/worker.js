@@ -1275,11 +1275,15 @@ export function classifyAdminAiError(error) {
     "assistant_empty_result",
     "ai_provider_invalid_response",
     "ai_provider_empty_response",
-    "ai_provider_vpn_required"
+    "ai_provider_vpn_required",
+    "ai_provider_network_unavailable"
   ]);
   if (knownErrorCodes.has(rawCode)) return rawCode;
   if (/^ai_provider_http_(?:4\d\d|5\d\d)$/.test(rawCode)) return rawCode;
   if (error?.name === "OperationError") return "ai_provider_secret_decryption_failed";
+  if (/fetch failed|network|connection|dns|resolve/i.test(rawCode)) {
+    return "ai_provider_network_unavailable";
+  }
   if (error?.name === "TimeoutError" || error?.name === "AbortError") {
     return "ai_provider_timeout";
   }
@@ -3988,8 +3992,10 @@ async function handle(request, env) {
             ? "أعاد Gemini HTTP 429؛ هذا يعني رفض الطلب بسبب حدّ استخدام أو حصة، لكن Google لم يرسل سببًا فرعيًا واضحًا. لم يصل ترويسة Retry-After."
             : errorCode === "ai_provider_timeout"
               ? "انتهت مهلة انتظار رد Gemini قبل اكتمال الطلب."
-              : errorCode === "ai_provider_vpn_required"
-                ? "تعذر الاتصال بمزود Groq المختار؛ قد يتطلب الاتصال VPN. Gemini لم يتم اختياره تلقائيًا."
+              : errorCode === "ai_provider_network_unavailable"
+                ? "تعذر الوصول إلى Gemini بسبب مشكلة اتصال بالشبكة. تحقق من اتصال الإنترنت ثم أعد المحاولة؛ لا تحتاج إلى VPN لاستخدام Gemini."
+                : errorCode === "ai_provider_vpn_required"
+                  ? "تعذر الاتصال بمزود Groq المختار؛ قد يتطلب الاتصال VPN. Gemini لم يتم اختياره تلقائيًا."
                 : errorCode === "ai_provider_http_401" || errorCode === "ai_provider_http_403"
                   ? "رفض مزود الذكاء الاصطناعي بيانات الاعتماد أو صلاحية الوصول."
                   : errorCode === "ai_provider_http_404"
