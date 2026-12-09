@@ -297,7 +297,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       final now = DateTime.now();
       final last = _lastResumeSyncAt;
       final lastSuccessful = _lastSuccessfulSyncAt;
-      if ((last != null && now.difference(last) < const Duration(seconds: 30)) ||
+      if ((last != null &&
+              now.difference(last) < const Duration(seconds: 30)) ||
           (lastSuccessful != null &&
               now.difference(lastSuccessful) < const Duration(seconds: 30))) {
         return;
