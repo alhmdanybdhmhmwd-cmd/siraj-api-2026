@@ -654,8 +654,8 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
   const adminSystem = admin[0].content;
   assert.match(adminSystem, /Stage 12 — release readiness: started, not accepted/);
   assert.match(adminSystem, /Stage 5 — BARQ Brain understanding and knowledge memory/);
-  assert.match(adminSystem, /For BARQ Admin Stage 5 \\(BARQ Brain understanding and knowledge memory\\)/);
-  assert.match(adminSystem, /distinct from seven-item capability item 5 \\(project portfolio management\\)/);
+  assert.match(adminSystem, /For BARQ Admin Stage 5 \(BARQ Brain understanding and knowledge memory\)/);
+  assert.match(adminSystem, /distinct from seven-item capability item 5 \(project portfolio management\)/);
   assert.match(adminSystem, /PR #58 is merged at 2df1479194471ae5f7b9ecaf9931f6be3451c1ec/);
   assert.match(adminSystem, /PR #60 is an open draft/);
   assert.match(adminSystem, /RESPONSE PRESERVATION AND NATURAL FRIENDLY VOICE/);
