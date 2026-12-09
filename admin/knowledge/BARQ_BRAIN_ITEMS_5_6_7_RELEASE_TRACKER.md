@@ -34,10 +34,11 @@ Branch: `feat/barq-brain-item7-cognitive-core-2026-12-09`
 
 Reasoning implementation commit: `4f4375750814666a65953bd40ec5cd65f4882bf1` (the tracker itself was then committed as `2d9cd36bf4099e8c6791a20a92e8e76f3b8ea243`)
 
-- Added a first prompt-level reasoning/planning policy: intent and project scoping, continuation from verified checkpoints, decomposition, dependencies, evidence and uncertainty, exact-SHA verification, durable checkpoints/idempotency, tool availability, and approval boundaries.
-- Added a draft scope document: `admin/knowledge/BARQ_BRAIN_ITEM7_REASONING_SCOPE.md`. The owner approved work on item 7 by its label "عقل المساعد", but has not yet approved a more detailed acceptance contract. Treat the document as a working draft, not an earlier owner-approved specification.
-- Backend tests for the recorded item-7 head: run `48194747093` — SUCCESS.
-- This is an initial cognitive-policy foundation only; it does not prove full autonomous planning, tool orchestration, durable cross-conversation memory, live Preview behavior, or end-to-end task resumption.
+- Added the bounded reasoning/planning policy and deterministic request classifier in `admin/brain_reasoning.js`, integrated into `admin/worker.js`.
+- The classifier identifies continuation, engineering, diagnosis, status, project scope, complexity, and approval-required actions; the execution scaffold separates understand, resume, inspect, plan, execute, verify, and checkpoint. Explicit no-merge/no-deploy wording is respected.
+- Added focused Arabic/English, cross-project, approval-boundary, continuation, and worker-integration tests in `admin/brain_reasoning.test.mjs`.
+- Latest verified item-7 source/test head before this documentation-only update: `44e6d4d6cd4cf5f4a2e747af026e9f4c449512c1`; Backend tests run `48200191120` — SUCCESS, 617 passed, 0 failed.
+- Scope document: `admin/knowledge/BARQ_BRAIN_ITEM7_REASONING_SCOPE.md` updated with this evidence. This is a bounded reasoning/planning foundation, not proof of full autonomous tool orchestration, durable end-to-end cross-conversation resumption, live Preview behavior, or phone acceptance.
 
 ## Combined release acceptance gates
 
