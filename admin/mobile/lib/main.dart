@@ -72,7 +72,6 @@ class _AdminHomePageState extends State<AdminHomePage>
   static const _secure = FlutterSecureStorage();
   final http.Client _httpClient = http.Client();
   bool _sessionRestored = false;
-  DateTime? _lastSuccessfulSyncAt;
   DateTime? _lastUsersFetchAt;
   DateTime? _lastGroupsFetchAt;
   DateTime? _lastOverviewFetchAt;
@@ -296,7 +295,10 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (state == AppLifecycleState.resumed) {
       final now = DateTime.now();
       final last = _lastResumeSyncAt;
-      if (last != null && now.difference(last) < const Duration(minutes: 2)) {
+      final lastSuccessful = _lastSuccessfulSyncAt;
+      if ((last != null && now.difference(last) < const Duration(minutes: 2)) ||
+          (lastSuccessful != null &&
+              now.difference(lastSuccessful) < const Duration(minutes: 2))) {
         return;
       }
       _lastResumeSyncAt = now;
@@ -489,7 +491,6 @@ class _AdminHomePageState extends State<AdminHomePage>
       _cacheSavedAt = DateTime.now().toUtc().toIso8601String();
       await prefs.setString(_cacheSavedAtKey, _cacheSavedAt!);
       _online = true;
-      _lastSuccessfulSyncAt = DateTime.now();
       _connectionMessage = 'متصل ومتزامن';
       // Retry queued tasks after the primary screen has fresh server data.
       unawaited(_syncOutbox(prefs));
@@ -2562,6 +2563,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         _token = '';
         _refreshToken = '';
         _sessionId = '';
+        _sessionRestored = false;
         _clearPlatformData();
         if (mounted) {
           setState(() {});
@@ -2848,6 +2850,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     await _secure.delete(key: 'barq_admin_refresh_token');
     await _secure.delete(key: 'barq_admin_session_id');
     await _secure.delete(key: 'barq_admin_activation_code');
+    _sessionRestored = false;
     for (final key in [
       _cacheWorkspace,
       _cacheTasks,
@@ -2933,6 +2936,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         return;
       }
       final prefs = await SharedPreferences.getInstance();
+      if (base != _apiBase) _sessionRestored = false;
       await prefs.setString('barq_admin_api_base', base);
       // Let the dialog route finish its teardown before rebuilding the page
       // and starting network requests. This avoids overlapping route cleanup
