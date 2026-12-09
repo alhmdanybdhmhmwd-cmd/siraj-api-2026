@@ -15,6 +15,7 @@ on:
       - "barq-admin-foundation-2026-11-23"
       - "feat/barq-brain-gemini-groq-routing-2026-12-03"
       - "feat/barq-railway-ops-2026-12-06"
+      - "feat/barq-brain-live-github-read-2026-12-09"
     paths:
       - "admin/**"
       - ".github/workflows/barq-admin-quality.yml"
