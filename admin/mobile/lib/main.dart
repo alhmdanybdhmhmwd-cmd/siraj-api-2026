@@ -70,6 +70,14 @@ class AdminHomePage extends StatefulWidget {
 class _AdminHomePageState extends State<AdminHomePage>
     with WidgetsBindingObserver {
   static const _secure = FlutterSecureStorage();
+  final http.Client _httpClient = http.Client();
+  bool _sessionRestored = false;
+  DateTime? _lastSuccessfulSyncAt;
+  DateTime? _lastUsersFetchAt;
+  DateTime? _lastGroupsFetchAt;
+  DateTime? _lastOverviewFetchAt;
+  String? _usersCacheKey;
+  String? _groupsCacheKey;
   static const _cacheWorkspace = 'barq_admin_workspace_cache';
   static const _cacheTasks = 'barq_admin_tasks_cache';
   static const _cacheApprovals = 'barq_admin_approvals_cache';
@@ -251,6 +259,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   @override
   void dispose() {
     _outboxRetryTimer?.cancel();
+    _httpClient.close();
     WidgetsBinding.instance.removeObserver(this);
     _usersSearchController.dispose();
     _masterCodeController.dispose();
@@ -287,7 +296,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (state == AppLifecycleState.resumed) {
       final now = DateTime.now();
       final last = _lastResumeSyncAt;
-      if (last != null && now.difference(last) < const Duration(seconds: 25)) {
+      if (last != null && now.difference(last) < const Duration(minutes: 2)) {
         return;
       }
       _lastResumeSyncAt = now;
@@ -372,13 +381,18 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _load() async {
     if (_loadInProgress) return;
-    final prefs = await SharedPreferences.getInstance();
-    _apiBase = prefs.getString('barq_admin_api_base') ?? '';
-    _token = await _secure.read(key: 'barq_admin_owner_token') ?? '';
-    _refreshToken = await _secure.read(key: 'barq_admin_refresh_token') ?? '';
-    _sessionId = await _secure.read(key: 'barq_admin_session_id') ?? '';
-    _readCache(prefs);
-    _mergeOutboxDrafts(prefs);
+    _loadInProgress = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _apiBase = prefs.getString('barq_admin_api_base') ?? '';
+      if (!_sessionRestored) {
+        _token = await _secure.read(key: 'barq_admin_owner_token') ?? '';
+        _refreshToken = await _secure.read(key: 'barq_admin_refresh_token') ?? '';
+        _sessionId = await _secure.read(key: 'barq_admin_session_id') ?? '';
+        _readCache(prefs);
+        _sessionRestored = true;
+      }
+      _mergeOutboxDrafts(prefs);
     if (_apiBase.isEmpty || _token.isEmpty) {
       _clearPlatformData();
       if (mounted)
@@ -403,22 +417,19 @@ class _AdminHomePageState extends State<AdminHomePage>
         });
       return;
     }
-    final hasUsableCache = _workspace.isNotEmpty || _tasks.isNotEmpty;
-    _loadInProgress = true;
-    if (mounted)
+      final hasUsableCache = _workspace.isNotEmpty || _tasks.isNotEmpty;
+      if (mounted)
       setState(() {
         // Keep the cached workspace visible while refreshing in the background.
         _loading = !hasUsableCache;
         _connectionMessage = 'جارٍ تحديث البيانات';
       });
-    try {
+      try {
       Future<Map<String, dynamic>> loadWorkspace() async {
-        var response = await http
-            .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
+        var response = await _httpClient.get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
             .timeout(const Duration(seconds: 18));
         if (response.statusCode == 401 && await _refreshSession()) {
-          response = await http
-              .get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
+          response = await _httpClient.get(Uri.parse(_base + '/v1/workspace'), headers: _headers)
               .timeout(const Duration(seconds: 18));
         }
         if (response.statusCode == 401) {
@@ -478,15 +489,18 @@ class _AdminHomePageState extends State<AdminHomePage>
       _cacheSavedAt = DateTime.now().toUtc().toIso8601String();
       await prefs.setString(_cacheSavedAtKey, _cacheSavedAt!);
       _online = true;
+      _lastSuccessfulSyncAt = DateTime.now();
       _connectionMessage = 'متصل ومتزامن';
       // Retry queued tasks after the primary screen has fresh server data.
       unawaited(_syncOutbox(prefs));
     } catch (error) {
       _online = false;
       _connectionMessage = error.toString().replaceFirst('Exception: ', '');
+      } finally {
+        if (mounted) setState(() => _loading = false);
+      }
     } finally {
       _loadInProgress = false;
-      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -540,12 +554,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   Future<Map<String, dynamic>> _getJson(String path) async {
-    var response = await http
-        .get(Uri.parse(_base + path), headers: _headers)
+    var response = await _httpClient.get(Uri.parse(_base + path), headers: _headers)
         .timeout(const Duration(seconds: 18));
     if (response.statusCode == 401 && await _refreshSession()) {
-      response = await http
-          .get(Uri.parse(_base + path), headers: _headers)
+      response = await _httpClient.get(Uri.parse(_base + path), headers: _headers)
           .timeout(const Duration(seconds: 18));
     }
     if (response.statusCode != 200) {
@@ -599,8 +611,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _platformScheduleError = '';
     });
     try {
-      final result = await http
-          .put(
+      final result = await _httpClient.put(
             Uri.parse(_base + '/v1/platform/schedule'),
             headers: _headers,
             body: jsonEncode({
@@ -722,7 +733,13 @@ class _AdminHomePageState extends State<AdminHomePage>
         ],
       );
 
-  Future<void> _loadPlatformGroups({int page = 1}) async {
+  Future<void> _loadPlatformGroups({int page = 1, bool force = false}) async {
+    final queryText = _groupsSearchController.text.trim();
+    final cacheKey = '$queryText|$page';
+    if (!force &&
+        _groupsCacheKey == cacheKey &&
+        _platformGroups.isNotEmpty &&
+        isAdminCacheFresh(_lastGroupsFetchAt, DateTime.now())) return;
     final requestVersion = ++_groupsRequestVersion;
     if (_token.isEmpty) {
       if (mounted) {
@@ -738,8 +755,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _groupsError = '';
     });
     try {
-      final query =
-          Uri.encodeQueryComponent(_groupsSearchController.text.trim());
+      final query = Uri.encodeQueryComponent(queryText);
       final data = await _getJson('/v1/platform/groups?q=' +
           query +
           '&page=' +
@@ -754,6 +770,8 @@ class _AdminHomePageState extends State<AdminHomePage>
         _groupsTotal = (data['total'] as num?)?.toInt() ?? 0;
         _groupsPage = (data['page'] as num?)?.toInt() ?? page;
         _groupsTotalPages = (data['totalPages'] as num?)?.toInt() ?? 0;
+        _groupsCacheKey = cacheKey;
+        _lastGroupsFetchAt = DateTime.now();
       });
     } catch (error) {
       if (!mounted || requestVersion != _groupsRequestVersion) return;
@@ -766,7 +784,10 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
-  Future<void> _loadPlatformOverview() async {
+  Future<void> _loadPlatformOverview({bool force = false}) async {
+    if (!force &&
+        _platformOverview.isNotEmpty &&
+        isAdminCacheFresh(_lastOverviewFetchAt, DateTime.now())) return;
     final requestVersion = ++_overviewRequestVersion;
     if (_token.isEmpty) {
       if (mounted) {
@@ -797,12 +818,15 @@ class _AdminHomePageState extends State<AdminHomePage>
       setState(() {
         _platformOverview = Map<String, dynamic>.from(data);
       });
-      await _loadPlatformConfiguration();
-      await _loadNamedAiProviderSettings();
-      await _loadGuardianGithubStatus();
-      await _loadRailwayConnection();
-      await _loadPlatformHealth();
-      await _loadPlatformIncidents();
+      _lastOverviewFetchAt = DateTime.now();
+      await Future.wait<void>([
+        _loadPlatformConfiguration(),
+        _loadNamedAiProviderSettings(),
+        _loadGuardianGithubStatus(),
+        _loadRailwayConnection(),
+        _loadPlatformHealth(),
+        _loadPlatformIncidents(),
+      ]);
     } catch (error) {
       if (!mounted || requestVersion != _overviewRequestVersion) return;
       setState(() =>
@@ -866,8 +890,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _railwayConnectionError = '';
     });
     try {
-      Future<http.Response> submit() => http
-          .put(
+      Future<http.Response> submit() => _httpClient.put(
             Uri.parse(_base + '/v1/platform/railway/connection'),
             headers: _headers,
             body: jsonEncode({
@@ -945,8 +968,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         'serviceId': _railwayServiceIdController.text.trim(),
         ...extra,
       };
-      Future<http.Response> submit() => http
-          .post(
+      Future<http.Response> submit() => _httpClient.post(
             Uri.parse(_base + '/v1/platform/railway/operation'),
             headers: _headers,
             body: jsonEncode(
@@ -1346,15 +1368,13 @@ class _AdminHomePageState extends State<AdminHomePage>
     );
     if (confirmed != true) return;
     try {
-      var result = await http
-          .delete(
+      var result = await _httpClient.delete(
             Uri.parse(_base + '/v1/platform/railway/connection'),
             headers: _headers,
           )
           .timeout(const Duration(seconds: 20));
       if (result.statusCode == 401 && await _refreshSession()) {
-        result = await http
-            .delete(Uri.parse(_base + '/v1/platform/railway/connection'),
+        result = await _httpClient.delete(Uri.parse(_base + '/v1/platform/railway/connection'),
                 headers: _headers)
             .timeout(const Duration(seconds: 20));
       }
@@ -1529,13 +1549,11 @@ class _AdminHomePageState extends State<AdminHomePage>
       _guardianGithubError = '';
     });
     try {
-      var start = await http
-          .post(Uri.parse(_base + '/v1/brain/guardian/github/connect/start'),
+      var start = await _httpClient.post(Uri.parse(_base + '/v1/brain/guardian/github/connect/start'),
               headers: _headers, body: '{}')
           .timeout(const Duration(seconds: 18));
       if (start.statusCode == 401 && await _refreshSession()) {
-        start = await http
-            .post(Uri.parse(_base + '/v1/brain/guardian/github/connect/start'),
+        start = await _httpClient.post(Uri.parse(_base + '/v1/brain/guardian/github/connect/start'),
                 headers: _headers, body: '{}')
             .timeout(const Duration(seconds: 18));
       }
@@ -1587,8 +1605,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       var connected = false;
       for (var attempt = 0; attempt < attempts && mounted; attempt++) {
         await Future.delayed(Duration(seconds: interval));
-        final poll = await http
-            .post(Uri.parse(_base + '/v1/brain/guardian/github/connect/poll'),
+        final poll = await _httpClient.post(Uri.parse(_base + '/v1/brain/guardian/github/connect/poll'),
                 headers: _headers, body: '{}')
             .timeout(const Duration(seconds: 18));
         if (poll.statusCode != 200) {
@@ -1626,8 +1643,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _guardianGithubError = '';
     });
     try {
-      final result = await http
-          .delete(Uri.parse(_base + '/v1/brain/guardian/github/connect'),
+      final result = await _httpClient.delete(Uri.parse(_base + '/v1/brain/guardian/github/connect'),
               headers: _headers)
           .timeout(const Duration(seconds: 18));
       if (result.statusCode != 200) throw Exception('تعذر إلغاء ربط GitHub');
@@ -1736,8 +1752,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _namedAiProviderError = '';
     });
     try {
-      Future<http.Response> submit() => http
-          .put(
+      Future<http.Response> submit() => _httpClient.put(
             Uri.parse(_base + '/v1/platform/ai-provider/' + providerName),
             headers: _headers,
             body: jsonEncode({
@@ -2223,7 +2238,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
-          onPressed: _overviewLoading ? null : _loadPlatformOverview,
+          onPressed: _overviewLoading ? null : () => _loadPlatformOverview(force: true),
           icon: const Icon(Icons.refresh),
           label: const Text('تحديث الملخص'),
         ),
@@ -2267,7 +2282,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 tooltip: 'تحديث',
                 onPressed: _groupsLoading
                     ? null
-                    : () => _loadPlatformGroups(page: _groupsPage),
+                    : () => _loadPlatformGroups(page: _groupsPage, force: true),
                 icon: const Icon(Icons.refresh))
           ]),
           if (_groupsLoading) const LinearProgressIndicator(),
@@ -2320,7 +2335,13 @@ class _AdminHomePageState extends State<AdminHomePage>
         ],
       );
 
-  Future<void> _loadPlatformUsers({int page = 1}) async {
+  Future<void> _loadPlatformUsers({int page = 1, bool force = false}) async {
+    final queryText = _usersSearchController.text.trim();
+    final cacheKey = '$queryText|$page';
+    if (!force &&
+        _usersCacheKey == cacheKey &&
+        _platformUsers.isNotEmpty &&
+        isAdminCacheFresh(_lastUsersFetchAt, DateTime.now())) return;
     final requestVersion = ++_usersRequestVersion;
     if (_token.isEmpty) {
       if (mounted) {
@@ -2336,8 +2357,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _usersError = '';
     });
     try {
-      final query =
-          Uri.encodeQueryComponent(_usersSearchController.text.trim());
+      final query = Uri.encodeQueryComponent(queryText);
       final data = await _getJson(
         '/v1/platform/users?q=' +
             query +
@@ -2354,6 +2374,8 @@ class _AdminHomePageState extends State<AdminHomePage>
         _usersTotal = (data['total'] as num?)?.toInt() ?? 0;
         _usersPage = (data['page'] as num?)?.toInt() ?? page;
         _usersTotalPages = (data['totalPages'] as num?)?.toInt() ?? 0;
+        _usersCacheKey = cacheKey;
+        _lastUsersFetchAt = DateTime.now();
       });
     } catch (error) {
       if (!mounted || requestVersion != _usersRequestVersion) return;
@@ -2445,7 +2467,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 tooltip: 'تحديث',
                 onPressed: _usersLoading
                     ? null
-                    : () => _loadPlatformUsers(page: _usersPage),
+                    : () => _loadPlatformUsers(page: _usersPage, force: true),
                 icon: const Icon(Icons.refresh),
               ),
             ],
@@ -2524,8 +2546,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (_refreshToken.isEmpty || _sessionId.isEmpty || _apiBase.isEmpty)
       return false;
     try {
-      final response = await http
-          .post(
+      final response = await _httpClient.post(
             Uri.parse(_base + '/v1/auth/refresh'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
@@ -2626,8 +2647,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             // Keep this draft until the owner returns to its original project.
             return false;
           }
-          Future<http.Response> sendPendingTask() => http
-              .post(
+          Future<http.Response> sendPendingTask() => _httpClient.post(
                 Uri.parse(_base + '/v1/tasks'),
                 headers: {
                   ..._headers,
@@ -2700,8 +2720,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     String? deliveryIssue;
     if (_apiBase.isNotEmpty && _token.isNotEmpty) {
       try {
-        Future<http.Response> send() => http
-            .post(
+        Future<http.Response> send() => _httpClient.post(
               Uri.parse(_base + '/v1/tasks'),
               headers: {..._headers, 'X-Idempotency-Key': idempotencyKey},
               body: jsonEncode({
@@ -2771,8 +2790,7 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _decideApproval(String id, String status) async {
     try {
-      final response = await http
-          .patch(
+      final response = await _httpClient.patch(
             Uri.parse(_base + '/v1/approvals/' + id),
             headers: _headers,
             body: jsonEncode({'status': status}),
@@ -2815,8 +2833,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         _refreshToken.isNotEmpty &&
         _apiBase.isNotEmpty) {
       try {
-        await http
-            .post(
+        await _httpClient.post(
               Uri.parse(_base + '/v1/auth/logout'),
               headers: {'Content-Type': 'application/json'},
               body: jsonEncode({
@@ -2940,8 +2957,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) {
       throw Exception('حجم الصورة يجب ألا يتجاوز 4 ميغابايت');
     }
-    final response = await http
-        .post(
+    final response = await _httpClient.post(
           Uri.parse(_base + '/v1/brain/vision'),
           headers: _headers,
           body: jsonEncode({
@@ -3087,8 +3103,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _brainChatSending = true;
     });
     try {
-      Future<http.Response> submit() => http
-          .post(
+      Future<http.Response> submit() => _httpClient.post(
             Uri.parse(_base + '/v1/brain/chat'),
             headers: _headers,
             body: jsonEncode({
@@ -3535,8 +3550,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               sending = true;
             });
             try {
-              Future<http.Response> submit() => http
-                  .post(
+              Future<http.Response> submit() => _httpClient.post(
                     Uri.parse(_base + '/v1/brain/chat'),
                     headers: _headers,
                     body: jsonEncode({
@@ -3610,8 +3624,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
             try {
               if (conversationId == null || conversationId!.isEmpty) {
-                final conversationResponse = await http
-                    .post(
+                final conversationResponse = await _httpClient.post(
                       Uri.parse(_base + '/v1/brain/conversations'),
                       headers: _headers,
                       body: jsonEncode({}),
@@ -3637,8 +3650,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   conversationId!,
                 );
               }
-              Future<http.Response> submitTask() => http
-                  .post(
+              Future<http.Response> submitTask() => _httpClient.post(
                     Uri.parse(_base + '/v1/tasks'),
                     headers: {
                       ..._headers,
@@ -4713,8 +4725,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     evidenceController.dispose();
     if (result == null) return;
     try {
-      final response = await http
-          .patch(
+      final response = await _httpClient.patch(
             Uri.parse(
                 _base + '/v1/launch/readiness/' + Uri.encodeComponent(item.id)),
             headers: _headers,
@@ -4760,8 +4771,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _launchReadinessError = '';
     });
     try {
-      final response = await http
-          .post(
+      final response = await _httpClient.post(
             Uri.parse(_base + '/v1/launch/readiness/initialize'),
             headers: _headers,
           )
@@ -4948,8 +4958,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     detailsController.dispose();
     if (input == null) return;
     try {
-      await http
-          .post(
+      await _httpClient.post(
             Uri.parse(_base + '/v1/launch/feedback'),
             headers: _headers,
             body: jsonEncode(input),
@@ -5033,8 +5042,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     audienceController.dispose();
     if (input == null) return;
     try {
-      final response = await http
-          .post(
+      final response = await _httpClient.post(
             Uri.parse(_base + '/v1/launch/experiments'),
             headers: _headers,
             body: jsonEncode(input),
@@ -5054,8 +5062,7 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   Future<void> _convertGrowthFeedbackToTask(String feedbackId) async {
     try {
-      final response = await http
-          .post(
+      final response = await _httpClient.post(
             Uri.parse(_base + '/v1/launch/feedback/convert-task'),
             headers: _headers,
             body: jsonEncode({'feedbackId': feedbackId}),
@@ -5346,8 +5353,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     contentController.dispose();
     if (draftInput == null) return;
     try {
-      final response = await http
-          .post(
+      final response = await _httpClient.post(
             Uri.parse(_base + '/v1/launch/campaign-drafts'),
             headers: _headers,
             body: jsonEncode(draftInput),
@@ -5914,8 +5920,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (_masterLoginBusy) return;
     setState(() => _masterLoginBusy = true);
     try {
-      final response = await http
-          .post(
+      final response = await _httpClient.post(
             Uri.parse(_base + '/v1/auth/master-login'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
@@ -6050,8 +6055,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                                     onPressed: () async {
                                       final id =
                                           (device['id'] ?? '').toString();
-                                      final response = await http
-                                          .delete(
+                                      final response = await _httpClient.delete(
                                             Uri.parse(
                                               _base + '/v1/devices/' + id,
                                             ),
@@ -6077,8 +6081,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           actions: [
             TextButton(
               onPressed: () async {
-                final response = await http
-                    .post(
+                final response = await _httpClient.post(
                       Uri.parse(_base + '/v1/devices/revoke-all'),
                       headers: _headers,
                     )
@@ -6184,8 +6187,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         );
         return;
       }
-      final response = await http
-          .patch(
+      final response = await _httpClient.patch(
             Uri.parse(_base + '/v1/workspace'),
             headers: _headers,
             body: jsonEncode({
@@ -6340,8 +6342,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       return;
     }
     try {
-      final response = await http
-          .patch(
+      final response = await _httpClient.patch(
             Uri.parse(_base + '/v1/tasks/' + task.id + '/project'),
             headers: _headers,
             body: jsonEncode({'projectKey': projectKey}),
@@ -6675,8 +6676,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       _brainDiagnosesError = '';
     });
     try {
-      Future<http.Response> submit() => http
-          .post(
+      Future<http.Response> submit() => _httpClient.post(
             Uri.parse(_base + '/v1/brain/diagnose'),
             headers: _headers,
             body: jsonEncode({
@@ -6943,8 +6943,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<Map<String, dynamic>> _guardianPostJson(
       String path, Map<String, dynamic> body,
       {Set<int> acceptedStatuses = const <int>{200}}) async {
-    Future<http.Response> send() => http
-        .post(Uri.parse(_base + path),
+    Future<http.Response> send() => _httpClient.post(Uri.parse(_base + path),
             headers: _headers, body: jsonEncode(body))
         .timeout(const Duration(seconds: 45));
     var response = await send();
