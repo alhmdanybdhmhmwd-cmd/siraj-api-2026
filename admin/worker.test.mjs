@@ -2680,7 +2680,7 @@ test("Guardian GitHub App repair routes are owner-authenticated, disabled by def
     assert.notEqual(bodyRead, -1, route);
     const routeSource = source.slice(bodyRead, routeEnd);
     assert.match(routeSource, /body\?\.approved !== true/);
-    assert.match(routeSource, /validateGuardianRepairProposal\(\{\s*projectKey: body\?\.projectKey, slug: body\?\.slug, files: body\?\.files\s*\}, diagnosis\.project_key\)/);
+    assert.match(routeSource, /validateGuardianRepairProposal\\(\\{\\s*projectKey: body\\?\\.projectKey, (?:sourceCommit: body\\?\\.sourceCommit, )?slug: body\\?\\.slug, files: body\\?\\.files\\s*\\}, diagnosis\\.project_key\\)/);
     assert.match(routeSource, /guardianRepairProposalHash\(diagnosisId, approvedProposal\.value\)/);
     assert.match(routeSource, /approvedProposalHash !== body\.proposalHash/);
     assert.match(routeSource, /guardian_repair_proposal_changed_reapprove/);
