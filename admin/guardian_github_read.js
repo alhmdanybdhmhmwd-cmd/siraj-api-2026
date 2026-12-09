@@ -5,19 +5,19 @@ const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
 const MAX_FILE_BYTES = 32 * 1024;
 const MAX_LINES = 10;
 const ALLOWED_ROOTS = new Set(["admin", "android", "api", "src", "test"]);
-const ALLOWED_EXTENSION = /\\.(?:js|mjs|ts|tsx|jsx|dart|py|md|mdx|json|yml|yaml|toml|sql|xml|gradle)$/i;
-const BLOCKED_PATH = /(^|\\/)(?:\\.git|\\.github|migrations?|node_modules|vendor|build|dist|coverage|secrets?|credentials?)(\\/|$)|(^|\\/)(?:\\.env(?:\\..*)?|google-services\\.json|.*\\.keystore|.*\\.jks)$/i;
+const ALLOWED_EXTENSION = /\.(?:js|mjs|ts|tsx|jsx|dart|py|md|mdx|json|yml|yaml|toml|sql|xml|gradle)$/i;
+const BLOCKED_PATH = /(^|\/)(?:\.git|\.github|migrations?|node_modules|vendor|build|dist|coverage|secrets?|credentials?)(\/|$)|(^|\/)(?:\.env(?:\..*)?|google-services\.json|.*\.keystore|.*\.jks)$/i;
 const SECRET_CONTENT = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
-  /\\bgh[pousr]_[A-Za-z0-9]{30,}\\b/,
-  /\\bAIza[0-9A-Za-z_-]{30,}\\b/,
-  /\\bAKIA[0-9A-Z]{16}\\b/,
-  /\\bBearer\\s+[A-Za-z0-9._~+\\/-]{24,}/i
+  /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
+  /\bAIza[0-9A-Za-z_-]{30,}\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bBearer\s+[A-Za-z0-9._~+\/-]{24,}/i
 ];
 
 export function validateGuardianGitHubReadPath(path) {
   if (typeof path !== "string" || !path || path.length > 240 || path.startsWith("/") ||
-      path.includes("\\\\") || path.split("/").some(part => !part || part === "." || part === "..")) {
+      path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..")) {
     return { ok: false, reasonCode: "github_read_path_invalid" };
   }
   const [root] = path.split("/");
@@ -108,8 +108,8 @@ export async function readGuardianGitHubFile(accessToken, path, fetchImpl = fetc
   }
   const bounded = await readBoundedText(fileResponse, MAX_FILE_BYTES);
   if (!bounded.ok) return bounded;
-  const lines = bounded.text.split(/\\r?\\n/);
-  const content = lines.slice(0, MAX_LINES).join("\\n");
+  const lines = bounded.text.split(/\r?\n/);
+  const content = lines.slice(0, MAX_LINES).join("\n");
   if (containsLikelySecret(content)) {
     return { ok: false, reasonCode: "github_read_sensitive_content_blocked" };
   }
@@ -130,7 +130,7 @@ export function parseGuardianGitHubReadRequest(message) {
   if (typeof message !== "string" ||
       !/(?:github|repository|repo|مستودع|المستودع|ملف|file)/i.test(message) ||
       !/(?:read|open|show|fetch|اقرأ|افتح|اعرض|قراءة)/i.test(message)) return null;
-  const match = message.match(/(?:^|[\\s\\`"'(])((?:admin|android|api|src|test)\\/[A-Za-z0-9_./-]+\\.[A-Za-z0-9]+)/);
+  const match = message.match(/(?:^|[\s\`"'(])((?:admin|android|api|src|test)\/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+)/);
   if (!match) return null;
   return { path: match[1] };
 }
