@@ -113,7 +113,7 @@ export function parseGuardianGitHubReadRequest(message) {
   if (typeof message !== "string" ||
       !/(?:github|repository|repo|مستودع|المستودع|ملف|file)/i.test(message) ||
       !/(?:read|open|show|fetch|اقرأ|افتح|اعرض|قراءة)/i.test(message)) return null;
-  const match = message.match(/(?:^|[\\s`"'(])((?:admin|android|api|src|test)\\/[A-Za-z0-9_./-]+\\.[A-Za-z0-9]+)/);
+  const match = message.match(/(?:^|[\s\`"'(])((?:admin|android|api|src|test)\/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+)/);
   if (!match) return null;
   return { path: match[1] };
 }
