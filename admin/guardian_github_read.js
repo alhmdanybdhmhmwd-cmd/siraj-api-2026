@@ -4,7 +4,7 @@ const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
 const MAX_FILE_BYTES = 32 * 1024;
 const ALLOWED_ROOTS = new Set(["admin", "android", "api", "src", "test"]);
 const ALLOWED_EXTENSION = /\.(?:js|mjs|ts|tsx|jsx|dart|py|md|mdx|json|yml|yaml|toml|sql|xml|gradle)$/i;
-const BLOCKED_PATH = /(^|\/)(?:\.git|\.github|node_modules|vendor|build|dist|coverage|secrets?|credentials?)(\/|$)|(^|\/)(?:\.env(?:\..*)?|google-services\.json|.*\.keystore|.*\.jks)$/i;
+const BLOCKED_PATH = /(^|\/)(?:\.git|\.github|migrations?|node_modules|vendor|build|dist|coverage|secrets?|credentials?)(\/|$)|(^|\/)(?:\.env(?:\..*)?|google-services\.json|.*\.keystore|.*\.jks)$/i;
 const SECRET_CONTENT = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}\b/,
