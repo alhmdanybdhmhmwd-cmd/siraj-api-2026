@@ -149,7 +149,7 @@ test("Guardian CI fails closed when the approved branch ref cannot be trusted", 
 
 test("Guardian repair CI resolves its own branch SHA and requires every workflow on that exact branch", async () => {
   const { fetchImpl: workflowFetch } = makeFetch();
-  const branch = "barq-brain/repair/fix-safe-check";
+  const branch = "barq-brain/repair/admin/fix-safe-check";
   const seen = [];
   const fetchImpl = async (url, options) => {
     seen.push(String(url));
@@ -167,11 +167,11 @@ test("Guardian repair CI resolves its own branch SHA and requires every workflow
     }
     return response;
   };
-  const result = await (await import("./guardian_ci.js")).verifyGuardianRepairBranchCi("fix-safe-check", fetchImpl);
+  const result = await (await import("./guardian_ci.js")).verifyGuardianRepairBranchCi("barq-brain/repair/admin/fix-safe-check", fetchImpl);
   assert.equal(result.ok, true);
   assert.equal(result.branch, branch);
   assert.equal(result.evidence.length, 4);
-  assert.match(seen[0], /git\/ref\/heads\/barq-brain%2Frepair%2Ffix-safe-check$/);
+  assert.match(seen[0], /git\/ref\/heads\/barq-brain%2Frepair%2Fadmin%2Ffix-safe-check$/);
 });
 
 test("Guardian repair CI rejects a workflow run from another branch", async () => {
@@ -179,7 +179,7 @@ test("Guardian repair CI rejects a workflow run from another branch", async () =
   const fetchImpl = async (url, options) => {
     if (String(url).includes("/git/ref/heads/")) {
       return new Response(JSON.stringify({
-        ref: "refs/heads/barq-brain/repair/fix-safe-check",
+        ref: "refs/heads/barq-brain/repair/admin/fix-safe-check",
         object: { type: "commit", sha: SHA }
       }), { status: 200 });
     }
@@ -191,7 +191,7 @@ test("Guardian repair CI rejects a workflow run from another branch", async () =
     }
     return response;
   };
-  const result = await (await import("./guardian_ci.js")).verifyGuardianRepairBranchCi("fix-safe-check", fetchImpl);
+  const result = await (await import("./guardian_ci.js")).verifyGuardianRepairBranchCi("barq-brain/repair/admin/fix-safe-check", fetchImpl);
   assert.equal(result.ok, false);
   assert.equal(result.reasonCode, "github_ci_workflow_missing_or_commit_mismatch");
 });
