@@ -105,6 +105,7 @@ test("item 7 passes the latest saved checkpoint to the resumed worker prompt", a
   };
   const statements = [];
   let checkpointBatchCount = 0;
+  let checkpointReadCount = 0;
   const database = {
     prepare(sql) {
       return {
@@ -130,6 +131,7 @@ test("item 7 passes the latest saved checkpoint to the resumed worker prompt", a
                 return { current_project: "BARQ_ADMIN", current_phase: "admin-foundation" };
               }
               if (sql.includes("SELECT cp.sequence, cp.completed_step, cp.next_action, cp.output_json, cp.created_at")) {
+                checkpointReadCount += 1;
                 assert.deepEqual(args, [task.id, "workspace-resume"]);
                 return checkpoint;
               }
@@ -177,6 +179,6 @@ test("item 7 passes the latest saved checkpoint to the resumed worker prompt", a
   assert.equal(ackCount, 1);
   assert.equal(task.status, "completed");
   assert.equal(task.checkpoint_version, 2);
-  assert.equal(statements.some(item => item.sql?.includes("SELECT cp.sequence, cp.completed_step, cp.next_action, cp.output_json, cp.created_at")), true);
+  assert.equal(checkpointReadCount, 1, "the worker must read the latest workspace-scoped checkpoint before calling the model");
   assert.equal(checkpointBatchCount, 1, "the resumed result must be committed with a new checkpoint");
 });
