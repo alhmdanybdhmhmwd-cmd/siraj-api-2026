@@ -7,6 +7,16 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      owner_approved:
+        description: "Approve building the BARQ Admin APK"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
 
 permissions:
   contents: read
@@ -17,6 +27,7 @@ concurrency:
 
 jobs:
   build-installable-debug-apk:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.owner_approved == 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
