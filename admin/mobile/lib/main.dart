@@ -3134,7 +3134,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     });
   }
 
-  Future<void> _pickBrainChatImage({ImageSource source = ImageSource.gallery}) async {
+  Future<void> _pickBrainChatImage(
+      {ImageSource source = ImageSource.gallery}) async {
     if (_brainChatSending) return;
     try {
       final file = await ImagePicker().pickImage(
@@ -3164,7 +3165,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('اختر صورة لا يتجاوز حجمها 4 ميغابايت')),
+            const SnackBar(
+                content: Text('اختر صورة لا يتجاوز حجمها 4 ميغابايت')),
           );
         }
         return;
@@ -3494,7 +3496,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                 : Alignment.centerRight,
                             child: Container(
                               constraints: BoxConstraints(
-                                maxWidth: MediaQuery.of(context).size.width * .88,
+                                maxWidth:
+                                    MediaQuery.of(context).size.width * .88,
                               ),
                               margin: const EdgeInsets.only(bottom: 12),
                               padding: const EdgeInsets.all(14),
@@ -3527,7 +3530,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                                         fit: BoxFit.cover,
                                       ),
                                     ),
-                                    if ((item['imageName'] ?? '').toString().isNotEmpty)
+                                    if ((item['imageName'] ?? '')
+                                        .toString()
+                                        .isNotEmpty)
                                       Padding(
                                         padding: const EdgeInsets.only(top: 5),
                                         child: Text(
@@ -3665,7 +3670,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                       IconButton(
                         tooltip: 'إرفاق صورة',
                         visualDensity: VisualDensity.compact,
-                        onPressed: _brainChatSending ? null : _showBrainImageSources,
+                        onPressed:
+                            _brainChatSending ? null : _showBrainImageSources,
                         icon: const Icon(Icons.add_photo_alternate_outlined),
                         color: _blue,
                       ),
@@ -3702,7 +3708,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                       const Spacer(),
                       IconButton.filled(
                         tooltip: 'إرسال الرسالة',
-                        onPressed: _brainChatSending ? null : _sendBrainChatMessage,
+                        onPressed:
+                            _brainChatSending ? null : _sendBrainChatMessage,
                         icon: _brainChatSending
                             ? const SizedBox(
                                 width: 18,
