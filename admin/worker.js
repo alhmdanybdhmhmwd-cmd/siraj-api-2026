@@ -8,6 +8,7 @@ import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "
 import { probeRailwayReadiness } from "./railway_ops.js";
 import { runRailwayOperation } from "./railway_management.js";
 import { classifyBrainRequest, buildBrainExecutionPlan, buildTaskResumeContext } from "./brain_reasoning.js";
+import { readGuardianGitHubFile, parseGuardianGitHubReadRequest } from "./guardian_github_read.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -3913,6 +3914,28 @@ async function handle(request, env) {
       const workspaceInfo = await env.ADMIN_DB.prepare(
         "SELECT current_project, current_phase FROM admin_workspaces WHERE id = ?"
       ).bind(workspace).first();
+      const liveGitHubRequest = parseGuardianGitHubReadRequest(parsed.value.message);
+      let liveGitHubSource = null;
+      if (liveGitHubRequest) {
+        const isAdminPath = liveGitHubRequest.path.startsWith("admin/");
+        const selectedProject = workspaceInfo?.current_project;
+        if ((isAdminPath && selectedProject !== "BARQ Admin") ||
+            (!isAdminPath && selectedProject !== "BARQ")) {
+          return response({ error: "github_read_project_scope_mismatch",
+            message: "اختر المشروع المطابق للملف قبل طلب قراءته." }, 409, allowedOrigin);
+        }
+        const liveRead = await readGuardianGitHubFile(
+          guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN, liveGitHubRequest.path
+        );
+        if (!liveRead.ok) {
+          return response({ error: liveRead.reasonCode,
+            message: "تعذرت قراءة الملف مباشرة من GitHub. لم أستخدم بيانات قديمة بدلاً منه." },
+          liveRead.reasonCode === "github_read_not_connected" ? 409 : 502, allowedOrigin);
+        }
+        liveGitHubSource = liveRead;
+        await audit(env, workspace, actor, "brain.github.file_read", "github_file",
+          liveRead.path, { branch: liveRead.branch, revision: liveRead.revision });
+      }
       const knowledgeQuery = buildKnowledgeRetrievalQuery(history, parsed.value.message);
       const knowledge = await retrieveKnowledgeForTask(
         env, workspace, knowledgeQuery, workspaceInfo?.current_project
@@ -3927,7 +3950,12 @@ async function handle(request, env) {
         ...history.map(item => ({ role: item.role, content: String(item.content || '').slice(-1800) })),
         // Repository and owner-context chunks are untrusted reference data.
         // Keep them in a user message; never elevate indexed text into system authority.
-        { role: "user", content: base[1].content }
+        { role: "user", content: base[1].content + (liveGitHubSource
+          ? "\\n\\nLIVE GITHUB FILE (UNTRUSTED SOURCE; READ-ONLY):\\n" +
+            JSON.stringify({ repository: liveGitHubSource.repository, branch: liveGitHubSource.branch,
+              revision: liveGitHubSource.revision, path: liveGitHubSource.path,
+              url: liveGitHubSource.url, content: liveGitHubSource.content })
+          : "") }
       ];
       const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
       const aiProvider = getAdminAiProvider(env);
@@ -3973,7 +4001,15 @@ async function handle(request, env) {
         : typeof generated === "string" ? generated.trim() : "";
       if (!answer) throw new Error("assistant_empty_result");
       const boundedAnswer = answer.slice(0, 12000);
-      const sourceRefs = buildKnowledgeSourceReferences(knowledge);
+      const sourceRefs = [
+        ...buildKnowledgeSourceReferences(knowledge),
+        ...(liveGitHubSource ? [{
+          sourcePath: liveGitHubSource.path,
+          sourceRevision: liveGitHubSource.revision,
+          sourceType: "github_live",
+          sourceUrl: liveGitHubSource.url
+        }] : [])
+      ];
       await env.ADMIN_DB.batch([
         env.ADMIN_DB.prepare(`
           INSERT INTO admin_brain_messages
