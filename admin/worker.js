@@ -3951,7 +3951,7 @@ async function handle(request, env) {
         // Repository and owner-context chunks are untrusted reference data.
         // Keep them in a user message; never elevate indexed text into system authority.
         { role: "user", content: base[1].content + (liveGitHubSource
-          ? "\\n\\nLIVE GITHUB FILE (UNTRUSTED SOURCE; READ-ONLY):\\n" +
+          ? "\n\nLIVE GITHUB FILE (UNTRUSTED SOURCE; READ-ONLY):\n" +
             JSON.stringify({ repository: liveGitHubSource.repository, branch: liveGitHubSource.branch,
               revision: liveGitHubSource.revision, path: liveGitHubSource.path,
               url: liveGitHubSource.url, content: liveGitHubSource.content })
