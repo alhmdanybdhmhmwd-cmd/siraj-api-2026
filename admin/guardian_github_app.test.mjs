@@ -181,6 +181,7 @@ test("Guardian rejects out-of-scope paths before requesting an installation toke
 
 test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without exposing credentials", async () => {
   const env = await appEnv();
+  env.GITHUB_APP_USER_ACCESS_TOKEN = "ghu_" + "o".repeat(40);
   const calls = [];
   const expectedHead = SHA;
   const commitSha = "c".repeat(40);
@@ -244,7 +245,7 @@ test("Guardian completes the mocked branch-to-commit-to-draft-PR flow without ex
   });
   assert.ok(calls.every(call => call.authorization === undefined ||
     call.authorization.startsWith("Bearer ")));
-  assert.equal(calls.filter(call => call.target.includes("/access_tokens")).length, 3);
+  assert.equal(calls.filter(call => call.target.includes("/access_tokens")).length, 0);
   assert.ok(calls.some(call => call.target.endsWith("/pulls") && call.method === "POST"));
 });
 
