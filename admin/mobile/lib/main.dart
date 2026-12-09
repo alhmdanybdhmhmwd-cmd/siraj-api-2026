@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
@@ -230,6 +231,10 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _brainChatSending = false;
   String _brainChatProvider = 'gemini';
   final TextEditingController _brainChatController = TextEditingController();
+  final ScrollController _brainChatScrollController = ScrollController();
+  Uint8List? _brainChatImageBytes;
+  String _brainChatImageMime = 'image/jpeg';
+  String _brainChatImageName = '';
   int _tab = 0;
   bool _loading = true;
   bool _online = false;
@@ -288,6 +293,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     _brainChatController.dispose();
+    _brainChatScrollController.dispose();
     super.dispose();
   }
 
@@ -3069,6 +3075,8 @@ class _AdminHomePageState extends State<AdminHomePage>
       _activeBrainConversationTitle =
           (conversation['title'] ?? 'محادثة BARQ Brain').toString();
       _activeBrainMessages = [];
+      _brainChatImageBytes = null;
+      _brainChatImageName = '';
       _brainChatLoadingHistory = true;
       _tab = 12;
     });
@@ -3118,20 +3126,129 @@ class _AdminHomePageState extends State<AdminHomePage>
       _activeBrainConversationTitle = 'محادثة جديدة';
       _activeBrainMessages = [];
       _brainChatController.clear();
+      _brainChatImageBytes = null;
+      _brainChatImageName = '';
       _brainChatProvider = 'gemini';
       _brainChatSending = false;
       _tab = 12;
     });
   }
 
+  Future<void> _pickBrainChatImage({ImageSource source = ImageSource.gallery}) async {
+    if (_brainChatSending) return;
+    try {
+      final file = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 82,
+        maxWidth: 1920,
+        maxHeight: 1920,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      final extension = file.name.toLowerCase().split('.').last;
+      final mime = extension == 'png'
+          ? 'image/png'
+          : extension == 'webp'
+              ? 'image/webp'
+              : (extension == 'jpg' || extension == 'jpeg')
+                  ? 'image/jpeg'
+                  : '';
+      if (mime.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('الصيغ المدعومة: JPG وPNG وWebP')),
+          );
+        }
+        return;
+      }
+      if (bytes.isEmpty || bytes.length > 4 * 1024 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('اختر صورة لا يتجاوز حجمها 4 ميغابايت')),
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _brainChatImageBytes = bytes;
+        _brainChatImageMime = mime;
+        _brainChatImageName = file.name;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر اختيار الصورة: $error')),
+      );
+    }
+  }
+
+  Future<void> _showBrainImageSources() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _surface,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined, color: _blue),
+                title: const Text('اختيار من المعرض'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _pickBrainChatImage();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined, color: _blue),
+                title: const Text('التقاط صورة بالكاميرا'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _pickBrainChatImage(source: ImageSource.camera);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _scrollBrainChatToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_brainChatScrollController.hasClients) return;
+      _brainChatScrollController.animateTo(
+        _brainChatScrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
   Future<void> _sendBrainChatMessage([String? suggestedPrompt]) async {
-    final prompt = (suggestedPrompt ?? _brainChatController.text).trim();
+    final typedPrompt = (suggestedPrompt ?? _brainChatController.text).trim();
+    final imageBytes = _brainChatImageBytes;
+    final imageMime = _brainChatImageMime;
+    final imageName = _brainChatImageName;
+    final prompt = typedPrompt.isEmpty && imageBytes != null
+        ? 'حلل الصورة المرفقة واشرح العناصر المهمة والنصوص الظاهرة فيها.'
+        : typedPrompt;
     if (prompt.isEmpty || _brainChatSending) return;
     _brainChatController.clear();
     setState(() {
-      _activeBrainMessages.add({'role': 'user', 'content': prompt});
+      _activeBrainMessages.add({
+        'role': 'user',
+        'content': prompt,
+        if (imageBytes != null) 'imageBytes': imageBytes,
+        if (imageName.isNotEmpty) 'imageName': imageName,
+      });
+      _brainChatImageBytes = null;
+      _brainChatImageName = '';
       _brainChatSending = true;
     });
+    _scrollBrainChatToBottom();
     try {
       Future<http.Response> submit() => _httpClient
           .post(
@@ -3140,6 +3257,8 @@ class _AdminHomePageState extends State<AdminHomePage>
             body: jsonEncode({
               'message': prompt,
               'provider': _brainChatProvider,
+              if (imageBytes != null)
+                'image': 'data:$imageMime;base64,${base64Encode(imageBytes)}',
               if (_activeBrainConversationId != null)
                 'conversationId': _activeBrainConversationId,
             }),
@@ -3184,6 +3303,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         }
         _activeBrainMessages.add({'role': 'assistant', 'content': content});
       });
+      _scrollBrainChatToBottom();
       await _loadBrainConversations();
     } catch (error) {
       if (mounted) {
@@ -3312,6 +3432,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ? const Center(child: CircularProgressIndicator())
                 : _activeBrainMessages.isEmpty
                     ? ListView(
+                        controller: _brainChatScrollController,
                         padding: const EdgeInsets.all(18),
                         children: [
                           const SizedBox(height: 22),
@@ -3341,6 +3462,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                         ],
                       )
                     : ListView.builder(
+                        controller: _brainChatScrollController,
                         padding: const EdgeInsets.fromLTRB(14, 16, 14, 18),
                         itemCount: _activeBrainMessages.length +
                             (_brainChatSending ? 1 : 0),
@@ -3371,7 +3493,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                                 ? Alignment.centerLeft
                                 : Alignment.centerRight,
                             child: Container(
-                              constraints: const BoxConstraints(maxWidth: 560),
+                              constraints: BoxConstraints(
+                                maxWidth: MediaQuery.of(context).size.width * .88,
+                              ),
                               margin: const EdgeInsets.only(bottom: 12),
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
@@ -3389,14 +3513,47 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           : Colors.white10,
                                 ),
                               ),
-                              child: SelectableText(
-                                  (item['content'] ?? '').toString(),
-                                  style: TextStyle(
-                                    height: 1.5,
-                                    color: isError
-                                        ? const Color(0xFFFFA0A0)
-                                        : Colors.white,
-                                  )),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (item['imageBytes'] is Uint8List) ...[
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Image.memory(
+                                        item['imageBytes'] as Uint8List,
+                                        width: 220,
+                                        height: 170,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                    if ((item['imageName'] ?? '').toString().isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 5),
+                                        child: Text(
+                                          'صورة مرفقة • ${item['imageName']}',
+                                          style: const TextStyle(
+                                            color: Colors.white54,
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                      ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  SelectableText(
+                                    (item['content'] ?? '').toString(),
+                                    textDirection: TextDirection.rtl,
+                                    textAlign: TextAlign.start,
+                                    style: TextStyle(
+                                      height: 1.65,
+                                      fontSize: 14,
+                                      color: isError
+                                          ? const Color(0xFFFFA0A0)
+                                          : Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           );
                         },
@@ -3423,61 +3580,149 @@ class _AdminHomePageState extends State<AdminHomePage>
               ),
             ),
           Padding(
-            padding: EdgeInsets.fromLTRB(
-                12, 8, 12, 12 + MediaQuery.of(context).viewInsets.bottom * .0),
-            child: Column(
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: _brainChatProvider,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'مزود BARQ Brain',
-                    isDense: true,
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF202B42),
+                borderRadius: BorderRadius.circular(25),
+                border: Border.all(color: Colors.white12),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x33000000),
+                    blurRadius: 14,
+                    offset: Offset(0, 4),
                   ),
-                  items: const [
-                    DropdownMenuItem(
-                        value: 'gemini', child: Text('Gemini — الأساسي')),
-                    DropdownMenuItem(
-                        value: 'groq', child: Text('Groq — اختياري')),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_brainChatImageBytes != null) ...[
+                    Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.memory(
+                            _brainChatImageBytes!,
+                            width: 58,
+                            height: 58,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _brainChatImageName.isEmpty
+                                ? 'صورة جاهزة للإرسال'
+                                : _brainChatImageName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'إزالة الصورة',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _brainChatSending
+                              ? null
+                              : () => setState(() {
+                                    _brainChatImageBytes = null;
+                                    _brainChatImageName = '';
+                                  }),
+                          icon: const Icon(Icons.close, size: 19),
+                        ),
+                      ],
+                    ),
+                    const Divider(color: Colors.white12, height: 14),
                   ],
-                  onChanged: _brainChatSending
-                      ? null
-                      : (value) {
-                          if (value != null)
-                            setState(() => _brainChatProvider = value);
-                        },
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _brainChatController,
-                        minLines: 1,
-                        maxLines: 5,
-                        textInputAction: TextInputAction.newline,
-                        onSubmitted: (_) {
-                          if (!_brainChatSending) _sendBrainChatMessage();
-                        },
-                        decoration: const InputDecoration(
-                          hintText: 'اكتب رسالة إلى BARQ Brain…',
-                          contentPadding: EdgeInsets.symmetric(
-                              horizontal: 15, vertical: 13),
+                  TextField(
+                    controller: _brainChatController,
+                    minLines: 1,
+                    maxLines: 7,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.start,
+                    scrollPadding: const EdgeInsets.only(bottom: 120),
+                    decoration: const InputDecoration(
+                      hintText: 'اكتب رسالة إلى BARQ Brain…',
+                      hintStyle: TextStyle(color: Colors.white54),
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(vertical: 7),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'إرفاق صورة',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _brainChatSending ? null : _showBrainImageSources,
+                        icon: const Icon(Icons.add_photo_alternate_outlined),
+                        color: _blue,
+                      ),
+                      const SizedBox(width: 3),
+                      DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: _brainChatProvider,
+                          isDense: true,
+                          iconSize: 17,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                          ),
+                          dropdownColor: _surface,
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'gemini',
+                              child: Text('Gemini الأساسي'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'groq',
+                              child: Text('Groq الاختياري'),
+                            ),
+                          ],
+                          onChanged: _brainChatSending
+                              ? null
+                              : (value) {
+                                  if (value != null) {
+                                    setState(() => _brainChatProvider = value);
+                                  }
+                                },
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filled(
-                      tooltip: 'إرسال',
-                      onPressed:
-                          _brainChatSending ? null : _sendBrainChatMessage,
-                      icon: const Icon(Icons.arrow_upward),
-                      style: IconButton.styleFrom(backgroundColor: _blue),
-                    ),
-                  ],
-                ),
-              ],
+                      const Spacer(),
+                      IconButton.filled(
+                        tooltip: 'إرسال الرسالة',
+                        onPressed: _brainChatSending ? null : _sendBrainChatMessage,
+                        icon: _brainChatSending
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.arrow_upward_rounded),
+                        style: IconButton.styleFrom(
+                          backgroundColor: _blue,
+                          disabledBackgroundColor: _blue.withValues(alpha: .35),
+                          minimumSize: const Size(42, 42),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],
