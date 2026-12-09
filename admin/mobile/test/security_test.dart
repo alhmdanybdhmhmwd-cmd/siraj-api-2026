@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:barq_admin/security.dart'
-    show isValidAdminApiBase, isValidMasterOwnerCode;
+    show isAdminCacheFresh, isValidAdminApiBase, isValidMasterOwnerCode;
 
 void main() {
   test('accepts HTTPS Admin API URLs with an optional path', () {
@@ -39,4 +39,25 @@ void main() {
     expect(isValidMasterOwnerCode('owner code with spaces'), isFalse);
     expect(isValidMasterOwnerCode('owner/code?token=x'), isFalse);
   });
+  test('page cache is reused only while its bounded freshness window is valid', () {
+    final now = DateTime.utc(2026, 12, 10, 12);
+    expect(isAdminCacheFresh(null, now), isFalse);
+    expect(
+      isAdminCacheFresh(now.subtract(const Duration(seconds: 30)), now),
+      isTrue,
+    );
+    expect(
+      isAdminCacheFresh(now.subtract(const Duration(seconds: 60)), now),
+      isTrue,
+    );
+    expect(
+      isAdminCacheFresh(now.subtract(const Duration(seconds: 61)), now),
+      isFalse,
+    );
+    expect(
+      isAdminCacheFresh(now.add(const Duration(seconds: 1)), now),
+      isFalse,
+    );
+  });
+
 }
