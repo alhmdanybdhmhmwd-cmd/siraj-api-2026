@@ -39,7 +39,8 @@ void main() {
     expect(isValidMasterOwnerCode('owner code with spaces'), isFalse);
     expect(isValidMasterOwnerCode('owner/code?token=x'), isFalse);
   });
-  test('page cache is reused only while its bounded freshness window is valid', () {
+  test('page cache is reused only while its bounded freshness window is valid',
+      () {
     final now = DateTime.utc(2026, 12, 10, 12);
     expect(isAdminCacheFresh(null, now), isFalse);
     expect(
@@ -59,5 +60,4 @@ void main() {
       isFalse,
     );
   });
-
 }
