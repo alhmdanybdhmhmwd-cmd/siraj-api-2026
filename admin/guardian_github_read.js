@@ -36,8 +36,8 @@ async function readBoundedText(response, maxBytes, maxLines) {
     try { text = decoder.decode(boundedBytes); } catch {
       return { ok: false, reasonCode: "github_read_file_not_utf8" };
     }
-    const boundary = text.split(/\\r?\\n/);
-    if (boundary.length > maxLines) return { ok: true, text: boundary.slice(0, maxLines).join("\\n"), truncated: true };
+    const boundary = text.split(/\r?\n/);
+    if (boundary.length > maxLines) return { ok: true, text: boundary.slice(0, maxLines).join("\n"), truncated: true };
     if (bytes.byteLength > maxBytes) return { ok: false, reasonCode: "github_read_partial_too_large" };
     return { ok: true, text };
   }
@@ -52,10 +52,10 @@ async function readBoundedText(response, maxBytes, maxLines) {
       const chunk = value.subarray(0, Math.max(0, remaining));
       bytes += chunk.byteLength;
       text += decoder.decode(chunk, { stream: true });
-      const lines = text.split(/\\r?\\n/);
+      const lines = text.split(/\r?\n/);
       if (lines.length > maxLines) {
         await reader.cancel();
-        return { ok: true, text: lines.slice(0, maxLines).join("\\n"), truncated: true };
+        return { ok: true, text: lines.slice(0, maxLines).join("\n"), truncated: true };
       }
       if (chunk.byteLength < value.byteLength || bytes >= maxBytes) {
         await reader.cancel();
