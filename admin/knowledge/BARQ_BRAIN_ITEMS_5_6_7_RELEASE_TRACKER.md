@@ -32,7 +32,7 @@ Latest verified branch head: `4579d0ce96cd84a02a5591ad5b5206a2f383cfc9`
 
 Branch: `feat/barq-brain-item7-cognitive-core-2026-12-09`
 
-Latest recorded head: `4f4375750814666a65953bd40ec5cd65f4882bf1`
+Reasoning implementation commit: `4f4375750814666a65953bd40ec5cd65f4882bf1` (the tracker itself was then committed as `2d9cd36bf4099e8c6791a20a92e8e76f3b8ea243`)
 
 - Added a first prompt-level reasoning/planning policy: intent and project scoping, continuation from verified checkpoints, decomposition, dependencies, evidence and uncertainty, exact-SHA verification, durable checkpoints/idempotency, tool availability, and approval boundaries.
 - Added a draft scope document: `admin/knowledge/BARQ_BRAIN_ITEM7_REASONING_SCOPE.md`. The owner approved work on item 7 by its label "عقل المساعد", but has not yet approved a more detailed acceptance contract. Treat the document as a working draft, not an earlier owner-approved specification.
