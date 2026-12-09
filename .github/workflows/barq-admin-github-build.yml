@@ -1,0 +1,81 @@
+name: BARQ Admin ARM64 APK delivery
+
+on:
+  push:
+    branches:
+      - build/barq-admin-apk-20261209
+    paths:
+      - ".github/workflows/barq-admin-github-build.yml"
+      - "admin/mobile/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: barq-admin-github-apk-delivery
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout exact approved source
+        uses: actions/checkout@v4
+        with:
+          ref: build/barq-admin-apk-20261209
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Install Android NDK required by project
+        run: sdkmanager --install "ndk;28.2.13676358"
+
+      - name: Resolve dependencies
+        working-directory: admin/mobile
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: admin/mobile
+        run: flutter analyze
+
+      - name: Run tests
+        working-directory: admin/mobile
+        run: flutter test
+
+      - name: Build ARM64 debug APK
+        working-directory: admin/mobile
+        run: flutter build apk --debug --target-platform android-arm64
+
+      - name: Verify APK and checksum
+        shell: bash
+        run: |
+          APK="admin/mobile/build/app/outputs/flutter-apk/app-debug.apk"
+          test -s "$APK"
+          sha256sum "$APK" | tee admin/mobile/build/app/outputs/flutter-apk/SHA256SUMS.txt
+          stat -c "APK_SIZE_BYTES=%s" "$APK"
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BARQ-Admin-Android-ARM64-debug-${{ github.sha }}
+          path: |
+            admin/mobile/build/app/outputs/flutter-apk/app-debug.apk
+            admin/mobile/build/app/outputs/flutter-apk/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
