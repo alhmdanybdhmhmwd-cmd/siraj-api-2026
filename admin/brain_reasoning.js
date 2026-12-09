@@ -24,7 +24,10 @@ export function classifyBrainRequest(task = {}, workspace = {}) {
   const engineering = ENGINEERING_RE.test(text);
   const status = STATUS_RE.test(text);
   const planning = PLAN_RE.test(text);
-  const requiresApproval = APPROVAL_RE.test(text);
+  const approvalIntentText = text
+    .replace(/\b(?:do not|don't|without)\s+(?:merge|deploy|publish|release|delete|destroy|spend)\b/gi, " ")
+    .replace(/لا\s*(?:تدمج|ادمج|تنشر|انشر|تحذف|احذف|تمسح|امسح)|بدون\s+(?:دمج|نشر|حذف|مسح)/gi, " ");
+  const requiresApproval = APPROVAL_RE.test(approvalIntentText);
   const intent = requiresApproval ? "consequential_action" :
     engineering ? "engineering" :
     diagnosis ? "diagnosis" :
