@@ -36,9 +36,10 @@ Reasoning implementation commit: `4f4375750814666a65953bd40ec5cd65f4882bf1` (the
 
 - Added the bounded reasoning/planning policy and deterministic request classifier in `admin/brain_reasoning.js`, integrated into `admin/worker.js`.
 - The classifier identifies continuation, engineering, diagnosis, status, project scope, complexity, and approval-required actions; the execution scaffold separates understand, resume, inspect, plan, execute, verify, and checkpoint. Explicit no-merge/no-deploy wording is respected.
-- Added focused Arabic/English, cross-project, approval-boundary, continuation, and worker-integration tests in `admin/brain_reasoning.test.mjs`.
-- Latest verified item-7 source/test head before this documentation-only update: `44e6d4d6cd4cf5f4a2e747af026e9f4c449512c1`; Backend tests run `48200191120` — SUCCESS, 617 passed, 0 failed.
-- Scope document: `admin/knowledge/BARQ_BRAIN_ITEM7_REASONING_SCOPE.md` updated with this evidence. This is a bounded reasoning/planning foundation, not proof of full autonomous tool orchestration, durable end-to-end cross-conversation resumption, live Preview behavior, or phone acceptance.
+- Added bounded prior-checkpoint loading to the server task worker. It retrieves the latest checkpoint only within the task's workspace, passes a capped prior answer and next action as explicitly untrusted context, and preserves the existing task lease/checkpoint ownership guards.
+- Added Arabic/English, cross-project, approval-boundary, continuation, worker integration, bounded checkpoint parsing, and checkpoint-context tests in `admin/brain_reasoning.test.mjs`.
+- Latest tested source/test head: `5912f977c0bdcee18108fece215eac70583bd176`; Backend tests run `48200488762` — SUCCESS, 619 passed, 0 failed.
+- Scope document: `admin/knowledge/BARQ_BRAIN_ITEM7_REASONING_SCOPE.md` updated with this evidence. This is a bounded reasoning and checkpoint-resumption foundation, not proof of full autonomous tool orchestration, actual interrupted-worker recovery, live Preview behavior, or phone acceptance.
 
 ## Combined release acceptance gates
 
