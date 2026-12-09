@@ -297,9 +297,9 @@ class _AdminHomePageState extends State<AdminHomePage>
       final now = DateTime.now();
       final last = _lastResumeSyncAt;
       final lastSuccessful = _lastSuccessfulSyncAt;
-      if ((last != null && now.difference(last) < const Duration(minutes: 2)) ||
+      if ((last != null && now.difference(last) < const Duration(seconds: 30)) ||
           (lastSuccessful != null &&
-              now.difference(lastSuccessful) < const Duration(minutes: 2))) {
+              now.difference(lastSuccessful) < const Duration(seconds: 30))) {
         return;
       }
       _lastResumeSyncAt = now;
@@ -827,7 +827,6 @@ class _AdminHomePageState extends State<AdminHomePage>
       setState(() {
         _platformOverview = Map<String, dynamic>.from(data);
       });
-      _lastOverviewFetchAt = DateTime.now();
       await Future.wait<void>([
         _loadPlatformConfiguration(),
         _loadNamedAiProviderSettings(),
@@ -836,6 +835,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         _loadPlatformHealth(),
         _loadPlatformIncidents(),
       ]);
+      _lastOverviewFetchAt = DateTime.now();
     } catch (error) {
       if (!mounted || requestVersion != _overviewRequestVersion) return;
       setState(() =>
