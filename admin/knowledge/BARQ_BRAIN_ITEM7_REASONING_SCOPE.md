@@ -40,6 +40,9 @@ Status: working implementation draft, based on the owner's label **"عقل ال�
 
 ## Current implementation evidence — 2026-12-09
 
-- Added a reasoning/planning policy to BARQ Brain's system context in `admin/worker.js`.
-- Added a regression test in `admin/worker.test.mjs` for the policy contract.
-- This is an initial prompt-level cognitive foundation only. It does not prove autonomous planning, tool orchestration, durable cross-conversation memory, live Preview behavior, or end-to-end task resumption. Those require separate implementation and tests.
+- Added a bounded reasoning/planning policy to BARQ Brain's system context in `admin/worker.js`.
+- Added deterministic request classification and a seven-step execution scaffold in `admin/brain_reasoning.js`, integrated into `buildAssistantMessages`.
+- Classification covers continuation, engineering, diagnosis, status, project scope, complexity, and explicit approval-required actions; explicit no-merge/no-deploy wording is excluded from approval classification.
+- Added focused tests in `admin/brain_reasoning.test.mjs` for Arabic/English requests, cross-project scope, continuation, approval gates, and worker integration.
+- Exact backend CI head `44e6d4d6cd4cf5f4a2e747af026e9f4c449512c1`: run `48200191120` — SUCCESS, 617 tests passed, 0 failed.
+- This remains a bounded reasoning and planning foundation, not a claim of full autonomous tool orchestration or live/phone acceptance. Durable task checkpoint primitives already exist elsewhere in the Admin task engine; end-to-end cross-conversation task resumption still needs a dedicated behavioral/Preview test after the combined 5+6+7 candidate is prepared.
