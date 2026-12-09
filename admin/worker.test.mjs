@@ -944,6 +944,9 @@ test("BARQ Brain chat correlates safe provider-attempt telemetry with the client
   const end = source.indexOf("const brainTasksMatch =", start);
   assert.ok(start >= 0 && end > start);
   const route = source.slice(start, end);
+  assert.match(route, /maxChatRequestBytes/);
+  assert.match(route, /image: parsed\.value\.image/);
+  assert.match(route, /imageAttached: Boolean\(parsed\.value\.image\)/);
   assert.match(route, /const requestId = crypto\.randomUUID\(\)/);
   assert.match(route, /onAttempt: event =>/);
   assert.match(route, /console\.info\("BARQ Brain provider attempt"/);
