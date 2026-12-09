@@ -910,6 +910,8 @@ test("BARQ Brain exposes only safe, allowlisted failure diagnostics", () => {
     providerFailure: "rate_limited_unknown", providerReason: "HTTP_429_UNCLASSIFIED"
   })), "ai_provider_rate_limited_unknown");
   assert.equal(classifyAdminAiError(new Error("ai_provider_vpn_required")), "ai_provider_vpn_required");
+  assert.equal(classifyAdminAiError(new TypeError("fetch failed")), "ai_provider_network_unavailable");
+  assert.equal(classifyAdminAiError(new Error("DNS resolution failed")), "ai_provider_network_unavailable");
   assert.equal(classifyAdminAiError(new Error("assistant_empty_result")), "assistant_empty_result");
   const decryptError = new Error("OperationError");
   decryptError.name = "OperationError";
