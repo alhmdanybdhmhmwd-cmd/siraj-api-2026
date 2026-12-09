@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { classifyBrainRequest, buildBrainExecutionPlan } from "./brain_reasoning.js";
+import { buildAssistantMessages } from "./worker.js";
 
 test("classifier resumes continuation and keeps the selected project scope", () => {
   const result = classifyBrainRequest(
@@ -53,4 +54,27 @@ test("execution plan keeps verification and durable checkpoint as separate stage
   const plan = buildBrainExecutionPlan(classifyBrainRequest({ title: "واصل إصلاح BARQ" }));
   assert.equal(plan.find(step => step.id === "verify").gate, "exact_revision_and_relevant_tests");
   assert.equal(plan.find(step => step.id === "checkpoint").gate, "durable_resume_and_evidence_record");
+});
+
+test("explicit no-deploy or no-merge instructions are not misclassified as approval requests", () => {
+  const result = classifyBrainRequest({
+    title: "واصل إصلاح الاختبارات ولا تدمج ولا تنشر"
+  });
+  assert.equal(result.requiresApproval, false);
+  assert.notEqual(result.intent, "consequential_action");
+  const english = classifyBrainRequest({ title: "Continue the repair without deploying" });
+  assert.equal(english.requiresApproval, false);
+});
+
+test("worker injects the deterministic request classification and execution scaffold", () => {
+  const messages = buildAssistantMessages(
+    { title: "واصل إصلاح BARQ", description: "تابع من آخر نقطة موثقة" },
+    { current_project: "BARQ_ADMIN", current_phase: "admin-foundation" },
+    []
+  );
+  const system = messages[0].content;
+  assert.match(system, /DETERMINISTIC REQUEST CLASSIFICATION AND EXECUTION SCAFFOLD/);
+  assert.match(system, /"intent":"engineering"/);
+  assert.match(system, /"projectScope":"BARQ"/);
+  assert.match(system, /"resumeFromCheckpoint":true/);
 });
