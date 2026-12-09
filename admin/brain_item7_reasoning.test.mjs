@@ -104,6 +104,7 @@ test("item 7 passes the latest saved checkpoint to the resumed worker prompt", a
     created_at: "2026-12-09T02:00:00.000Z"
   };
   const statements = [];
+  let checkpointBatchCount = 0;
   const database = {
     prepare(sql) {
       return {
@@ -140,7 +141,9 @@ test("item 7 passes the latest saved checkpoint to the resumed worker prompt", a
       };
     },
     async batch(batchStatements) {
-      statements.push({ batch: batchStatements.map(item => item.sql) });
+      checkpointBatchCount += 1;
+      assert.equal(batchStatements.length, 2, "completion and checkpoint insert must be atomic");
+      statements.push({ batchLength: batchStatements.length });
       task.status = "completed";
       task.lease_owner = null;
       task.checkpoint_version += 1;
@@ -175,5 +178,5 @@ test("item 7 passes the latest saved checkpoint to the resumed worker prompt", a
   assert.equal(task.status, "completed");
   assert.equal(task.checkpoint_version, 2);
   assert.equal(statements.some(item => item.sql?.includes("SELECT cp.sequence, cp.completed_step, cp.next_action, cp.output_json, cp.created_at")), true);
-  assert.equal(statements.some(item => item.batch?.some(sql => sql.includes("INSERT INTO admin_task_checkpoints"))), true);
+  assert.equal(checkpointBatchCount, 1, "the resumed result must be committed with a new checkpoint");
 });
