@@ -14,3 +14,14 @@ bool isValidMasterOwnerCode(String value) {
       code.length <= 128 &&
       RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(code);
 }
+
+
+bool isAdminCacheFresh(
+  DateTime? fetchedAt,
+  DateTime now, {
+  Duration maxAge = const Duration(seconds: 60),
+}) {
+  if (fetchedAt == null) return false;
+  final age = now.difference(fetchedAt);
+  return !age.isNegative && age <= maxAge;
+}
