@@ -6995,7 +6995,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('المشروع: ${proposal['projectKey'] ?? diagnosis['project_key'] ?? '—'}'),
+                  Text(
+                      'المشروع: ${proposal['projectKey'] ?? diagnosis['project_key'] ?? '—'}'),
                   const SizedBox(height: 6),
                   const Text('نسخة المصدر التي بُني عليها الإصلاح:'),
                   SelectableText(
@@ -7086,8 +7087,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   Future<void> _verifyGuardianRepair(Map<String, dynamic> diagnosis) async {
     final diagnosisId = (diagnosis['id'] ?? '').toString();
     final state = _guardianRepairStates[diagnosisId];
-    if (diagnosisId.isEmpty ||
-        _guardianRepairBusy.contains(diagnosisId)) return;
+    if (diagnosisId.isEmpty || _guardianRepairBusy.contains(diagnosisId))
+      return;
     setState(() => _guardianRepairBusy.add(diagnosisId));
     try {
       final verification = await _guardianPostJson(
@@ -7121,6 +7122,7 @@ class _AdminHomePageState extends State<AdminHomePage>
       if (mounted) setState(() => _guardianRepairBusy.remove(diagnosisId));
     }
   }
+
   Future<void> _loadAudit({int page = 1}) async {
     if (_token.isEmpty) return;
     setState(() {
@@ -7295,4 +7297,3 @@ class _AdminHomePageState extends State<AdminHomePage>
         ),
       );
 }
-
