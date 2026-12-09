@@ -27,31 +27,43 @@ export function validateGuardianGitHubReadPath(path) {
   return { ok: true, path };
 }
 
-async function readBoundedText(response, maxBytes) {
+async function readBoundedText(response, maxBytes, maxLines) {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   if (!response?.body?.getReader) {
-    const text = await response.text();
-    if (new TextEncoder().encode(text).byteLength > maxBytes) {
-      return { ok: false, reasonCode: "github_read_partial_too_large" };
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const boundedBytes = bytes.subarray(0, maxBytes);
+    let text;
+    try { text = decoder.decode(boundedBytes); } catch {
+      return { ok: false, reasonCode: "github_read_file_not_utf8" };
     }
+    const boundary = text.split(/\\r?\\n/);
+    if (boundary.length > maxLines) return { ok: true, text: boundary.slice(0, maxLines).join("\\n"), truncated: true };
+    if (bytes.byteLength > maxBytes) return { ok: false, reasonCode: "github_read_partial_too_large" };
     return { ok: true, text };
   }
   const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
   let text = "";
   let bytes = 0;
   try {
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      bytes += value.byteLength;
-      if (bytes > maxBytes) {
+      const remaining = maxBytes - bytes;
+      const chunk = value.subarray(0, Math.max(0, remaining));
+      bytes += chunk.byteLength;
+      text += decoder.decode(chunk, { stream: true });
+      const lines = text.split(/\\r?\\n/);
+      if (lines.length > maxLines) {
+        await reader.cancel();
+        return { ok: true, text: lines.slice(0, maxLines).join("\\n"), truncated: true };
+      }
+      if (chunk.byteLength < value.byteLength || bytes >= maxBytes) {
         await reader.cancel();
         return { ok: false, reasonCode: "github_read_partial_too_large" };
       }
-      text += decoder.decode(value, { stream: true });
     }
     text += decoder.decode();
-    return { ok: true, text };
+    return { ok: true, text, truncated: false };
   } catch {
     try { await reader.cancel(); } catch {}
     return { ok: false, reasonCode: "github_read_file_not_utf8" };
@@ -106,7 +118,7 @@ export async function readGuardianGitHubFile(accessToken, path, fetchImpl = fetc
       ? "github_read_access_denied" : fileResponse?.status === 404
         ? "github_read_file_not_found" : "github_read_file_unavailable" };
   }
-  const bounded = await readBoundedText(fileResponse, MAX_FILE_BYTES);
+  const bounded = await readBoundedText(fileResponse, MAX_FILE_BYTES, MAX_LINES);
   if (!bounded.ok) return bounded;
   const lines = bounded.text.split(/\r?\n/);
   const content = lines.slice(0, MAX_LINES).join("\n");
@@ -121,7 +133,7 @@ export async function readGuardianGitHubFile(accessToken, path, fetchImpl = fetc
     path: checked.path,
     content,
     linesReturned: Math.min(lines.length, MAX_LINES),
-    truncated: lines.length > MAX_LINES,
+    truncated: bounded.truncated || lines.length > MAX_LINES,
     url: "https://github.com/" + REPOSITORY + "/blob/" + revision + "/" + checked.path
   };
 }
