@@ -242,6 +242,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   Timer? _outboxRetryTimer;
   int _outboxRetryAttempt = 0;
   bool _loadInProgress = false;
+  bool _secondaryLoadInProgress = false;
   DateTime? _lastResumeSyncAt;
   DateTime? _lastSuccessfulSyncAt;
   Map<String, dynamic> _platformSchedule = {
@@ -303,9 +304,9 @@ class _AdminHomePageState extends State<AdminHomePage>
       final last = _lastResumeSyncAt;
       final lastSuccessful = _lastSuccessfulSyncAt;
       if ((last != null &&
-              now.difference(last) < const Duration(seconds: 30)) ||
+              now.difference(last) < const Duration(seconds: 5)) ||
           (lastSuccessful != null &&
-              now.difference(lastSuccessful) < const Duration(seconds: 30))) {
+              now.difference(lastSuccessful) < const Duration(seconds: 5))) {
         return;
       }
       _lastResumeSyncAt = now;
@@ -395,11 +396,16 @@ class _AdminHomePageState extends State<AdminHomePage>
       final prefs = await SharedPreferences.getInstance();
       _apiBase = prefs.getString('barq_admin_api_base') ?? '';
       if (!_sessionRestored) {
-        _token = await _secure.read(key: 'barq_admin_owner_token') ?? '';
-        _refreshToken =
-            await _secure.read(key: 'barq_admin_refresh_token') ?? '';
-        _sessionId = await _secure.read(key: 'barq_admin_session_id') ?? '';
+        // Secure-storage reads are independent; resolve them together to reduce cold-start latency.
         _readCache(prefs);
+        final credentials = await Future.wait<String?>([
+          _secure.read(key: 'barq_admin_owner_token'),
+          _secure.read(key: 'barq_admin_refresh_token'),
+          _secure.read(key: 'barq_admin_session_id'),
+        ]);
+        _token = credentials[0] ?? '';
+        _refreshToken = credentials[1] ?? '';
+        _sessionId = credentials[2] ?? '';
         _sessionRestored = true;
       }
       _mergeOutboxDrafts(prefs);
@@ -455,17 +461,14 @@ class _AdminHomePageState extends State<AdminHomePage>
           return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
         }
 
-        // Independent reads run together instead of making four network round trips serially.
-        final responses = await Future.wait([
+        // Load the data needed for the first screen first. Secondary panels
+        // refresh in the background so audit/approval latency cannot delay app entry.
+        final primaryResponses = await Future.wait([
           loadWorkspace(),
           _getJson('/v1/tasks'),
-          _getJson('/v1/approvals'),
-          _getJson('/v1/audit'),
         ]);
-        final workspaceData = responses[0];
-        final taskData = responses[1];
-        final approvalData = responses[2];
-        final auditData = responses[3];
+        final workspaceData = primaryResponses[0];
+        final taskData = primaryResponses[1];
         _workspace = Map<String, dynamic>.from(
           workspaceData['workspace'] as Map? ?? {},
         );
@@ -474,35 +477,19 @@ class _AdminHomePageState extends State<AdminHomePage>
             .map((item) => AdminTask.fromJson(Map<String, dynamic>.from(item)))
             .toList();
         _mergeOutboxDrafts(prefs);
-        _approvals = (approvalData['approvals'] as List? ?? [])
-            .whereType<Map>()
-            .map(
-              (item) => AdminApproval.fromJson(Map<String, dynamic>.from(item)),
-            )
-            .toList();
-        _auditEvents = (auditData['events'] as List? ?? [])
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList();
-        _auditPage = (auditData['page'] as num?)?.toInt() ?? 1;
-        _auditTotalPages = (auditData['totalPages'] as num?)?.toInt() ?? 1;
-        _auditTotal =
-            (auditData['total'] as num?)?.toInt() ?? _auditEvents.length;
         await prefs.setString(_cacheWorkspace, jsonEncode(_workspace));
         await prefs.setString(
           _cacheTasks,
           jsonEncode(_tasks.map((task) => task.toJson()).toList()),
         );
-        await prefs.setString(
-          _cacheApprovals,
-          jsonEncode(approvalData['approvals'] ?? []),
-        );
-        await prefs.setString(_cacheAudit, jsonEncode(_auditEvents));
         _cacheSavedAt = DateTime.now().toUtc().toIso8601String();
         await prefs.setString(_cacheSavedAtKey, _cacheSavedAt!);
         _online = true;
         _lastSuccessfulSyncAt = DateTime.now();
         _connectionMessage = 'متصل ومتزامن';
+        if (mounted) setState(() => _loading = false);
+        // Secondary panels never hold the first screen hostage.
+        unawaited(_loadSecondaryWorkspaceData(prefs));
         // Retry queued tasks after the primary screen has fresh server data.
         unawaited(_syncOutbox(prefs));
       } catch (error) {
@@ -513,6 +500,39 @@ class _AdminHomePageState extends State<AdminHomePage>
       }
     } finally {
       _loadInProgress = false;
+    }
+  }
+
+  Future<void> _loadSecondaryWorkspaceData(SharedPreferences prefs) async {
+    if (_secondaryLoadInProgress) return;
+    _secondaryLoadInProgress = true;
+    try {
+      final responses = await Future.wait([
+        _getJson('/v1/approvals'),
+        _getJson('/v1/audit'),
+      ]);
+      final approvalData = responses[0];
+      final auditData = responses[1];
+      _approvals = (approvalData['approvals'] as List? ?? [])
+          .whereType<Map>()
+          .map((item) => AdminApproval.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+      _auditEvents = (auditData['events'] as List? ?? [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      _auditPage = (auditData['page'] as num?)?.toInt() ?? 1;
+      _auditTotalPages = (auditData['totalPages'] as num?)?.toInt() ?? 1;
+      _auditTotal = (auditData['total'] as num?)?.toInt() ?? _auditEvents.length;
+      await Future.wait([
+        prefs.setString(_cacheApprovals, jsonEncode(approvalData['approvals'] ?? [])),
+        prefs.setString(_cacheAudit, jsonEncode(_auditEvents)),
+      ]);
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Keep cached secondary panels; their failure must not mark the workspace offline.
+    } finally {
+      _secondaryLoadInProgress = false;
     }
   }
 
