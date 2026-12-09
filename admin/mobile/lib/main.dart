@@ -239,6 +239,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   int _outboxRetryAttempt = 0;
   bool _loadInProgress = false;
   DateTime? _lastResumeSyncAt;
+  DateTime? _lastSuccessfulSyncAt;
   Map<String, dynamic> _platformSchedule = {
     'enabled': false,
     'intervalMinutes': 60,
@@ -494,6 +495,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         _cacheSavedAt = DateTime.now().toUtc().toIso8601String();
         await prefs.setString(_cacheSavedAtKey, _cacheSavedAt!);
         _online = true;
+        _lastSuccessfulSyncAt = DateTime.now();
         _connectionMessage = 'متصل ومتزامن';
         // Retry queued tasks after the primary screen has fresh server data.
         unawaited(_syncOutbox(prefs));
