@@ -15,7 +15,6 @@ bool isValidMasterOwnerCode(String value) {
       RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(code);
 }
 
-
 bool isAdminCacheFresh(
   DateTime? fetchedAt,
   DateTime now, {
