@@ -4,7 +4,7 @@ import { runSharedAdminScheduled } from "./shared_runtime.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, guardianGitHubReadProjectAllowed, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -2880,4 +2880,17 @@ test("BARQ Brain preserves conflicting decision revisions as unknown-freshness e
   assert.match(systemInstructions, /preserve accepted, rejected, postponed, and superseded owner decisions/);
   assert.match(serializedEvidence, /Accepted decision: retain message history/);
   assert.match(serializedEvidence, /Rejected proposal: remove message history/);
+});
+
+
+test("Guardian GitHub live reads compare normalized workspace project scopes", () => {
+  for (const selected of ["BARQ_ADMIN", "BARQ Admin", "barq-admin", "ADMIN"]) {
+    assert.equal(guardianGitHubReadProjectAllowed("admin/worker.test.mjs", selected), true, selected);
+  }
+  for (const selected of ["BARQ", "barq"]) {
+    assert.equal(guardianGitHubReadProjectAllowed("admin/worker.test.mjs", selected), false, selected);
+    assert.equal(guardianGitHubReadProjectAllowed("src/index.js", selected), true, selected);
+  }
+  assert.equal(guardianGitHubReadProjectAllowed("src/index.js", "BARQ_ADMIN"), false);
+  assert.equal(guardianGitHubReadProjectAllowed("admin/worker.test.mjs", null), false);
 });
