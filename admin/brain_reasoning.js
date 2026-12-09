@@ -1,11 +1,11 @@
-const CONTINUATION_RE = /\\b(?:continue|resume|pick up|carry on)\\b|واصل|كمل|تابع|استكمل|نكمل/i;
-const STATUS_RE = /\\b(?:status|progress|where are we|what remains)\\b|الحالة|التقدم|وين وصل|ما المتبقي|ايش باقي/i;
-const DIAGNOSIS_RE = /\\b(?:diagnos|investigat|analy[sz]e|troubleshoot)\\w*\\b|شخّص|شخص|حلل|افحص|سبب المشكلة|العائق/i;
-const ENGINEERING_RE = /\\b(?:implement|code|edit|write|fix|repair|build|refactor|test)\\w*\\b|برمج|اكتب|عدّل|عدل|اصلح|أصلح|نفذ|اختبر|طور|طوّر|أكمل البرمجة/i;
-const PLAN_RE = /\\b(?:plan|steps|design|propose)\\w*\\b|خطة|خطوات|صمم|اقترح/i;
-const APPROVAL_RE = /\\b(?:merge|deploy|publish|release|production|delete|destroy|rotate secrets|change permissions|spend)\\w*\\b|ادمج|انشر|الإنتاج|الانتاج|احذف|حذف|امسح|غيّر الصلاحيات|غير الصلاحيات|غيّر الأسرار|غير الاسرار/i;
-const BARQ_ADMIN_RE = /barq\\s*(?:admin|brain)|تطبيق الإدارة|تطبيق الادارة|التطبيق الإداري|التطبيق الاداري|تطبيق المدير/i;
-const BARQ_RE = /(?:^|[^a-z])barq(?!\\s*(?:admin|brain))|تطبيق برق|برق|سبارك|spark/i;
+const CONTINUATION_RE = /\b(?:continue|resume|pick up|carry on)\b|واصل|كمل|تابع|استكمل|نكمل/i;
+const STATUS_RE = /\b(?:status|progress|where are we|what remains)\b|الحالة|التقدم|وين وصل|ما المتبقي|ايش باقي/i;
+const DIAGNOSIS_RE = /\b(?:diagnos|investigat|analy[sz]e|troubleshoot)\w*\b|شخّص|شخص|حلل|افحص|سبب المشكلة|العائق/i;
+const ENGINEERING_RE = /\b(?:implement|code|edit|write|fix|repair|build|refactor|test)\w*\b|برمج|اكتب|عدّل|عدل|اصلح|أصلح|نفذ|اختبر|طور|طوّر|أكمل البرمجة/i;
+const PLAN_RE = /\b(?:plan|steps|design|propose)\w*\b|خطة|خطوات|صمم|اقترح/i;
+const APPROVAL_RE = /\b(?:merge|deploy|publish|release|production|delete|destroy|rotate secrets|change permissions|spend)\w*\b|ادمج|انشر|الإنتاج|الانتاج|احذف|حذف|امسح|غيّر الصلاحيات|غير الصلاحيات|غيّر الأسرار|غير الاسرار/i;
+const BARQ_ADMIN_RE = /barq\s*(?:admin|brain)|تطبيق الإدارة|تطبيق الادارة|التطبيق الإداري|التطبيق الاداري|تطبيق المدير/i;
+const BARQ_RE = /(?:^|[^a-z])barq(?!\s*(?:admin|brain))|تطبيق برق|برق|سبارك|spark/i;
 
 export function classifyBrainRequest(task = {}, workspace = {}) {
   const text = [task?.title, task?.description, task?.prompt]
