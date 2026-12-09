@@ -277,6 +277,66 @@ test("chat-completions transport retries one request timeout then returns the re
   assert.equal(calls, 2);
 });
 
+test("Gemini transport retries one transient network failure within its request budget", async () => {
+  let calls = 0;
+  const events = [];
+  const provider = createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retry503Attempts: 2,
+    retryNetworkRetries: 1,
+    retryNetworkDelayMs: 0,
+    requestBudgetMs: 10000,
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) throw new TypeError("fetch failed");
+      return new Response(JSON.stringify({ choices: [{ message: { content: "عاد الاتصال" } }] }), {
+        status: 200, headers: { "Content-Type": "application/json" }
+      });
+    }
+  });
+  assert.deepEqual(await provider.run("test-model", {
+    messages: [{ role: "user", content: "test" }],
+    onAttempt: event => events.push(event)
+  }), { response: "عاد الاتصال" });
+  assert.equal(calls, 2);
+  assert.equal(events[0].retryReason, "network_retry");
+  assert.equal(events[1].outcome, "response_received");
+});
+
+test("Gemini network retry is bounded and does not retry when disabled", async () => {
+  let calls = 0;
+  const provider = createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retryNetworkRetries: 1,
+    retryNetworkDelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      throw new TypeError("fetch failed");
+    }
+  });
+  await assert.rejects(
+    provider.run("test-model", { messages: [{ role: "user", content: "test" }] }),
+    error => error instanceof TypeError && error.attemptCount === 2
+  );
+  assert.equal(calls, 2);
+  calls = 0;
+  const noRetry = createChatCompletionsTransport({
+    apiKey: "test-secret-key",
+    baseUrl: "https://example.test/v1",
+    provider: "gemini",
+    retryNetworkRetries: 0,
+    fetchImpl: async () => { calls++; throw new TypeError("fetch failed"); }
+  });
+  await assert.rejects(noRetry.run("test-model", {
+    messages: [{ role: "user", content: "test" }]
+  }), TypeError);
+  assert.equal(calls, 1);
+});
+
 test("chat-completions transport stops after its single configured timeout retry", async () => {
   let calls = 0;
   const provider = (await import("./runtime_adapters.js")).createChatCompletionsTransport({
