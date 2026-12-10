@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createClient } from "@libsql/client";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createLibsqlDatabaseProvider } from "../src/src/runtime_adapters.js";
+import { createBrainExecutionStore } from "./brain_execution_store.js";
+import { planRequest, allSteps } from "./brain_execution.js";
+
+// Isolated temp-file libSQL only; never a live database.
+async function withStore(fn) {
+  const dir = mkdtempSync(join(tmpdir(), "brain-exec-"));
+  const client = createClient({ url: "file:" + join(dir, "t.db") });
+  try {
+    await client.execute("PRAGMA foreign_keys = ON");
+    await client.executeMultiple(readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8"));
+    let n = 0;
+    const store = createBrainExecutionStore(createLibsqlDatabaseProvider(client), { newId: () => "id" + ++n });
+    await fn(store, client);
+  } finally { client.close(); rmSync(dir, { recursive: true, force: true }); }
+}
+
+test("creates run with steps and updates statuses", async () => {
+  await withStore(async store => {
+    const plan = planRequest("اقرأ الملفات. عدّل الدالة");
+    const runId = await store.createRun({ workspaceId: "w1", plan, actor: "owner" });
+    const run = await store.getRun(runId, "w1");
+    assert.equal(run.steps.length, allSteps(plan).length);
+    assert.equal(await store.getRun(runId, "other"), null);
+    await store.updateStepStatus(runId, "s1", "in_progress", { evidence: [{ tool: "npm test", ok: true }] });
+    await store.updateRunStatus(runId, "completed");
+    const after = await store.getRun(runId, "w1");
+    assert.equal(after.steps[0].status, "in_progress");
+    assert.equal(after.steps[0].evidence[0].tool, "npm test");
+    assert.ok(after.completed_at);
+    await assert.rejects(() => store.updateStepStatus(runId, "nope", "failed"), /unknown_step/);
+    await assert.rejects(() => store.createRun({ workspaceId: "w1", plan, actor: "owner" }), /UNIQUE/);
+  });
+});
+
+test("approval is bound to step hash, single-use, no replay", async () => {
+  await withStore(async store => {
+    const plan = planRequest("delete the old cache");
+    const risky = allSteps(plan).find(s => s.requiresApproval);
+    const safe = allSteps(plan).find(s => !s.requiresApproval);
+    const runId = await store.createRun({ workspaceId: "w1", plan, actor: "owner" });
+    await assert.rejects(() => store.requestApproval(runId, safe.id), /approval_not_required/);
+    assert.equal((await store.consumeApproval(runId, risky.id)).reason, "approval_missing_or_stale");
+    const approvalId = await store.requestApproval(runId, risky.id);
+    await assert.rejects(() => store.requestApproval(runId, risky.id), /approval_already_requested/);
+    await assert.rejects(() => store.decideApproval(approvalId, { approve: true, actor: "owner", stepText: "something else" }), /approval_text_mismatch/);
+    await assert.rejects(() => store.decideApproval(approvalId, { approve: true, stepText: risky.title }), /actor_required/);
+    assert.equal((await store.consumeApproval(runId, risky.id)).ok, false); // still pending
+    await store.decideApproval(approvalId, { approve: true, actor: "owner", stepText: risky.title });
+    await assert.rejects(() => store.decideApproval(approvalId, { approve: true, actor: "owner", stepText: risky.title }), /no_pending_approval/);
+    assert.equal((await store.consumeApproval(runId, risky.id)).ok, true);
+    assert.equal((await store.consumeApproval(runId, risky.id)).ok, false); // replay blocked
+  });
+});
+
+test("approval cannot be reused for a different step; step text is immutable; rejection blocks", async () => {
+  await withStore(async (store, client) => {
+    const plan = planRequest("delete cache. delete logs");
+    const risky = allSteps(plan).filter(s => s.requiresApproval);
+    assert.ok(risky.length >= 2);
+    const runId = await store.createRun({ workspaceId: "w1", plan, actor: "owner" });
+    const a1 = await store.requestApproval(runId, risky[0].id);
+    await store.requestApproval(runId, risky[1].id);
+    await assert.rejects(() => store.decideApproval(a1, { approve: true, actor: "o", stepText: risky[1].title }), /mismatch/);
+    await store.decideApproval(a1, { approve: true, actor: "o", stepText: risky[0].title });
+    assert.equal((await store.consumeApproval(runId, risky[1].id)).ok, false);
+    // DB-level: retargeting an approval to another step's hash/step, or editing step text, is refused.
+    await assert.rejects(() => client.execute({ sql: "UPDATE admin_brain_execution_steps SET title = 'x' WHERE run_id = ? AND step_id = ?", args: [runId, risky[0].id] }), /brain_step_immutable/);
+    await assert.rejects(() => client.execute({ sql: "INSERT INTO admin_brain_execution_approvals (id, run_id, step_id, step_hash, action_kind, risk) VALUES ('x', ?, ?, ?, 'edit', 'high')", args: [runId, risky[0].id, "0".repeat(64)] }), /brain_approval_step_mismatch/);
+    const a2 = (await store.getRun(runId, "w1")).approvals.find(a => a.step_id === risky[1].id).id;
+    await store.decideApproval(a2, { approve: false, actor: "o", stepText: risky[1].title });
+    const run = await store.getRun(runId, "w1");
+    assert.equal(run.steps.find(s => s.step_id === risky[1].id).status, "blocked");
+    assert.equal((await store.consumeApproval(runId, risky[1].id)).ok, false);
+  });
+});
+
+test("migration is additive and independent of existing tables", () => {
+  const sql = readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8");
+  assert.doesNotMatch(sql, /\b(DROP|ALTER)\s+TABLE|REFERENCES\s+(users|messages|admin_brain_(conversations|messages)|admin_workspaces)\b/i);
+});

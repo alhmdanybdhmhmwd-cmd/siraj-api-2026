@@ -1,0 +1,104 @@
+// Isolated persistence for BARQ Brain execution runs, steps and approvals.
+// Takes any D1-style database (prepare/bind/run/first/all/batch), so tests
+// inject an isolated in-memory/temp DB. Not wired into any route yet.
+import { allSteps, hashStepText } from "./brain_execution.js";
+
+const nowIso = () => new Date().toISOString();
+
+export function createBrainExecutionStore(db, { now = nowIso, newId = () => crypto.randomUUID() } = {}) {
+  if (!db || typeof db.prepare !== "function" || typeof db.batch !== "function") {
+    throw new TypeError("A D1-compatible database is required");
+  }
+  const run = (sql, ...args) => db.prepare(sql).bind(...args).run();
+  const first = (sql, ...args) => db.prepare(sql).bind(...args).first();
+  const changes = result => Number(result?.meta?.changes ?? 0);
+
+  async function getStep(runId, stepId) {
+    const row = await first("SELECT * FROM admin_brain_execution_steps WHERE run_id = ? AND step_id = ?", runId, stepId);
+    if (!row) throw new Error("unknown_step");
+    return row;
+  }
+
+  return {
+    async createRun({ workspaceId, plan, actor }) {
+      if (!workspaceId || !actor || !plan?.id || !plan?.request) throw new TypeError("workspaceId, actor and plan are required");
+      const id = newId();
+      const ts = now();
+      const stmts = [db.prepare(`INSERT INTO admin_brain_execution_runs
+        (id, workspace_id, plan_id, request_text, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .bind(id, workspaceId, plan.id, plan.request, actor, ts, ts)];
+      allSteps(plan).forEach((step, position) => stmts.push(db.prepare(`INSERT INTO admin_brain_execution_steps
+        (run_id, step_id, position, phase, title, step_hash, kind, risk, requires_approval, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(id, step.id, position, step.phase, step.title, hashStepText(step.title), step.kind, step.risk,
+          step.requiresApproval ? 1 : 0, ts, ts)));
+      await db.batch(stmts); // atomic: a run never exists without its steps
+      return id;
+    },
+
+    async getRun(runId, workspaceId) {
+      const runRow = await first("SELECT * FROM admin_brain_execution_runs WHERE id = ? AND workspace_id = ?", runId, workspaceId);
+      if (!runRow) return null;
+      const steps = (await db.prepare("SELECT * FROM admin_brain_execution_steps WHERE run_id = ? ORDER BY position").bind(runId).all()).results || [];
+      const approvals = (await db.prepare("SELECT * FROM admin_brain_execution_approvals WHERE run_id = ? ORDER BY requested_at, id").bind(runId).all()).results || [];
+      return { ...runRow, steps: steps.map(s => ({ ...s, evidence: JSON.parse(s.evidence_json) })), approvals };
+    },
+
+    async updateRunStatus(runId, status) {
+      const done = ["completed", "failed", "cancelled"].includes(status);
+      const ts = now();
+      const result = await run(`UPDATE admin_brain_execution_runs SET status = ?, updated_at = ?,
+        completed_at = CASE WHEN ? THEN ? ELSE completed_at END WHERE id = ?`, status, ts, done ? 1 : 0, ts, runId);
+      if (!changes(result)) throw new Error("unknown_run");
+    },
+
+    async updateStepStatus(runId, stepId, status, { failure = "", evidence } = {}) {
+      await getStep(runId, stepId);
+      const ts = now();
+      const result = evidence === undefined
+        ? await run("UPDATE admin_brain_execution_steps SET status = ?, failure = ?, updated_at = ? WHERE run_id = ? AND step_id = ?",
+            status, String(failure).slice(0, 300), ts, runId, stepId)
+        : await run("UPDATE admin_brain_execution_steps SET status = ?, failure = ?, evidence_json = ?, updated_at = ? WHERE run_id = ? AND step_id = ?",
+            status, String(failure).slice(0, 300), JSON.stringify(evidence), ts, runId, stepId);
+      if (!changes(result)) throw new Error("unknown_step");
+    },
+
+    async requestApproval(runId, stepId) {
+      const step = await getStep(runId, stepId);
+      if (!step.requires_approval) throw new Error("approval_not_required");
+      const id = newId();
+      try {
+        await run(`INSERT INTO admin_brain_execution_approvals
+          (id, run_id, step_id, step_hash, action_kind, risk, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          id, runId, stepId, step.step_hash, step.kind, step.risk, now());
+      } catch (error) {
+        if (/UNIQUE/i.test(String(error?.message))) throw new Error("approval_already_requested");
+        throw error;
+      }
+      return id;
+    },
+
+    async decideApproval(approvalId, { approve, actor, stepText }) {
+      if (!actor) throw new Error("actor_required");
+      const approval = await first("SELECT * FROM admin_brain_execution_approvals WHERE id = ?", approvalId);
+      if (!approval || approval.status !== "pending") throw new Error("no_pending_approval");
+      if (hashStepText(stepText) !== approval.step_hash) throw new Error("approval_text_mismatch");
+      const result = await run(`UPDATE admin_brain_execution_approvals SET status = ?, decided_by = ?, decided_at = ?
+        WHERE id = ? AND status = 'pending'`, approve ? "approved" : "rejected", actor, now(), approvalId);
+      if (!changes(result)) throw new Error("no_pending_approval");
+      if (!approve) await this.updateStepStatus(approval.run_id, approval.step_id, "blocked");
+    },
+
+    // Single-use: consumes an approved approval for exactly this run, step and
+    // current step hash. The conditional UPDATE is atomic, so a replay or an
+    // approval for a different step changes nothing.
+    async consumeApproval(runId, stepId) {
+      const step = await getStep(runId, stepId);
+      const result = await run(`UPDATE admin_brain_execution_approvals SET status = 'consumed', consumed_at = ?
+        WHERE run_id = ? AND step_id = ? AND step_hash = ? AND action_kind = ? AND risk = ? AND status = 'approved'`,
+        now(), runId, stepId, step.step_hash, step.kind, step.risk);
+      if (!changes(result)) return { ok: false, reason: "approval_missing_or_stale" };
+      return { ok: true };
+    }
+  };
+}
