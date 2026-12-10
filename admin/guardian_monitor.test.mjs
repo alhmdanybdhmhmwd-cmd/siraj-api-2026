@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createGuardianMonitor, createGuardianAuditLog, redactSecrets, authorizeGuardianStatus } from "./guardian_monitor.js";
-import { handleGuardianInternal } from "../node_server.mjs";
+import { handleGuardianInternal } from "./guardian_http.js";
 import { resolveBrainProviderPolicy, validateBrainChatInput } from "./worker.js";
 
 test("redactSecrets masks keys and token-looking values", () => {
@@ -124,4 +124,21 @@ test("provider policy: Gemini primary without VPN, Groq optional with warning, n
   assert.equal(resolveBrainProviderPolicy("other"), null);
   assert.ok(validateBrainChatInput({ message: "hi", provider: "groq" }).value.providerWarning);
   assert.equal(validateBrainChatInput({ message: "hi" }).value.providerWarning, undefined);
+});
+
+test("guardian http handler: auth precedes method check, non-GET rejected, no token leak", async () => {
+  const monitor = createGuardianMonitor({ ...fakeTimers() });
+  const token = "k".repeat(24);
+  const url = "http://x/internal/guardian/status";
+  const good = { authorization: "Bearer " + token };
+  for (const method of ["POST", "PUT", "DELETE", "PATCH"]) {
+    assert.equal(handleGuardianInternal(new Request(url, { method }), monitor, token).status, 401, method + " unauthenticated");
+    const r = handleGuardianInternal(new Request(url, { method, headers: good }), monitor, token);
+    assert.equal(r.status, 405, method + " authenticated");
+    assert.doesNotMatch(await r.text(), new RegExp(token));
+  }
+  assert.equal(handleGuardianInternal(new Request(url, { headers: { authorization: "Bearer " + token.slice(1) } }), monitor, token).status, 401);
+  assert.equal(handleGuardianInternal(new Request(url, { headers: { "x-guardian-token": token } }), monitor, token).status, 200);
+  const r = handleGuardianInternal(new Request(url, { headers: good }), monitor, token);
+  assert.equal(r.headers.get("cache-control"), "no-store");
 });

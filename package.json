@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node node_server.mjs",
     "test": "node --test",
-    "check": "node --check node_server.mjs && node --check admin/worker.js && node --check admin/guardian_monitor.js && node --check admin/brain_execution.js",
+    "check": "node --check node_server.mjs && node --check admin/worker.js && node --check admin/guardian_monitor.js && node --check admin/guardian_http.js && node --check admin/brain_execution.js",
     "audit:runtime-portability": "node scripts/barq-runtime-portability-audit.mjs",
     "start:proxy": "node server.js"
   },

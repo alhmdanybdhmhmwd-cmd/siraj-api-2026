@@ -7,7 +7,10 @@ import { createClient } from "@libsql/client";
 import worker from "./src/src/index.js";
 import { createLibsqlDatabaseProvider } from "./src/src/runtime_adapters.js";
 import { createRoutedAdminAiProvider } from "./admin/ai_provider_secrets.js";
-import { createGuardianMonitorFromEnv, authorizeGuardianStatus } from "./admin/guardian_monitor.js";
+import { createGuardianMonitorFromEnv } from "./admin/guardian_monitor.js";
+import { handleGuardianInternal } from "./admin/guardian_http.js";
+
+export { handleGuardianInternal };
 
 const REQUIRED_ENV = ["JWT_SECRET"];
 const SERVER_DIRECTORY = dirname(fileURLToPath(import.meta.url));
@@ -227,25 +230,6 @@ function toWebRequest(incoming) {
     init.duplex = "half";
   }
   return new Request(url, init);
-}
-
-export function handleGuardianInternal(request, monitor, token) {
-  const path = new URL(request.url).pathname;
-  if (path !== "/internal/guardian/status" && path !== "/internal/guardian/metrics") return null;
-  const json = (status, body) => new Response(JSON.stringify(body), {
-    status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
-  });
-  if (!monitor) return json(404, { error: "not_found" });
-  const auth = authorizeGuardianStatus(request, token);
-  if (auth === "disabled") return json(404, { error: "not_found" });
-  if (auth !== "ok") return json(401, { error: "unauthorized" });
-  if (request.method !== "GET") return json(405, { error: "method_not_allowed" });
-  if (path.endsWith("/metrics")) {
-    return new Response(monitor.metricsText(), {
-      status: 200, headers: { "Content-Type": "text/plain; version=0.0.4", "Cache-Control": "no-store" }
-    });
-  }
-  return json(200, monitor.status());
 }
 
 export function createNodeApiServer({ env, fetchHandler = worker.fetch, logger = console, guardianMonitor = null }) {
