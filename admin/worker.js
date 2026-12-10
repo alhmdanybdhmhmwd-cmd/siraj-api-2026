@@ -3001,13 +3001,15 @@ async function handle(request, env) {
   }
 
   if (request.method === "GET" && url.pathname === "/v1/platform/configuration") {
+    let railwayCredential = null;
     let railwayCredentialConfigured = false;
     try {
-      const railwayCredential = await env.ADMIN_DB.prepare(
+      railwayCredential = await env.ADMIN_DB.prepare(
         "SELECT project_id, environment_id, service_id FROM admin_railway_credentials WHERE workspace_id = ? LIMIT 1"
       ).bind(workspace).first();
       railwayCredentialConfigured = Boolean(railwayCredential?.project_id);
     } catch {
+      railwayCredential = null;
       railwayCredentialConfigured = false;
     }
     const configuration = {

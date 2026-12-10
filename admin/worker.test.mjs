@@ -1108,6 +1108,9 @@ test("platform configuration inventory exposes presence flags only and is owner-
   assert.match(route, /mediaBucketVariableConfigured: Boolean\(env\.TIGRIS_BUCKET\)/);
   assert.match(route, /ownerIdentityConfigured: Boolean\(env\.BARQ_ADMIN_OWNER_EMAIL \|\| env\.BARQ_ADMIN_OWNER_SUBJECT\)/);
   assert.match(route, /signingSecretConfigured: Boolean\(env\.BARQ_ADMIN_JWT_SECRET\)/);
+  assert.match(route, /let railwayCredential = null/);
+  assert.match(route, /railwayCredential = await env\.ADMIN_DB\.prepare/);
+  assert.doesNotMatch(route, /const railwayCredential = await/);
   assert.ok(route.includes("projectIdConfigured: railwayCredentialConfigured || Boolean(env.RAILWAY_PROJECT_ID)"));
   assert.ok(route.includes("environmentIdConfigured: Boolean(railwayCredential?.environment_id || env.RAILWAY_ENVIRONMENT_ID)"));
   assert.ok(route.includes("serviceIdConfigured: Boolean(railwayCredential?.service_id || env.RAILWAY_SERVICE_ID)"));
