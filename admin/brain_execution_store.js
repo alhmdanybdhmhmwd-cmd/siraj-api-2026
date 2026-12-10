@@ -1,6 +1,6 @@
 // Isolated persistence for BARQ Brain execution runs, steps and approvals.
 // Takes any D1-style database (prepare/bind/run/first/all/batch), so tests
-// inject an isolated in-memory/temp DB. Not wired into any route yet.
+// inject an isolated in-memory/temp DB. Used by brain_execution_routes.js.
 import { allSteps, hashStepText } from "./brain_execution.js";
 
 const nowIso = () => new Date().toISOString();
@@ -42,6 +42,13 @@ export function createBrainExecutionStore(db, { now = nowIso, newId = () => cryp
       const steps = (await db.prepare("SELECT * FROM admin_brain_execution_steps WHERE run_id = ? ORDER BY position").bind(runId).all()).results || [];
       const approvals = (await db.prepare("SELECT * FROM admin_brain_execution_approvals WHERE run_id = ? ORDER BY requested_at, id").bind(runId).all()).results || [];
       return { ...runRow, steps: steps.map(s => ({ ...s, evidence: JSON.parse(s.evidence_json) })), approvals };
+    },
+
+    // Workspace-scoped approval lookup (joins the run so other workspaces never match).
+    async getApproval(approvalId, workspaceId) {
+      return await first(`SELECT a.* FROM admin_brain_execution_approvals a
+        JOIN admin_brain_execution_runs r ON r.id = a.run_id
+        WHERE a.id = ? AND r.workspace_id = ?`, approvalId, workspaceId);
     },
 
     async updateRunStatus(runId, status) {

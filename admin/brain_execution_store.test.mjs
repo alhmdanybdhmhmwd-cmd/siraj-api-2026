@@ -85,3 +85,14 @@ test("migration is additive and independent of existing tables", () => {
   const sql = readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8");
   assert.doesNotMatch(sql, /\b(DROP|ALTER)\s+TABLE|REFERENCES\s+(users|messages|admin_brain_(conversations|messages)|admin_workspaces)\b/i);
 });
+
+test("getApproval is workspace-scoped", async () => {
+  await withStore(async store => {
+    const plan = planRequest("delete the old cache");
+    const risky = allSteps(plan).find(s => s.requiresApproval);
+    const runId = await store.createRun({ workspaceId: "w1", plan, actor: "owner" });
+    const approvalId = await store.requestApproval(runId, risky.id);
+    assert.equal((await store.getApproval(approvalId, "w1")).status, "pending");
+    assert.equal(await store.getApproval(approvalId, "w2"), null);
+  });
+});

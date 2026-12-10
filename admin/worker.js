@@ -1,4 +1,5 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
+import { handleBrainExecutionRoute } from "./brain_execution_routes.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
 import { encryptRailwayProjectToken, decryptRailwayProjectToken } from "./railway_token_secrets.js";
@@ -3908,6 +3909,15 @@ async function handle(request, env) {
       ORDER BY updated_at DESC LIMIT 50
     `).bind(workspace).all();
     return response({ conversations: rows.results || [] }, 200, allowedOrigin);
+  }
+
+  if (url.pathname.startsWith("/v1/brain/execution/")) {
+    const executionResponse = await handleBrainExecutionRoute({
+      request, url, db: env.ADMIN_DB, workspace, actor,
+      respond: (data, status = 200) => response(data, status, allowedOrigin),
+      audit: (eventType, targetType, targetId, details) => audit(env, workspace, actor, eventType, targetType, targetId, details)
+    });
+    if (executionResponse) return executionResponse;
   }
 
   if (request.method === "POST" && url.pathname === "/v1/brain/chat") {
