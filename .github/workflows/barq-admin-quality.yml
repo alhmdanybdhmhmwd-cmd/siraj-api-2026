@@ -40,6 +40,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # Node-side Admin tests import the shared @libsql/client dependency
+      # declared by the repository root package.json. Install it at the root
+      # so tests under admin/ resolve it through Node's parent lookup.
+      - name: Install repository Node dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
       - name: Check Worker syntax
         working-directory: admin
         run: npm run check
