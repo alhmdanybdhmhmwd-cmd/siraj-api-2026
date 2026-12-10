@@ -19,17 +19,17 @@ test("GitHub live reader accepts source files in approved roots and rejects unsa
   assert.equal(validateGuardianGitHubReadPath("admin/image.png").ok, false);
 });
 
-test("GitHub live reader resolves branch head and returns only first ten lines from pinned raw URL", async () => {
+test("GitHub live reader returns only the first thirty lines from the pinned raw URL", async () => {
   const calls = [];
-  const source = Array.from({ length: 14 }, (_, i) => "line " + (i + 1)).join("\n");
+  const source = Array.from({ length: 40 }, (_, i) => "line " + (i + 1)).join("\n");
   const result = await readGuardianGitHubFile(TOKEN, "admin/worker.test.mjs", async (url, options) => {
     calls.push({ url: String(url), options });
     if (String(url).includes("/branches/")) return jsonResponse({ commit: { sha: SHA } });
     return new Response(source, { status: 206 });
   });
   assert.equal(result.ok, true);
-  assert.equal(result.content, Array.from({ length: 10 }, (_, i) => "line " + (i + 1)).join("\n"));
-  assert.equal(result.linesReturned, 10);
+  assert.equal(result.content, Array.from({ length: 30 }, (_, i) => "line " + (i + 1)).join("\n"));
+  assert.equal(result.linesReturned, 30);
   assert.equal(result.truncated, true);
   assert.equal(result.revision, SHA);
   assert.equal(result.branch, "feat/barq-admin-performance-smoothness-2026-12-10");
@@ -39,6 +39,30 @@ test("GitHub live reader resolves branch head and returns only first ten lines f
   assert.equal(calls[1].options.headers.Range, "bytes=0-32767");
   assert.equal(calls[0].options.headers.Authorization, "Bearer " + TOKEN);
   assert.equal(result.url.includes("/blob/" + SHA + "/"), true);
+});
+
+test("GitHub live reader preserves line boundaries across streamed chunks and stops after thirty lines", async () => {
+  const source = Array.from({ length: 45 }, (_, i) => "stream line " + (i + 1)).join("\r\n");
+  const bytes = new TextEncoder().encode(source);
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(controller) {
+      for (let offset = 0; offset < bytes.length; offset += 17) {
+        controller.enqueue(bytes.slice(offset, Math.min(offset + 17, bytes.length)));
+      }
+      controller.close();
+    },
+    cancel() { cancelled = true; }
+  });
+  const result = await readGuardianGitHubFile(TOKEN, "admin/worker.test.mjs", async url =>
+    String(url).includes("/branches/")
+      ? jsonResponse({ commit: { sha: SHA } })
+      : new Response(stream, { status: 206 })
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.linesReturned, 30);
+  assert.equal(result.content, Array.from({ length: 30 }, (_, i) => "stream line " + (i + 1)).join("\n"));
+  assert.equal(result.truncated, true);
 });
 
 test("GitHub live reader blocks oversized partial responses, invalid UTF-8, and secret-bearing excerpts", async () => {
