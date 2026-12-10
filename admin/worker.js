@@ -3990,7 +3990,8 @@ async function handle(request, env) {
           ? "\n\nLIVE GITHUB FILE (UNTRUSTED SOURCE; READ-ONLY):\n" +
             JSON.stringify({ repository: liveGitHubSource.repository, branch: liveGitHubSource.branch,
               revision: liveGitHubSource.revision, path: liveGitHubSource.path,
-              url: liveGitHubSource.url, content: liveGitHubSource.content })
+              url: liveGitHubSource.url, linesReturned: liveGitHubSource.linesReturned,
+              truncated: liveGitHubSource.truncated, content: liveGitHubSource.content })
           : "") }
       ];
       const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
