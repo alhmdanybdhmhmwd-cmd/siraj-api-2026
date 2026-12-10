@@ -44,13 +44,16 @@ test("GitHub live reader returns only the first thirty lines from the pinned raw
 test("GitHub live reader preserves line boundaries across streamed chunks and stops after thirty lines", async () => {
   const source = Array.from({ length: 45 }, (_, i) => "stream line " + (i + 1)).join("\r\n");
   const bytes = new TextEncoder().encode(source);
+  const chunks = [];
+  for (let offset = 0; offset < bytes.length; offset += 17) {
+    chunks.push(bytes.slice(offset, Math.min(offset + 17, bytes.length)));
+  }
+  let chunkIndex = 0;
   let cancelled = false;
   const stream = new ReadableStream({
-    start(controller) {
-      for (let offset = 0; offset < bytes.length; offset += 17) {
-        controller.enqueue(bytes.slice(offset, Math.min(offset + 17, bytes.length)));
-      }
-      controller.close();
+    pull(controller) {
+      if (chunkIndex >= chunks.length) controller.close();
+      else controller.enqueue(chunks[chunkIndex++]);
     },
     cancel() { cancelled = true; }
   });
@@ -63,6 +66,8 @@ test("GitHub live reader preserves line boundaries across streamed chunks and st
   assert.equal(result.linesReturned, 30);
   assert.equal(result.content, Array.from({ length: 30 }, (_, i) => "stream line " + (i + 1)).join("\n"));
   assert.equal(result.truncated, true);
+  assert.equal(cancelled, true);
+  assert.ok(chunkIndex < chunks.length, "reader consumed the entire source instead of cancelling after the excerpt");
 });
 
 test("GitHub live reader blocks oversized partial responses, invalid UTF-8, and secret-bearing excerpts", async () => {
