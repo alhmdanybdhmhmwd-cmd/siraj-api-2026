@@ -887,6 +887,24 @@ const KNOWLEDGE_TYPES = new Set([
   "api_contract", "test_report", "runbook", "launch_material"
 ]);
 
+/**
+ * Brain provider policy: Gemini is the primary provider and needs no VPN.
+ * Groq is optional, only when explicitly requested, with a visible warning.
+ * There is never a silent switch from one provider to the other.
+ */
+export function resolveBrainProviderPolicy(requested) {
+  if (requested == null || requested === "" || requested === "gemini") {
+    return { provider: "gemini", primary: true, requiresVpn: false, silentFallback: false, warning: null };
+  }
+  if (requested === "groq") {
+    return {
+      provider: "groq", primary: false, requiresVpn: "possible", silentFallback: false,
+      warning: "تم اختيار Groq صراحةً كمزود اختياري؛ قد يتطلب الاتصال به VPN. Gemini هو المزود الأساسي ولن يتم التحويل إليه أو منه تلقائيًا."
+    };
+  }
+  return null;
+}
+
 export function validateBrainChatInput(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { ok: false, error: "invalid_body" };
@@ -900,6 +918,8 @@ export function validateBrainChatInput(value) {
     return { ok: false, error: "invalid_brain_chat_input" };
   }
   const result = { message, conversationId: conversationId || null, provider };
+  const providerPolicy = resolveBrainProviderPolicy(provider);
+  if (providerPolicy?.warning) result.providerWarning = providerPolicy.warning;
   if (value.image != null) {
     const imageInput = validateVisionInput({ image: value.image, prompt: message, provider }, 4 * 1024 * 1024);
     if (!imageInput.ok) return imageInput;

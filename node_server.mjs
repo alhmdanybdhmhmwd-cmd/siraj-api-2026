@@ -7,6 +7,7 @@ import { createClient } from "@libsql/client";
 import worker from "./src/src/index.js";
 import { createLibsqlDatabaseProvider } from "./src/src/runtime_adapters.js";
 import { createRoutedAdminAiProvider } from "./admin/ai_provider_secrets.js";
+import { createGuardianMonitorFromEnv, authorizeGuardianStatus } from "./admin/guardian_monitor.js";
 
 const REQUIRED_ENV = ["JWT_SECRET"];
 const SERVER_DIRECTORY = dirname(fileURLToPath(import.meta.url));
@@ -199,6 +200,13 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     // injected public-domain variable without hard-coding a Preview hostname.
     BARQ_API_HEALTH_URL: source.BARQ_API_HEALTH_URL ||
       (source.RAILWAY_PUBLIC_DOMAIN ? `https://${source.RAILWAY_PUBLIC_DOMAIN}/health/ready` : ""),
+    // Guardian monitor is off unless BARQ_GUARDIAN_MONITOR=true; status endpoints
+    // additionally require BARQ_GUARDIAN_STATUS_TOKEN.
+    BARQ_GUARDIAN_MONITOR: source.BARQ_GUARDIAN_MONITOR === "true",
+    BARQ_GUARDIAN_STATUS_TOKEN: source.BARQ_GUARDIAN_STATUS_TOKEN || "",
+    BARQ_GUARDIAN_AUDIT_DIR: source.BARQ_GUARDIAN_AUDIT_DIR || "",
+    BARQ_GUARDIAN_INTERVAL_MS: source.BARQ_GUARDIAN_INTERVAL_MS || "",
+    BARQ_MEDIA_HEALTH_URL: source.BARQ_MEDIA_HEALTH_URL || "",
     __databaseClient: client
   };
 }
@@ -221,7 +229,26 @@ function toWebRequest(incoming) {
   return new Request(url, init);
 }
 
-export function createNodeApiServer({ env, fetchHandler = worker.fetch, logger = console }) {
+export function handleGuardianInternal(request, monitor, token) {
+  const path = new URL(request.url).pathname;
+  if (path !== "/internal/guardian/status" && path !== "/internal/guardian/metrics") return null;
+  const json = (status, body) => new Response(JSON.stringify(body), {
+    status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+  });
+  if (!monitor) return json(404, { error: "not_found" });
+  const auth = authorizeGuardianStatus(request, token);
+  if (auth === "disabled") return json(404, { error: "not_found" });
+  if (auth !== "ok") return json(401, { error: "unauthorized" });
+  if (request.method !== "GET") return json(405, { error: "method_not_allowed" });
+  if (path.endsWith("/metrics")) {
+    return new Response(monitor.metricsText(), {
+      status: 200, headers: { "Content-Type": "text/plain; version=0.0.4", "Cache-Control": "no-store" }
+    });
+  }
+  return json(200, monitor.status());
+}
+
+export function createNodeApiServer({ env, fetchHandler = worker.fetch, logger = console, guardianMonitor = null }) {
   if (!env?.DB || typeof fetchHandler !== "function") {
     throw new TypeError("A database environment and Worker-compatible fetch handler are required");
   }
@@ -229,7 +256,8 @@ export function createNodeApiServer({ env, fetchHandler = worker.fetch, logger =
   const server = http.createServer(async (incoming, outgoing) => {
     try {
       const request = toWebRequest(incoming);
-      const response = await fetchHandler(request, env, {
+      const response = handleGuardianInternal(request, guardianMonitor, env.BARQ_GUARDIAN_STATUS_TOKEN) ||
+        await fetchHandler(request, env, {
         waitUntil(promise) {
           const task = Promise.resolve(promise)
             .catch(error => logger.error("BARQ background task failed:", error))
@@ -329,13 +357,24 @@ export async function startNodeApiServer(options = {}) {
     }
     await applyAdminPreviewMigrations(env.__databaseClient);
   }
-  const server = createNodeApiServer({ env, logger: options.logger || console });
+  let listeningPort = 0;
+  const guardianMonitor = env.BARQ_GUARDIAN_MONITOR === true
+    ? (options.guardianMonitor || createGuardianMonitorFromEnv(env, {
+        database: env.DB,
+        // Explicit target wins; otherwise probe this process (port known after listen).
+        readyUrl: () => env.BARQ_API_HEALTH_URL || `http://127.0.0.1:${listeningPort}/health/ready`,
+        overrides: options.guardianOverrides
+      }))
+    : null;
+  const server = createNodeApiServer({ env, logger: options.logger || console, guardianMonitor });
   const port = Number(options.port ?? process.env.PORT ?? 8787);
   const host = options.host || process.env.HOST || "0.0.0.0";
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, resolve);
   });
+  listeningPort = server.address().port;
+  guardianMonitor?.start();
   const stopMaintenance = options.disableScheduler ? async () => {} : startScheduledMaintenance(env);
   if (env.RAILWAY_ENVIRONMENT_NAME === "preview") {
     void runPreviewStartupGuardianCheck(env, undefined, options.logger || console)
@@ -353,6 +392,7 @@ export async function startNodeApiServer(options = {}) {
     if (closing) return closing;
     closing = (async () => {
       await stopMaintenance();
+      await guardianMonitor?.stop();
       await new Promise(resolve => server.close(resolve));
       await server.barqDrainBackgroundTasks();
       try { await env.__databaseClient?.close?.(); } catch (error) {
