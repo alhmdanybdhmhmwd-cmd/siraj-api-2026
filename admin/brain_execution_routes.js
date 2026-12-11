@@ -224,13 +224,16 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
             await audit("brain.execution.patch_proposed", "brain_patch_proposal", proposalId,
               { runId, stepId, projectKey: result.patchProposal.projectKey,
                 fileCount: result.patchProposal.proposal.files.length });
+            result.patchProposalPersisted = true;
           } catch (error) {
             result = { ok: false, exitCode: null,
               summary: error?.message === "UNIQUE constraint failed: admin_brain_execution_patch_proposals.run_id, admin_brain_execution_patch_proposals.step_id"
                 ? "patch_proposal_already_exists" : "patch_proposal_persistence_failed" };
           }
         }
-        const ok = result?.ok === true && (result.exitCode === 0 || result.exitCode === undefined || result.exitCode === null);
+        const ok = result?.ok === true &&
+          (result.exitCode === 0 || result.exitCode === undefined || result.exitCode === null) &&
+          (body.value.tool !== "edit.propose" || result.patchProposalPersisted === true);
         const entry = { tool: tool.evidence, ok, summary: redactSecrets(result?.summary).slice(0, 3500),
           exitCode: Number.isInteger(result?.exitCode) ? result.exitCode : null };
         const evidence = [...step.evidence, entry];
