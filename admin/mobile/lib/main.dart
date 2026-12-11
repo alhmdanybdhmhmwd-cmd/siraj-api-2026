@@ -3345,18 +3345,18 @@ class _AdminHomePageState extends State<AdminHomePage>
         content += '\n\nالمصادر التي استند إليها:\n$refs';
       }
       if (!mounted) return;
+      final assistantMessage = <String, dynamic>{
+        'role': 'assistant',
+        'content': content,
+        if (data['execution'] is Map)
+          'execution': Map<String, dynamic>.from(data['execution'] as Map),
+      };
       setState(() {
         _activeBrainConversationId = id;
         if (_activeBrainConversationTitle == 'محادثة جديدة') {
           _activeBrainConversationTitle =
               prompt.length > 52 ? '${prompt.substring(0, 52)}…' : prompt;
         }
-        final assistantMessage = <String, dynamic>{
-          'role': 'assistant',
-          'content': content,
-          if (data['execution'] is Map)
-            'execution': Map<String, dynamic>.from(data['execution'] as Map),
-        };
         _activeBrainMessages.add(assistantMessage);
         _rememberBrainMessages(id);
         _lastBrainConversationsFetchAt = null;
@@ -3454,11 +3454,13 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (_brainDiagnoses.isEmpty && !_brainDiagnosesLoading) {
       await _loadBrainDiagnoses();
     }
-    final diagnosis = _brainDiagnoses.cast<Map<String, dynamic>?>().firstWhere(
-      (item) => item != null &&
-          ['diagnosed', 'repair_proposed'].contains(item['status']),
-      orElse: () => null,
-    );
+    Map<String, dynamic>? diagnosis;
+    for (final item in _brainDiagnoses) {
+      if (['diagnosed', 'repair_proposed'].contains(item['status'])) {
+        diagnosis = item;
+        break;
+      }
+    }
     if (diagnosis == null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
