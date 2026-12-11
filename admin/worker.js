@@ -3926,6 +3926,37 @@ async function handle(request, env) {
         if (tool === "test.unit") {
           return verifyBrainExecutionCi(fetch, token);
         }
+        if (tool === "edit.apply") {
+          const proposal = args.proposal;
+          const validated = validateGuardianRepairProposal(proposal, proposal?.projectKey);
+          if (!validated.ok) return { ok: false, reasonCode: validated.reasonCode || "guardian_repair_invalid_proposal" };
+          const safe = validated.value;
+          const branch = await createGuardianRepairBranch(
+            guardianGitHubEnv, safe.slug, safe.projectKey, safe.sourceCommit, fetch
+          );
+          if (!branch.ok) return { ok: false, reasonCode: branch.reasonCode || "guardian_repair_branch_failed" };
+          const committed = await commitGuardianRepair(guardianGitHubEnv, {
+            projectKey: safe.projectKey, slug: safe.slug,
+            expectedHeadSha: safe.sourceCommit, files: safe.files
+          }, fetch);
+          if (!committed.ok) return {
+            ok: false, reasonCode: committed.reasonCode || "guardian_repair_commit_failed",
+            branchName: branch.branch
+          };
+          const pullRequest = await openGuardianRepairPullRequest(
+            guardianGitHubEnv, safe.slug, safe.projectKey, fetch
+          );
+          if (!pullRequest.ok) return {
+            ok: false, reasonCode: pullRequest.reasonCode || "guardian_repair_draft_pr_failed",
+            branchName: branch.branch, commitSha: committed.commitSha || committed.sha || null
+          };
+          return {
+            ok: true, draft: true, branchName: branch.branch,
+            commitSha: committed.commitSha || committed.sha,
+            pullRequestNumber: pullRequest.number, pullRequestUrl: pullRequest.url,
+            merged: false, deployed: false
+          };
+        }
         if (tool === "edit.propose") {
           const diagnosis = await env.ADMIN_DB.prepare(
             "SELECT project_key, cause_code, summary, status FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
