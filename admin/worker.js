@@ -3917,7 +3917,47 @@ async function handle(request, env) {
     const executionResponse = await handleBrainExecutionRoute({
       request, url, db: env.ADMIN_DB, workspace, actor,
       respond: (data, status = 200) => response(data, status, allowedOrigin),
-      audit: (eventType, targetType, targetId, details) => audit(env, workspace, actor, eventType, targetType, targetId, details)
+      audit: (eventType, targetType, targetId, details) => audit(env, workspace, actor, eventType, targetType, targetId, details),
+      // Real, read-only GitHub tools. Mutating edits and test execution stay
+      // closed until a separately authenticated CI/patch runner is connected.
+      runner: async ({ tool, args }) => {
+        const token = guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN;
+        if (tool === "inspect.read_file") {
+          const result = await readGuardianGitHubFile(token, args.path);
+          return result.ok
+            ? { ok: true, summary: JSON.stringify({ path: result.path, revision: result.revision,
+                truncated: result.truncated, content: result.content }), exitCode: 0 }
+            : { ok: false, summary: result.reasonCode, exitCode: null };
+        }
+        if (tool === "inspect.list_files") {
+          if (!token || typeof token !== "string" || token.length < 20) {
+            return { ok: false, summary: "github_read_not_connected", exitCode: null };
+          }
+          const allowedRoot = /^(admin|android|api|src|test)(?:\/[A-Za-z0-9_.-]+)*$/.test(args.path);
+          if (!allowedRoot || args.path.split("/").some(part => !part || part === "." || part === "..")) {
+            return { ok: false, summary: "github_read_path_not_allowed", exitCode: null };
+          }
+          const endpoint = "https://api.github.com/repos/alhmdanybdhmhmwd-cmd/siraj-api-2026/contents/" +
+            args.path.split("/").map(encodeURIComponent).join("/") +
+            "?ref=feat%2Fbarq-admin-performance-smoothness-2026-12-10";
+          try {
+            const response = await fetch(endpoint, { headers: {
+              Authorization: "Bearer " + token, Accept: "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28"
+            } });
+            if (!response.ok) return { ok: false, summary: "github_list_unavailable", exitCode: null };
+            const entries = await response.json();
+            if (!Array.isArray(entries)) return { ok: false, summary: "github_list_invalid_response", exitCode: null };
+            const files = entries.filter(entry => entry && typeof entry.path === "string" &&
+              ["file", "dir"].includes(entry.type) && !/(^|\/)(?:\.git|\.github|node_modules|vendor|build|dist|secrets?|credentials?)(\/|$)/i.test(entry.path))
+              .slice(0, 30).map(entry => ({ path: entry.path, type: entry.type }));
+            return { ok: true, summary: JSON.stringify({ path: args.path, files }), exitCode: 0 };
+          } catch {
+            return { ok: false, summary: "github_list_network_unavailable", exitCode: null };
+          }
+        }
+        return { ok: false, summary: "tool_runner_not_connected", exitCode: null };
+      }
     });
     if (executionResponse) return executionResponse;
   }
