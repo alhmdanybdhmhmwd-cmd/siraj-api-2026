@@ -141,6 +141,19 @@ test("Guardian policy allows only read-only automatic actions", () => {
   }
 });
 
+test("BARQ Brain execution route wires only bounded read-only GitHub tools", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const routeStart = source.indexOf("handleBrainExecutionRoute({");
+  const routeEnd = source.indexOf("if (request.method === \"POST\" && url.pathname === \"/v1/brain/chat\")", routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart);
+  const wiring = source.slice(routeStart, routeEnd);
+  assert.match(wiring, /tool === "inspect\\.read_file"/);
+  assert.match(wiring, /readGuardianGitHubFile\\(token, args\\.path\\)/);
+  assert.match(wiring, /tool === "inspect\\.list_files"/);
+  assert.match(wiring, /tool_runner_not_connected/);
+  assert.doesNotMatch(wiring, /child_process|execSync|spawnSync|eval\\(/);
+});
+
 test("Brain chat provider defaults to Gemini and accepts only explicit Groq selection", () => {
   assert.deepEqual(validateBrainChatInput({ message: "hello" }), {
     ok: true,
