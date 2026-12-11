@@ -199,7 +199,7 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
           result = { ok: false, summary: error.message === "runner_timeout" ? "runner_timeout" : "runner_error", exitCode: null };
         }
         const ok = result?.ok === true && (result.exitCode === 0 || result.exitCode === undefined || result.exitCode === null);
-        const entry = { tool: tool.evidence, ok, summary: redactSecrets(result?.summary).slice(0, 500),
+        const entry = { tool: tool.evidence, ok, summary: redactSecrets(result?.summary).slice(0, 3500),
           exitCode: Number.isInteger(result?.exitCode) ? result.exitCode : null };
         const evidence = [...step.evidence, entry];
         let status = "failed", failure = entry.summary || "tool_failed";
