@@ -15,6 +15,8 @@ async function withStore(fn) {
   try {
     await client.execute("PRAGMA foreign_keys = ON");
     await client.executeMultiple(readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8"));
+    await client.execute("CREATE TABLE admin_brain_diagnoses (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, UNIQUE (id, workspace_id))");
+    await client.executeMultiple(readFileSync(new URL("./migrations/0026_brain_execution_patch_proposals.sql", import.meta.url), "utf8"));
     let n = 0;
     const store = createBrainExecutionStore(createLibsqlDatabaseProvider(client), { newId: () => "id" + ++n });
     await fn(store, client);
@@ -84,6 +86,34 @@ test("approval cannot be reused for a different step; step text is immutable; re
 test("migration is additive and independent of existing tables", () => {
   const sql = readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8");
   assert.doesNotMatch(sql, /\b(DROP|ALTER)\s+TABLE|REFERENCES\s+(users|messages|admin_brain_(conversations|messages)|admin_workspaces)\b/i);
+});
+
+test("patch proposals are persisted immutably and scoped to their workspace", async () => {
+  await withStore(async (store, client) => {
+    const plan = planRequest("اقرأ الملفات. عدّل الدالة");
+    const edit = allSteps(plan).find(step => step.kind === "edit");
+    const runId = await store.createRun({ workspaceId: "w1", plan, actor: "owner" });
+    const diagnosisId = "11111111-1111-4111-8111-111111111111";
+    await client.execute({ sql: "INSERT INTO admin_brain_diagnoses (id, workspace_id) VALUES (?, ?)",
+      args: [diagnosisId, "w1"] });
+    const proposal = { projectKey: "BARQ Admin", sourceCommit: "a".repeat(40),
+      slug: "fix-brain-route", files: [{ path: "admin/worker.js", content: "export const safe = true;" }] };
+    const proposalId = await store.createPatchProposal({ workspaceId: "w1", runId, stepId: edit.id,
+      diagnosisId, projectKey: proposal.projectKey, sourceCommit: proposal.sourceCommit,
+      proposalHash: "b".repeat(64), proposal, actor: "owner" });
+    const saved = await store.getRun(runId, "w1");
+    assert.equal(saved.patchProposals.length, 1);
+    assert.equal(saved.patchProposals[0].id, proposalId);
+    assert.equal(saved.patchProposals[0].proposal.files[0].content, "export const safe = true;");
+    assert.equal(await store.getRun(runId, "w2"), null);
+    await assert.rejects(() => client.execute({ sql: "UPDATE admin_brain_execution_patch_proposals SET proposal_hash = ? WHERE id = ?",
+      args: ["c".repeat(64), proposalId] }), /brain patch proposals are immutable/);
+    await assert.rejects(() => client.execute({ sql: "DELETE FROM admin_brain_execution_patch_proposals WHERE id = ?",
+      args: [proposalId] }), /brain patch proposals are immutable/);
+    await assert.rejects(() => store.createPatchProposal({ workspaceId: "w2", runId, stepId: edit.id,
+      diagnosisId, projectKey: proposal.projectKey, sourceCommit: proposal.sourceCommit,
+      proposalHash: "d".repeat(64), proposal, actor: "owner" }));
+  });
 });
 
 test("getApproval is workspace-scoped", async () => {
