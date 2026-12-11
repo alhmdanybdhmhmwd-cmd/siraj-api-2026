@@ -84,9 +84,14 @@ test("approval cannot be reused for a different step; step text is immutable; re
   });
 });
 
-test("migration is additive and independent of existing tables", () => {
-  const sql = readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8");
+test("execution and patch proposal migrations are additive and isolated", () => {
+  const sql = [
+    readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8"),
+    readFileSync(new URL("./migrations/0026_brain_execution_patch_proposals.sql", import.meta.url), "utf8")
+  ].join("\n");
   assert.doesNotMatch(sql, /\b(DROP|ALTER)\s+TABLE|REFERENCES\s+(users|messages|admin_brain_(conversations|messages)|admin_workspaces)\b/i);
+  assert.match(sql, /admin_brain_execution_patch_proposals_no_update/);
+  assert.match(sql, /admin_brain_execution_patch_proposals_no_delete/);
 });
 
 test("patch proposals are persisted immutably and scoped to their workspace", async () => {
