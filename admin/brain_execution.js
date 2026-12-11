@@ -13,7 +13,7 @@ const RULES = [
   { kind: "edit", risk: "medium", re: /(edit|modify|change|fix|implement|refactor|add|عدّل|عدل|غيّر|غير|أصلح|اصلح|نفّذ|نفذ|أضف|اضف)/i },
   { kind: "read", risk: "low", re: /(read|inspect|review|analy[sz]e|list|اقرأ|افحص|فحص|راجع|حلل|اعرض)/i }
 ];
-export const TEST_TOOL = /^(npm (run )?test|npm t|node --test|pytest|python3? -m (pytest|unittest)|vitest|jest|mocha|GitHub Actions tests)\\b/i;
+export const TEST_TOOL = /^(npm (run )?test|npm t|node --test|pytest|python3? -m (pytest|unittest)|vitest|jest|mocha|GitHub Actions tests)\b/i;
 
 const hashText = text => createHash("sha256").update(text).digest("hex");
 export const hashStepText = text => hashText(String(text));
