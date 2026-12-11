@@ -42,7 +42,12 @@ export function createBrainExecutionStore(db, { now = nowIso, newId = () => cryp
       if (!runRow) return null;
       const steps = (await db.prepare("SELECT * FROM admin_brain_execution_steps WHERE run_id = ? ORDER BY position").bind(runId).all()).results || [];
       const approvals = (await db.prepare("SELECT * FROM admin_brain_execution_approvals WHERE run_id = ? ORDER BY requested_at, id").bind(runId).all()).results || [];
-      const patchProposals = (await db.prepare("SELECT * FROM admin_brain_execution_patch_proposals WHERE run_id = ? ORDER BY created_at, id").bind(runId).all()).results || [];
+      const patchProposals = (await db.prepare(`SELECT p.*, d.status AS decision_status,
+        d.decided_by, d.decided_at, d.branch_name, d.commit_sha, d.pull_request_number,
+        d.pull_request_url, d.failure_code
+        FROM admin_brain_execution_patch_proposals p
+        LEFT JOIN admin_brain_execution_patch_decisions d ON d.proposal_id = p.id AND d.workspace_id = p.workspace_id
+        WHERE p.run_id = ? AND p.workspace_id = ? ORDER BY p.created_at, p.id`).bind(runId, workspaceId).all()).results || [];
       return { ...runRow, steps: steps.map(s => ({ ...s, evidence: JSON.parse(s.evidence_json) })), approvals,
         patchProposals: patchProposals.map(item => ({ ...item, proposal: JSON.parse(item.proposal_json) })) };
     },
@@ -77,6 +82,51 @@ export function createBrainExecutionStore(db, { now = nowIso, newId = () => cryp
         proposalHash, serialized, actor);
       return id;
     },
+    async getPatchProposal(proposalId, workspaceId) {
+      const row = await first(`SELECT p.*, d.status AS decision_status, d.decided_by, d.decided_at,
+        d.branch_name, d.commit_sha, d.pull_request_number, d.pull_request_url, d.failure_code
+        FROM admin_brain_execution_patch_proposals p
+        LEFT JOIN admin_brain_execution_patch_decisions d ON d.proposal_id = p.id AND d.workspace_id = p.workspace_id
+        WHERE p.id = ? AND p.workspace_id = ?`, proposalId, workspaceId);
+      return row ? { ...row, proposal: JSON.parse(row.proposal_json) } : null;
+    },
+
+    async decidePatchProposal({ proposalId, workspaceId, proposalHash, approve, actor }) {
+      if (typeof approve !== "boolean" || !actor || !/^[a-f0-9]{64}$/.test(proposalHash || "")) {
+        throw new TypeError("invalid_brain_patch_decision");
+      }
+      const proposal = await this.getPatchProposal(proposalId, workspaceId);
+      if (!proposal) throw new Error("patch_proposal_not_found");
+      if (proposal.proposal_hash !== proposalHash) throw new Error("patch_proposal_hash_mismatch");
+      if (proposal.decision_status) throw new Error("patch_proposal_already_decided");
+      const id = newId();
+      await run(`INSERT INTO admin_brain_execution_patch_decisions
+        (id, proposal_id, workspace_id, proposal_hash, status, decided_by)
+        VALUES (?, ?, ?, ?, ?, ?)`,
+        id, proposalId, workspaceId, proposalHash, approve ? "approved" : "rejected", actor);
+      return { id, status: approve ? "approved" : "rejected" };
+    },
+
+    async beginPatchApplication({ proposalId, workspaceId, proposalHash }) {
+      const result = await run(`UPDATE admin_brain_execution_patch_decisions
+        SET status = 'applying', apply_started_at = ?
+        WHERE proposal_id = ? AND workspace_id = ? AND proposal_hash = ? AND status = 'approved'`,
+        now(), proposalId, workspaceId, proposalHash);
+      return changes(result) === 1;
+    },
+
+    async finishPatchApplication({ proposalId, workspaceId, status, branchName = null,
+      commitSha = null, pullRequestNumber = null, pullRequestUrl = null, failureCode = null }) {
+      if (!["applied", "failed"].includes(status)) throw new TypeError("invalid_patch_application_status");
+      const result = await run(`UPDATE admin_brain_execution_patch_decisions
+        SET status = ?, applied_at = ?, branch_name = ?, commit_sha = ?,
+            pull_request_number = ?, pull_request_url = ?, failure_code = ?
+        WHERE proposal_id = ? AND workspace_id = ? AND status = 'applying'`,
+        status, now(), branchName, commitSha, pullRequestNumber, pullRequestUrl,
+        failureCode, proposalId, workspaceId);
+      if (changes(result) !== 1) throw new Error("patch_application_not_claimed");
+    },
+
     // Workspace-scoped approval lookup (joins the run so other workspaces never match).
     async getApproval(approvalId, workspaceId) {
       return await first(`SELECT a.* FROM admin_brain_execution_approvals a
