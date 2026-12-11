@@ -1,4 +1,5 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
+import { handleBrainExecutionRoute } from "./brain_execution_routes.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
 import { encryptRailwayProjectToken, decryptRailwayProjectToken } from "./railway_token_secrets.js";
@@ -8,7 +9,10 @@ import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "
 import { probeRailwayReadiness } from "./railway_ops.js";
 import { runRailwayOperation } from "./railway_management.js";
 import { classifyBrainRequest, buildBrainExecutionPlan, buildTaskResumeContext } from "./brain_reasoning.js";
+import { planRequest } from "./brain_execution.js";
+import { createBrainExecutionStore } from "./brain_execution_store.js";
 import { readGuardianGitHubFile, parseGuardianGitHubReadRequest } from "./guardian_github_read.js";
+import { verifyBrainExecutionCi } from "./brain_ci_runner.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -887,6 +891,24 @@ const KNOWLEDGE_TYPES = new Set([
   "api_contract", "test_report", "runbook", "launch_material"
 ]);
 
+/**
+ * Brain provider policy: Gemini is the primary provider and needs no VPN.
+ * Groq is optional, only when explicitly requested, with a visible warning.
+ * There is never a silent switch from one provider to the other.
+ */
+export function resolveBrainProviderPolicy(requested) {
+  if (requested == null || requested === "" || requested === "gemini") {
+    return { provider: "gemini", primary: true, requiresVpn: false, silentFallback: false, warning: null };
+  }
+  if (requested === "groq") {
+    return {
+      provider: "groq", primary: false, requiresVpn: "possible", silentFallback: false,
+      warning: "تم اختيار Groq صراحةً كمزود اختياري؛ قد يتطلب الاتصال به VPN. Gemini هو المزود الأساسي ولن يتم التحويل إليه أو منه تلقائيًا."
+    };
+  }
+  return null;
+}
+
 export function validateBrainChatInput(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { ok: false, error: "invalid_body" };
@@ -900,6 +922,8 @@ export function validateBrainChatInput(value) {
     return { ok: false, error: "invalid_brain_chat_input" };
   }
   const result = { message, conversationId: conversationId || null, provider };
+  const providerPolicy = resolveBrainProviderPolicy(provider);
+  if (providerPolicy?.warning) result.providerWarning = providerPolicy.warning;
   if (value.image != null) {
     const imageInput = validateVisionInput({ image: value.image, prompt: message, provider }, 4 * 1024 * 1024);
     if (!imageInput.ok) return imageInput;
@@ -3890,6 +3914,121 @@ async function handle(request, env) {
     return response({ conversations: rows.results || [] }, 200, allowedOrigin);
   }
 
+  if (url.pathname.startsWith("/v1/brain/execution/")) {
+    const executionResponse = await handleBrainExecutionRoute({
+      request, url, db: env.ADMIN_DB, workspace, actor,
+      respond: (data, status = 200) => response(data, status, allowedOrigin),
+      audit: (eventType, targetType, targetId, details) => audit(env, workspace, actor, eventType, targetType, targetId, details),
+      // Real, read-only GitHub tools. Mutating edits and test execution stay
+      // closed until a separately authenticated CI/patch runner is connected.
+      runner: async ({ tool, args }) => {
+        const token = guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN;
+        if (tool === "test.unit") {
+          return verifyBrainExecutionCi(fetch, token);
+        }
+        if (tool === "edit.apply") {
+          const proposal = args.proposal;
+          const validated = validateGuardianRepairProposal(proposal, proposal?.projectKey);
+          if (!validated.ok) return { ok: false, reasonCode: validated.reasonCode || "guardian_repair_invalid_proposal" };
+          const safe = validated.value;
+          const branch = await createGuardianRepairBranch(
+            guardianGitHubEnv, safe.slug, safe.projectKey, safe.sourceCommit, fetch
+          );
+          if (!branch.ok) return { ok: false, reasonCode: branch.reasonCode || "guardian_repair_branch_failed" };
+          const committed = await commitGuardianRepair(guardianGitHubEnv, {
+            projectKey: safe.projectKey, slug: safe.slug,
+            expectedHeadSha: safe.sourceCommit, files: safe.files
+          }, fetch);
+          if (!committed.ok) return {
+            ok: false, reasonCode: committed.reasonCode || "guardian_repair_commit_failed",
+            branchName: branch.branch
+          };
+          const pullRequest = await openGuardianRepairPullRequest(
+            guardianGitHubEnv, safe.slug, safe.projectKey, fetch
+          );
+          if (!pullRequest.ok) return {
+            ok: false, reasonCode: pullRequest.reasonCode || "guardian_repair_draft_pr_failed",
+            branchName: branch.branch, commitSha: committed.commitSha || committed.sha || null
+          };
+          return {
+            ok: true, draft: true, branchName: branch.branch,
+            commitSha: committed.commitSha || committed.sha,
+            pullRequestNumber: pullRequest.number, pullRequestUrl: pullRequest.url,
+            merged: false, deployed: false
+          };
+        }
+        if (tool === "edit.propose") {
+          const diagnosis = await env.ADMIN_DB.prepare(
+            "SELECT project_key, cause_code, summary, status FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
+          ).bind(args.diagnosisId, workspace).first();
+          if (!diagnosis) return { ok: false, exitCode: null, summary: "brain_diagnosis_not_found" };
+          if (!["diagnosed", "repair_proposed"].includes(diagnosis.status)) {
+            return { ok: false, exitCode: null, summary: "brain_diagnosis_not_ready" };
+          }
+          const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
+          const generated = await generateGuardianRepairProposal({
+            provider: getAdminAiProvider(env),
+            model,
+            diagnosis: { projectKey: diagnosis.project_key, causeCode: diagnosis.cause_code, summary: diagnosis.summary }
+          });
+          if (!generated.ok) {
+            return { ok: false, exitCode: null, summary: generated.reasonCode || "guardian_repair_proposal_unavailable" };
+          }
+          const proposalHash = await guardianRepairProposalHash(args.diagnosisId, generated.proposal);
+          return {
+            ok: true,
+            exitCode: 0,
+            summary: "owner_review_proposal_generated",
+            patchProposal: {
+              diagnosisId: args.diagnosisId,
+              projectKey: diagnosis.project_key,
+              sourceCommit: generated.proposal.sourceCommit,
+              proposalHash,
+              proposal: generated.proposal
+            }
+          };
+        }
+        if (tool === "inspect.read_file") {
+          const result = await readGuardianGitHubFile(token, args.path);
+          return result.ok
+            ? { ok: true, summary: JSON.stringify({ path: result.path, revision: result.revision,
+                truncated: result.truncated, content: result.content }), exitCode: 0 }
+            : { ok: false, summary: result.reasonCode, exitCode: null };
+        }
+        if (tool === "inspect.list_files") {
+          if (!token || typeof token !== "string" || token.length < 20) {
+            return { ok: false, summary: "github_read_not_connected", exitCode: null };
+          }
+          const allowedRoot = /^(admin|android|api|src|test)(?:\/[A-Za-z0-9_.-]+)*$/.test(args.path);
+          if (!allowedRoot || args.path.split("/").some(part => !part || part === "." || part === "..")) {
+            return { ok: false, summary: "github_read_path_not_allowed", exitCode: null };
+          }
+          const endpoint = "https://api.github.com/repos/alhmdanybdhmhmwd-cmd/siraj-api-2026/contents/" +
+            args.path.split("/").map(encodeURIComponent).join("/") +
+            "?ref=feat%2Fbarq-admin-performance-smoothness-2026-12-10";
+          try {
+            const response = await fetch(endpoint, { headers: {
+              Authorization: "Bearer " + token, Accept: "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28"
+            } });
+            if (!response.ok) return { ok: false, summary: "github_list_unavailable", exitCode: null };
+            const entries = await response.json();
+            if (!Array.isArray(entries)) return { ok: false, summary: "github_list_invalid_response", exitCode: null };
+            const files = entries.filter(entry => entry && typeof entry.path === "string" &&
+              ["file", "dir"].includes(entry.type) &&
+              !/(^|\/)(?:\.git|\.github|node_modules|vendor|build|dist|secrets?|credentials?)(\/|$)|(^|\/)(?:\.env(?:\..*)?|google-services\.json|[^/]*\.(?:keystore|jks))(?:$|\/)/i.test(entry.path))
+              .slice(0, 30).map(entry => ({ path: entry.path, type: entry.type }));
+            return { ok: true, summary: JSON.stringify({ path: args.path, files }), exitCode: 0 };
+          } catch {
+            return { ok: false, summary: "github_list_network_unavailable", exitCode: null };
+          }
+        }
+        return { ok: false, summary: "tool_runner_not_connected", exitCode: null };
+      }
+    });
+    if (executionResponse) return executionResponse;
+  }
+
   if (request.method === "POST" && url.pathname === "/v1/brain/chat") {
     const maxChatImageBytes = 4 * 1024 * 1024;
     const maxChatRequestBytes = Math.ceil(maxChatImageBytes * 4 / 3) + 16000;
@@ -4039,6 +4178,49 @@ async function handle(request, env) {
         : typeof generated === "string" ? generated.trim() : "";
       if (!answer) throw new Error("assistant_empty_result");
       const boundedAnswer = answer.slice(0, 12000);
+
+      // Persist a reviewable execution plan for non-trivial engineering requests.
+      // Planning is not execution: tools remain allowlisted and approval-gated.
+      let execution = null;
+      const brainIntent = classifyBrainRequest({ prompt: parsed.value.message }, workspaceInfo || {});
+      if (brainIntent.intent === "engineering" && brainIntent.complexity !== "simple" &&
+          brainIntent.executionAllowedByClassification) {
+        try {
+          const executionStore = createBrainExecutionStore(env.ADMIN_DB);
+          const executionPlan = planRequest(parsed.value.message, {
+            id: "plan-" + crypto.randomUUID().slice(0, 12)
+          });
+          const runId = await executionStore.createRun({
+            workspaceId: workspace,
+            plan: executionPlan,
+            actor: actor.subject
+          });
+          const savedRun = await executionStore.getRun(runId, workspace);
+          execution = {
+            status: "planned",
+            runId,
+            planId: executionPlan.id,
+            projectScope: brainIntent.projectScope,
+            steps: savedRun.steps.map(step => ({
+              id: step.step_id,
+              title: step.title,
+              kind: step.kind,
+              risk: step.risk,
+              requiresApproval: Boolean(step.requires_approval),
+              status: step.status
+            }))
+          };
+          await audit(env, workspace, actor, "brain.execution.planned_from_chat",
+            "execution_run", runId, { intent: brainIntent.intent, stepCount: savedRun.steps.length });
+        } catch (planError) {
+          execution = { status: "unavailable", reason: "execution_store_unavailable" };
+          console.warn("BARQ Brain chat plan creation unavailable", {
+            reason: /no such table/i.test(String(planError?.message || ""))
+              ? "migration_required" : "execution_plan_creation_failed"
+          });
+        }
+      }
+
       const sourceRefs = [
         ...buildKnowledgeSourceReferences(knowledge),
         ...(liveGitHubSource ? [{
@@ -4066,7 +4248,7 @@ async function handle(request, env) {
           imageAttached: Boolean(parsed.value.image),
           ...(parsed.value.image ? { imageBytes: parsed.value.imageBytes, imageMimeType: parsed.value.imageMimeType } : {})
         });
-      return response({ conversationId, answer: boundedAnswer, sources: sourceRefs }, 200, allowedOrigin);
+      return response({ conversationId, answer: boundedAnswer, sources: sourceRefs, ...(execution ? { execution } : {}) }, 200, allowedOrigin);
     } catch (error) {
       const errorCode = classifyAdminAiError(error);
       console.error("BARQ Brain chat request failed", {

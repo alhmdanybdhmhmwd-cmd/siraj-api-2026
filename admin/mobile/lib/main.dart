@@ -3345,17 +3345,26 @@ class _AdminHomePageState extends State<AdminHomePage>
         content += '\n\nالمصادر التي استند إليها:\n$refs';
       }
       if (!mounted) return;
+      final assistantMessage = <String, dynamic>{
+        'role': 'assistant',
+        'content': content,
+        if (data['execution'] is Map)
+          'execution': Map<String, dynamic>.from(data['execution'] as Map),
+      };
       setState(() {
         _activeBrainConversationId = id;
         if (_activeBrainConversationTitle == 'محادثة جديدة') {
           _activeBrainConversationTitle =
               prompt.length > 52 ? '${prompt.substring(0, 52)}…' : prompt;
         }
-        _activeBrainMessages.add({'role': 'assistant', 'content': content});
+        _activeBrainMessages.add(assistantMessage);
         _rememberBrainMessages(id);
         _lastBrainConversationsFetchAt = null;
       });
       _scrollBrainChatToBottom();
+      if (assistantMessage['execution'] is Map) {
+        await _refreshBrainExecution(assistantMessage);
+      }
       await _loadBrainConversations(force: true);
     } catch (error) {
       if (mounted) {
@@ -3367,6 +3376,385 @@ class _AdminHomePageState extends State<AdminHomePage>
     } finally {
       if (mounted) setState(() => _brainChatSending = false);
     }
+  }
+
+  Future<Map<String, dynamic>> _postBrainExecution(
+    String path,
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 95),
+  }) async {
+    Future<http.Response> submit() => _httpClient
+        .post(
+          Uri.parse(_base + path),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(timeout);
+    var response = await submit();
+    if (response.statusCode == 401 && await _refreshSession()) {
+      response = await submit();
+    }
+    final decoded = response.body.isEmpty
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+          (decoded['error'] ?? 'تعذر تنفيذ خطوة BARQ Brain').toString());
+    }
+    return decoded;
+  }
+
+  Future<void> _refreshBrainExecution(Map<String, dynamic> message) async {
+    final execution = message['execution'];
+    if (execution is! Map) return;
+    final runId = (execution['runId'] ?? '').toString();
+    if (runId.isEmpty) return;
+    final data = await _getJson('/v1/brain/execution/runs/$runId');
+    if (!mounted || data['run'] is! Map) return;
+    setState(() {
+      message['executionRun'] = Map<String, dynamic>.from(data['run'] as Map);
+    });
+  }
+
+  Future<void> _runBrainExecutionStep(
+    Map<String, dynamic> message,
+    String stepId,
+    String tool,
+    Map<String, dynamic> args,
+  ) async {
+    if (message['executionBusy'] == true) return;
+    final runId = ((message['execution'] as Map?)?['runId'] ?? '').toString();
+    if (runId.isEmpty) return;
+    setState(() => message['executionBusy'] = true);
+    try {
+      await _postBrainExecution(
+        '/v1/brain/execution/runs/$runId/steps/$stepId/execute',
+        {'tool': tool, 'args': args},
+      );
+      await _refreshBrainExecution(message);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم تسجيل نتيجة الخطوة والتحقق منها')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+      await _refreshBrainExecution(message);
+    } finally {
+      if (mounted) setState(() => message['executionBusy'] = false);
+    }
+  }
+
+  Future<void> _proposeBrainExecutionPatch(
+    Map<String, dynamic> message,
+    String stepId,
+  ) async {
+    if (_brainDiagnoses.isEmpty && !_brainDiagnosesLoading) {
+      await _loadBrainDiagnoses();
+    }
+    final execution = message['execution'] as Map? ?? const {};
+    final projectScope = (execution['projectScope'] ?? 'BARQ_ADMIN').toString();
+    if (projectScope == 'BOTH') {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'قسّم طلب المشروعين إلى خطتين منفصلتين حتى لا تختلط ملفات BARQ وBARQ Admin')),
+        );
+      }
+      return;
+    }
+    final expectedProject = projectScope == 'BARQ' ? 'BARQ' : 'BARQ Admin';
+    Map<String, dynamic>? diagnosis;
+    for (final item in _brainDiagnoses) {
+      if (item['project_key'] == expectedProject &&
+          ['diagnosed', 'repair_proposed'].contains(item['status'])) {
+        diagnosis = item;
+        break;
+      }
+    }
+    if (diagnosis == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('أنشئ تشخيصًا موثقًا أولًا من قسم تشخيص BARQ Brain')),
+      );
+      setState(() => _tab = 10);
+      return;
+    }
+    await _runBrainExecutionStep(
+      message,
+      stepId,
+      'edit.propose',
+      {'diagnosisId': diagnosis['id'].toString()},
+    );
+  }
+
+  Future<void> _decideBrainPatch(
+    Map<String, dynamic> message,
+    Map<String, dynamic> proposal,
+    bool approve,
+  ) async {
+    final proposalId = (proposal['id'] ?? '').toString();
+    final proposalHash = (proposal['proposalHash'] ?? '').toString();
+    if (proposalId.isEmpty || proposalHash.isEmpty) return;
+    try {
+      await _postBrainExecution(
+        '/v1/brain/execution/patch-proposals/$proposalId/decision',
+        {'approve': approve, 'proposalHash': proposalHash},
+      );
+      await _refreshBrainExecution(message);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Future<void> _applyBrainPatch(
+    Map<String, dynamic> message,
+    Map<String, dynamic> proposal,
+  ) async {
+    final proposalId = (proposal['id'] ?? '').toString();
+    final proposalHash = (proposal['proposalHash'] ?? '').toString();
+    if (proposalId.isEmpty || proposalHash.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تأكيد تطبيق الإصلاح'),
+        content: const Text(
+          'سيُنشئ BARQ Brain فرع إصلاح ويرفع التعديل إلى طلب مراجعة Draft في GitHub. لن يدمج التعديل ولن ينشره على الإنتاج.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('أوافق على إنشاء طلب المراجعة'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final result = await _postBrainExecution(
+        '/v1/brain/execution/patch-proposals/$proposalId/apply',
+        {'proposalHash': proposalHash},
+      );
+      await _refreshBrainExecution(message);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(
+                  'تم إنشاء طلب مراجعة Draft رقم ${result['pullRequestNumber']}')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+      await _refreshBrainExecution(message);
+    }
+  }
+
+  Widget _brainExecutionCard(Map<String, dynamic> message) {
+    final execution = message['execution'];
+    if (execution is! Map) return const SizedBox.shrink();
+    final runId = (execution['runId'] ?? '').toString();
+    final run = message['executionRun'] is Map
+        ? Map<String, dynamic>.from(message['executionRun'] as Map)
+        : <String, dynamic>{};
+    final rawSteps =
+        (run['steps'] as List?) ?? (execution['steps'] as List?) ?? const [];
+    final steps = rawSteps
+        .whereType<Map>()
+        .map((step) => Map<String, dynamic>.from(step))
+        .toList();
+    final proposals = (run['patchProposals'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final busy = message['executionBusy'] == true;
+    String statusLabel(String value) => switch (value) {
+          'completed' => 'مكتمل بدليل',
+          'failed' => 'فشل',
+          'blocked' => 'موقوف',
+          'in_progress' => 'قيد التنفيذ',
+          _ => 'بانتظار التنفيذ',
+        };
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      color: const Color(0xFF18263B),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(children: [
+              Icon(Icons.account_tree_outlined, color: _blue, size: 19),
+              SizedBox(width: 7),
+              Expanded(
+                  child: Text('خطة BARQ Brain التنفيذية',
+                      style: TextStyle(fontWeight: FontWeight.w800))),
+            ]),
+            const SizedBox(height: 5),
+            Text('رقم الخطة: ${runId.isEmpty ? 'غير متاح' : runId}',
+                style: const TextStyle(color: Colors.white60, fontSize: 10)),
+            if (execution['status'] == 'unavailable')
+              const Text('تعذر حفظ خطة التنفيذ؛ لم يبدأ أي تعديل.'),
+            ...steps.map((step) {
+              final stepId = (step['id'] ?? '').toString();
+              final kind = (step['kind'] ?? '').toString();
+              final status = (step['status'] ?? 'pending').toString();
+              final title = (step['title'] ?? '').toString();
+              final canRun = status == 'pending' || status == 'failed';
+              return Padding(
+                padding: const EdgeInsets.only(top: 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('$stepId · $title',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w600)),
+                    Text(
+                        '${statusLabel(status)} · ${step['risk'] ?? 'غير محدد'}',
+                        style: const TextStyle(
+                            color: Colors.white54, fontSize: 10)),
+                    if (canRun && !busy && kind == 'read')
+                      Wrap(spacing: 6, children: [
+                        if ((execution['projectScope'] ?? 'BARQ_ADMIN') !=
+                            'BARQ')
+                          TextButton(
+                            onPressed: () => _runBrainExecutionStep(
+                                message,
+                                stepId,
+                                'inspect.list_files',
+                                {'path': 'admin'}),
+                            child: const Text('افحص ملفات Admin'),
+                          ),
+                        if ((execution['projectScope'] ?? 'BARQ_ADMIN') !=
+                            'BARQ_ADMIN')
+                          TextButton(
+                            onPressed: () => _runBrainExecutionStep(
+                                message,
+                                stepId,
+                                'inspect.list_files',
+                                {'path': 'android'}),
+                            child: const Text('افحص ملفات BARQ'),
+                          ),
+                      ]),
+                    if (canRun && !busy && kind == 'test')
+                      TextButton.icon(
+                        onPressed: () => _runBrainExecutionStep(
+                            message, stepId, 'test.unit', const {}),
+                        icon: const Icon(Icons.science_outlined, size: 17),
+                        label: const Text('تحقق من اختبارات GitHub'),
+                      ),
+                    if (canRun && !busy && kind == 'edit')
+                      TextButton.icon(
+                        onPressed: () =>
+                            _proposeBrainExecutionPatch(message, stepId),
+                        icon: const Icon(Icons.build_outlined, size: 17),
+                        label: const Text('أنشئ مقترح إصلاح للمراجعة'),
+                      ),
+                    if (step['requiresApproval'] == true &&
+                        status != 'completed')
+                      const Text('هذه الخطوة تتطلب موافقة المالك قبل التنفيذ.',
+                          style: TextStyle(color: _gold, fontSize: 11)),
+                  ],
+                ),
+              );
+            }),
+            if (busy) const LinearProgressIndicator(minHeight: 2),
+            if (proposals.isNotEmpty) ...[
+              const Divider(color: Colors.white24, height: 22),
+              const Text('مقترحات الإصلاح المحفوظة',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+              ...proposals.map((proposal) {
+                final files =
+                    (proposal['proposal'] as Map?)?['files'] as List? ??
+                        const [];
+                final decision =
+                    (proposal['decisionStatus'] ?? 'pending').toString();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          'الحالة: $decision · ${proposal['proposalHash'] ?? ''}',
+                          style: const TextStyle(
+                              color: Colors.white60, fontSize: 10)),
+                      ...files.whereType<Map>().map((file) {
+                        final content = (file['content'] ?? '').toString();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text((file['path'] ?? '').toString(),
+                                    style: const TextStyle(
+                                        color: _blue,
+                                        fontWeight: FontWeight.w700)),
+                                SelectableText(
+                                    content.length > 1200
+                                        ? '${content.substring(0, 1200)}…'
+                                        : content,
+                                    style: const TextStyle(
+                                        fontSize: 10, height: 1.4)),
+                              ]),
+                        );
+                      }),
+                      if (decision == 'pending')
+                        Wrap(spacing: 6, children: [
+                          FilledButton(
+                            onPressed: () =>
+                                _decideBrainPatch(message, proposal, true),
+                            child: const Text('أوافق على هذا المقترح'),
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                _decideBrainPatch(message, proposal, false),
+                            child: const Text('أرفض'),
+                          ),
+                        ]),
+                      if (decision == 'approved')
+                        FilledButton.icon(
+                          onPressed: () => _applyBrainPatch(message, proposal),
+                          icon: const Icon(Icons.call_made, size: 17),
+                          label: const Text('طبّق وافتح طلب مراجعة Draft'),
+                        ),
+                      if (decision == 'applied')
+                        SelectableText(
+                            'طلب المراجعة: ${proposal['pullRequestUrl'] ?? ''}',
+                            style: const TextStyle(color: _blue, fontSize: 11)),
+                      if (decision == 'failed')
+                        Text(
+                            'تعذر التطبيق: ${proposal['failureCode'] ?? 'خطأ غير محدد'}',
+                            style: const TextStyle(
+                                color: Color(0xFFFFA0A0), fontSize: 11)),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _brainConversationsView() => ListView(
@@ -3607,6 +3995,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           : Colors.white,
                                     ),
                                   ),
+                                  if (item['execution'] is Map)
+                                    _brainExecutionCard(item),
                                 ],
                               ),
                             ),

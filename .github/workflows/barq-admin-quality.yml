@@ -40,6 +40,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # Node-side Admin tests import the shared @libsql/client dependency
+      # declared by the repository root package.json. Install it at the root
+      # so tests under admin/ resolve it through Node's parent lookup.
+      - name: Install repository Node dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
       - name: Check Worker syntax
         working-directory: admin
         run: npm run check
@@ -80,6 +85,9 @@ jobs:
           db.executescript(Path("admin/migrations/0022_guardian_github_device_authorization.sql").read_text())
           db.executescript(Path("admin/migrations/0023_railway_project_credentials.sql").read_text())
           db.executescript(Path("admin/migrations/0024_task_project_ownership.sql").read_text())
+          db.executescript(Path("admin/migrations/0025_brain_execution_state.sql").read_text())
+          db.executescript(Path("admin/migrations/0026_brain_execution_patch_proposals.sql").read_text())
+          db.executescript(Path("admin/migrations/0027_brain_execution_patch_decisions.sql").read_text())
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
           names = {row[0] for row in db.execute(
               "SELECT name FROM sqlite_master WHERE type IN ('table','trigger')"
@@ -89,7 +97,7 @@ jobs:
               "admin_approvals", "admin_audit_events", "admin_project_knowledge",
               "admin_audit_no_update", "admin_audit_no_delete", "admin_owner_devices",
               "admin_owner_sessions", "admin_oidc_nonce_uses", "admin_auth_rate_limits",
-              "admin_owner_refresh_token_history", "admin_brain_conversations", "admin_brain_messages", "admin_owner_activation_codes", "admin_launch_readiness_items", "admin_campaign_drafts", "admin_growth_feedback", "admin_growth_experiments", "admin_platform_observations", "admin_platform_observations_no_update", "admin_platform_observations_no_delete", "admin_platform_incidents", "admin_platform_incident_events", "admin_platform_incident_events_no_update", "admin_platform_incident_events_no_delete", "admin_platform_ci_runs", "admin_brain_diagnoses", "admin_brain_diagnosis_evidence", "admin_brain_repair_plans", "admin_brain_repair_events", "admin_platform_schedule_settings", "admin_platform_schedule_runs", "admin_platform_schedule_runs_no_delete", "admin_brain_task_cards", "admin_ai_provider_credentials", "admin_brain_diagnosis_evidence_no_update", "admin_brain_diagnosis_evidence_no_delete", "admin_brain_repair_events_no_update", "admin_brain_repair_events_no_delete"
+              "admin_owner_refresh_token_history", "admin_brain_conversations", "admin_brain_messages", "admin_owner_activation_codes", "admin_launch_readiness_items", "admin_campaign_drafts", "admin_growth_feedback", "admin_growth_experiments", "admin_platform_observations", "admin_platform_observations_no_update", "admin_platform_observations_no_delete", "admin_platform_incidents", "admin_platform_incident_events", "admin_platform_incident_events_no_update", "admin_platform_incident_events_no_delete", "admin_platform_ci_runs", "admin_brain_diagnoses", "admin_brain_diagnosis_evidence", "admin_brain_repair_plans", "admin_brain_repair_events", "admin_platform_schedule_settings", "admin_platform_schedule_runs", "admin_platform_schedule_runs_no_delete", "admin_brain_task_cards", "admin_ai_provider_credentials", "admin_brain_diagnosis_evidence_no_update", "admin_brain_diagnosis_evidence_no_delete", "admin_brain_repair_events_no_update", "admin_brain_repair_events_no_delete", "admin_brain_execution_runs", "admin_brain_execution_steps", "admin_brain_execution_approvals", "admin_brain_execution_patch_proposals", "admin_brain_execution_patch_proposals_no_update", "admin_brain_execution_patch_proposals_no_delete", "admin_brain_execution_patch_decisions", "admin_brain_execution_patch_decisions_transition_guard", "admin_brain_execution_patch_decisions_no_delete"
           }
           missing = required - names
           assert not missing, f"Missing schema objects: {sorted(missing)}"
@@ -682,4 +690,22 @@ jobs:
 
       - name: Compile Android debug Kotlin sources without packaging an APK
         working-directory: admin/mobile/android
-        run: bash gradlew :app:compileDebugKotlin --no-daemon --console=plain
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if bash gradlew :app:compileDebugKotlin --no-daemon --console=plain 2>&1 | tee /tmp/barq-admin-kotlin-gradle.log; then
+              exit 0
+            fi
+            if ! grep -Eqi 'status code 429|HTTP 429|Too Many Requests' /tmp/barq-admin-kotlin-gradle.log; then
+              echo "Android Kotlin compilation failed for a non-rate-limit reason." >&2
+              exit 1
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Maven Central rate-limited Kotlin dependency resolution; retrying (attempt $((attempt + 1))/3)."
+              sleep 30
+            fi
+          done
+          echo "Android Kotlin compilation remained blocked by Maven Central rate limiting." >&2
+          exit 1
