@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
@@ -98,9 +99,10 @@ test("patch proposals are persisted immutably and scoped to their workspace", as
       args: [diagnosisId, "w1"] });
     const proposal = { projectKey: "BARQ Admin", sourceCommit: "a".repeat(40),
       slug: "fix-brain-route", files: [{ path: "admin/worker.js", content: "export const safe = true;" }] };
+    const proposalHash = createHash("sha256").update(JSON.stringify({ diagnosisId, proposal })).digest("hex");
     const proposalId = await store.createPatchProposal({ workspaceId: "w1", runId, stepId: edit.id,
       diagnosisId, projectKey: proposal.projectKey, sourceCommit: proposal.sourceCommit,
-      proposalHash: "b".repeat(64), proposal, actor: "owner" });
+      proposalHash, proposal, actor: "owner" });
     const saved = await store.getRun(runId, "w1");
     assert.equal(saved.patchProposals.length, 1);
     assert.equal(saved.patchProposals[0].id, proposalId);
