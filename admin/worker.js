@@ -4200,6 +4200,7 @@ async function handle(request, env) {
             status: "planned",
             runId,
             planId: executionPlan.id,
+            projectScope: brainIntent.projectScope,
             steps: savedRun.steps.map(step => ({
               id: step.step_id,
               title: step.title,
