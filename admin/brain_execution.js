@@ -11,7 +11,7 @@ const RULES = [
   { kind: "database", risk: "high", re: /(database|migration|schema|sql|قاعدة بيانات|قاعدة البيانات|ترحيل)/i },
   { kind: "test", risk: "low", re: /(test|اختبر|اختبار|اختبارات)/i },
   { kind: "edit", risk: "medium", re: /(edit|modify|change|fix|implement|refactor|add|عدّل|عدل|غيّر|غير|أصلح|اصلح|نفّذ|نفذ|أضف|اضف)/i },
-  { kind: "read", risk: "low", re: /(read|inspect|review|analy[sz]e|list|اقرأ|افحص|راجع|حلل|اعرض)/i }
+  { kind: "read", risk: "low", re: /(read|inspect|review|analy[sz]e|list|اقرأ|افحص|فحص|راجع|حلل|اعرض)/i }
 ];
 export const TEST_TOOL = /^(npm (run )?test|npm t|node --test|pytest|python3? -m (pytest|unittest)|vitest|jest|mocha)\b/i;
 
