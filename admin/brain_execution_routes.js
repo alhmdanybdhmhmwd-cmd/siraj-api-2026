@@ -9,6 +9,7 @@ import { createBrainExecutionStore } from "./brain_execution_store.js";
 export const MAX_EXEC_BODY_BYTES = 16 * 1024;
 export const MAX_REQUEST_CHARS = 4000;
 export const RUNNER_TIMEOUT_MS = 10_000;
+export const PATCH_RUNNER_TIMEOUT_MS = 90_000;
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 const STEP = /^s\d{1,3}$/;
 const encoder = new TextEncoder();
@@ -149,7 +150,7 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
           result = await withTimeout(Promise.resolve(runner({
             tool: "edit.apply", args: { proposalId: parts[1], proposal: proposal.proposal },
             step: { id: proposal.step_id, kind: "edit" }
-          })), RUNNER_TIMEOUT_MS);
+          })), PATCH_RUNNER_TIMEOUT_MS);
         } catch (error) {
           result = { ok: false, reasonCode: error?.message === "runner_timeout" ? "patch_apply_timeout" : "patch_apply_runner_error" };
         }
