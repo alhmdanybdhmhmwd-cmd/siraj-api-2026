@@ -3379,7 +3379,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   Future<Map<String, dynamic>> _postBrainExecution(
-    String path, Map<String, dynamic> body, {
+    String path,
+    Map<String, dynamic> body, {
     Duration timeout = const Duration(seconds: 95),
   }) async {
     Future<http.Response> submit() => _httpClient
@@ -3397,7 +3398,8 @@ class _AdminHomePageState extends State<AdminHomePage>
         ? <String, dynamic>{}
         : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception((decoded['error'] ?? 'تعذر تنفيذ خطوة BARQ Brain').toString());
+      throw Exception(
+          (decoded['error'] ?? 'تعذر تنفيذ خطوة BARQ Brain').toString());
     }
     return decoded;
   }
@@ -3438,7 +3440,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
         );
       }
       await _refreshBrainExecution(message);
@@ -3476,7 +3479,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (diagnosis == null) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أنشئ تشخيصًا موثقًا أولًا من قسم تشخيص BARQ Brain')),
+        const SnackBar(
+            content: Text('أنشئ تشخيصًا موثقًا أولًا من قسم تشخيص BARQ Brain')),
       );
       setState(() => _tab = 10);
       return;
@@ -3547,7 +3551,9 @@ class _AdminHomePageState extends State<AdminHomePage>
       await _refreshBrainExecution(message);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تم إنشاء طلب مراجعة Draft رقم ${result['pullRequestNumber']}')),
+          SnackBar(
+              content: Text(
+                  'تم إنشاء طلب مراجعة Draft رقم ${result['pullRequestNumber']}')),
         );
       }
     } catch (error) {
@@ -3567,19 +3573,24 @@ class _AdminHomePageState extends State<AdminHomePage>
     final run = message['executionRun'] is Map
         ? Map<String, dynamic>.from(message['executionRun'] as Map)
         : <String, dynamic>{};
-    final rawSteps = (run['steps'] as List?) ?? (execution['steps'] as List?) ?? const [];
-    final steps = rawSteps.whereType<Map>()
-        .map((step) => Map<String, dynamic>.from(step)).toList();
+    final rawSteps =
+        (run['steps'] as List?) ?? (execution['steps'] as List?) ?? const [];
+    final steps = rawSteps
+        .whereType<Map>()
+        .map((step) => Map<String, dynamic>.from(step))
+        .toList();
     final proposals = (run['patchProposals'] as List? ?? const [])
-        .whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
     final busy = message['executionBusy'] == true;
     String statusLabel(String value) => switch (value) {
-      'completed' => 'مكتمل بدليل',
-      'failed' => 'فشل',
-      'blocked' => 'موقوف',
-      'in_progress' => 'قيد التنفيذ',
-      _ => 'بانتظار التنفيذ',
-    };
+          'completed' => 'مكتمل بدليل',
+          'failed' => 'فشل',
+          'blocked' => 'موقوف',
+          'in_progress' => 'قيد التنفيذ',
+          _ => 'بانتظار التنفيذ',
+        };
     return Card(
       margin: const EdgeInsets.only(top: 12),
       color: const Color(0xFF18263B),
@@ -3591,8 +3602,9 @@ class _AdminHomePageState extends State<AdminHomePage>
             const Row(children: [
               Icon(Icons.account_tree_outlined, color: _blue, size: 19),
               SizedBox(width: 7),
-              Expanded(child: Text('خطة BARQ Brain التنفيذية',
-                  style: TextStyle(fontWeight: FontWeight.w800))),
+              Expanded(
+                  child: Text('خطة BARQ Brain التنفيذية',
+                      style: TextStyle(fontWeight: FontWeight.w800))),
             ]),
             const SizedBox(height: 5),
             Text('رقم الخطة: ${runId.isEmpty ? 'غير متاح' : runId}',
@@ -3611,9 +3623,12 @@ class _AdminHomePageState extends State<AdminHomePage>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('$stepId · $title',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                    Text('${statusLabel(status)} · ${step['risk'] ?? 'غير محدد'}',
-                        style: const TextStyle(color: Colors.white54, fontSize: 10)),
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w600)),
+                    Text(
+                        '${statusLabel(status)} · ${step['risk'] ?? 'غير محدد'}',
+                        style: const TextStyle(
+                            color: Colors.white54, fontSize: 10)),
                     if (canRun && !busy && kind == 'read')
                       Wrap(spacing: 6, children: [
                         if ((execution['projectScope'] ?? 'BARQ_ADMIN') != 'BARQ')
@@ -3632,17 +3647,19 @@ class _AdminHomePageState extends State<AdminHomePage>
                     if (canRun && !busy && kind == 'test')
                       TextButton.icon(
                         onPressed: () => _runBrainExecutionStep(
-                          message, stepId, 'test.unit', const {}),
+                            message, stepId, 'test.unit', const {}),
                         icon: const Icon(Icons.science_outlined, size: 17),
                         label: const Text('تحقق من اختبارات GitHub'),
                       ),
                     if (canRun && !busy && kind == 'edit')
                       TextButton.icon(
-                        onPressed: () => _proposeBrainExecutionPatch(message, stepId),
+                        onPressed: () =>
+                            _proposeBrainExecutionPatch(message, stepId),
                         icon: const Icon(Icons.build_outlined, size: 17),
                         label: const Text('أنشئ مقترح إصلاح للمراجعة'),
                       ),
-                    if (step['requiresApproval'] == true && status != 'completed')
+                    if (step['requiresApproval'] == true &&
+                        status != 'completed')
                       const Text('هذه الخطوة تتطلب موافقة المالك قبل التنفيذ.',
                           style: TextStyle(color: _gold, fontSize: 11)),
                   ],
@@ -3655,36 +3672,50 @@ class _AdminHomePageState extends State<AdminHomePage>
               const Text('مقترحات الإصلاح المحفوظة',
                   style: TextStyle(fontWeight: FontWeight.w800)),
               ...proposals.map((proposal) {
-                final files = (proposal['proposal'] as Map?)?['files'] as List? ?? const [];
-                final decision = (proposal['decisionStatus'] ?? 'pending').toString();
+                final files =
+                    (proposal['proposal'] as Map?)?['files'] as List? ??
+                        const [];
+                final decision =
+                    (proposal['decisionStatus'] ?? 'pending').toString();
                 return Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('الحالة: $decision · ${proposal['proposalHash'] ?? ''}',
-                          style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                      Text(
+                          'الحالة: $decision · ${proposal['proposalHash'] ?? ''}',
+                          style: const TextStyle(
+                              color: Colors.white60, fontSize: 10)),
                       ...files.whereType<Map>().map((file) {
                         final content = (file['content'] ?? '').toString();
                         return Padding(
                           padding: const EdgeInsets.only(top: 5),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text((file['path'] ?? '').toString(),
-                                style: const TextStyle(color: _blue, fontWeight: FontWeight.w700)),
-                            SelectableText(content.length > 1200
-                                ? '${content.substring(0, 1200)}…' : content,
-                                style: const TextStyle(fontSize: 10, height: 1.4)),
-                          ]),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text((file['path'] ?? '').toString(),
+                                    style: const TextStyle(
+                                        color: _blue,
+                                        fontWeight: FontWeight.w700)),
+                                SelectableText(
+                                    content.length > 1200
+                                        ? '${content.substring(0, 1200)}…'
+                                        : content,
+                                    style: const TextStyle(
+                                        fontSize: 10, height: 1.4)),
+                              ]),
                         );
                       }),
                       if (decision == 'pending')
                         Wrap(spacing: 6, children: [
                           FilledButton(
-                            onPressed: () => _decideBrainPatch(message, proposal, true),
+                            onPressed: () =>
+                                _decideBrainPatch(message, proposal, true),
                             child: const Text('أوافق على هذا المقترح'),
                           ),
                           TextButton(
-                            onPressed: () => _decideBrainPatch(message, proposal, false),
+                            onPressed: () =>
+                                _decideBrainPatch(message, proposal, false),
                             child: const Text('أرفض'),
                           ),
                         ]),
@@ -3695,11 +3726,14 @@ class _AdminHomePageState extends State<AdminHomePage>
                           label: const Text('طبّق وافتح طلب مراجعة Draft'),
                         ),
                       if (decision == 'applied')
-                        SelectableText('طلب المراجعة: ${proposal['pullRequestUrl'] ?? ''}',
+                        SelectableText(
+                            'طلب المراجعة: ${proposal['pullRequestUrl'] ?? ''}',
                             style: const TextStyle(color: _blue, fontSize: 11)),
                       if (decision == 'failed')
-                        Text('تعذر التطبيق: ${proposal['failureCode'] ?? 'خطأ غير محدد'}',
-                            style: const TextStyle(color: Color(0xFFFFA0A0), fontSize: 11)),
+                        Text(
+                            'تعذر التطبيق: ${proposal['failureCode'] ?? 'خطأ غير محدد'}',
+                            style: const TextStyle(
+                                color: Color(0xFFFFA0A0), fontSize: 11)),
                     ],
                   ),
                 );
