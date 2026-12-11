@@ -79,7 +79,7 @@ test("multi-step success needs evidence; steps run in order; test step needs tes
     assert.equal((await ex("s2", "inspect.read_file", { path: "a.js" })).data.error, "prerequisite_incomplete");
     assert.equal((await ex("s1", "inspect.read_file", { path: "a.js" })).status, 200);
     assert.equal((await ex("s1", "inspect.read_file", { path: "a.js" })).data.error, "step_already_completed");
-    assert.equal((await ex("s2", "edit.propose", { path: "a.js" })).data.error, "tool_not_allowed_for_step");
+    assert.equal((await ex("s2", "edit.propose", { diagnosisId: "11111111-1111-4111-8111-111111111111" })).data.error, "tool_not_allowed_for_step");
     assert.equal((await ex("s2", "inspect.read_file", { path: "a.js" })).status, 200);
     assert.equal((await ex("s3", "test.unit")).status, 200);
     const last = await ex("s4", "test.unit");
