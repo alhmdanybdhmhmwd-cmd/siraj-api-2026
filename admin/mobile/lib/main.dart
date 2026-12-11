@@ -3462,7 +3462,9 @@ class _AdminHomePageState extends State<AdminHomePage>
     if (projectScope == 'BOTH') {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('قسّم طلب المشروعين إلى خطتين منفصلتين حتى لا تختلط ملفات BARQ وBARQ Admin')),
+          const SnackBar(
+              content: Text(
+                  'قسّم طلب المشروعين إلى خطتين منفصلتين حتى لا تختلط ملفات BARQ وBARQ Admin')),
         );
       }
       return;
@@ -3510,7 +3512,8 @@ class _AdminHomePageState extends State<AdminHomePage>
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
         );
       }
     }
@@ -3631,16 +3634,24 @@ class _AdminHomePageState extends State<AdminHomePage>
                             color: Colors.white54, fontSize: 10)),
                     if (canRun && !busy && kind == 'read')
                       Wrap(spacing: 6, children: [
-                        if ((execution['projectScope'] ?? 'BARQ_ADMIN') != 'BARQ')
+                        if ((execution['projectScope'] ?? 'BARQ_ADMIN') !=
+                            'BARQ')
                           TextButton(
                             onPressed: () => _runBrainExecutionStep(
-                              message, stepId, 'inspect.list_files', {'path': 'admin'}),
+                                message,
+                                stepId,
+                                'inspect.list_files',
+                                {'path': 'admin'}),
                             child: const Text('افحص ملفات Admin'),
                           ),
-                        if ((execution['projectScope'] ?? 'BARQ_ADMIN') != 'BARQ_ADMIN')
+                        if ((execution['projectScope'] ?? 'BARQ_ADMIN') !=
+                            'BARQ_ADMIN')
                           TextButton(
                             onPressed: () => _runBrainExecutionStep(
-                              message, stepId, 'inspect.list_files', {'path': 'android'}),
+                                message,
+                                stepId,
+                                'inspect.list_files',
+                                {'path': 'android'}),
                             child: const Text('افحص ملفات BARQ'),
                           ),
                       ]),
@@ -8023,3 +8034,4 @@ class _AdminHomePageState extends State<AdminHomePage>
         ),
       );
 }
+
