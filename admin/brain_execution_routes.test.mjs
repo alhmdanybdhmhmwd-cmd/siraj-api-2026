@@ -38,6 +38,24 @@ test("plan is saved and restored (Arabic request)", async () => {
   });
 });
 
+test("injected read-only runner returns bounded file evidence and cannot claim a failed read", async () => {
+  const calls = [];
+  const runner = async input => {
+    calls.push(input);
+    return input.args.path === "admin/worker.js"
+      ? { ok: true, exitCode: 0, summary: "admin/worker.js: export default worker" }
+      : { ok: false, exitCode: null, summary: "github_read_not_connected" };
+  };
+  await withApi(async call => {
+    const { data } = await call("POST", "/v1/brain/execution/plan", { request: "اقرأ ملف worker" });
+    const base = `/v1/brain/execution/runs/${data.run.id}/steps/s1/execute`;
+    const ok = await call("POST", base, { tool: "inspect.read_file", args: { path: "admin/worker.js" } });
+    assert.equal(ok.status, 200);
+    assert.match(ok.data.step.evidence[0].summary, /export default worker/);
+    assert.deepEqual(calls[0], { tool: "inspect.read_file", args: { path: "admin/worker.js" }, step: { id: "s1", kind: "read" } });
+  }, runner);
+});
+
 test("default runner never claims success", async () => {
   await withApi(async call => {
     const { data } = await call("POST", "/v1/brain/execution/plan", { request: "اقرأ الملف" });
