@@ -14,8 +14,7 @@ CREATE TABLE IF NOT EXISTS admin_brain_execution_patch_decisions (
   commit_sha TEXT CHECK (commit_sha IS NULL OR (length(commit_sha) = 40 AND commit_sha NOT GLOB '*[^a-fA-F0-9]*')),
   pull_request_number INTEGER,
   pull_request_url TEXT,
-  failure_code TEXT,
-  FOREIGN KEY (proposal_id) REFERENCES admin_brain_execution_patch_proposals(id)
+  failure_code TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_admin_brain_execution_patch_decisions_workspace
   ON admin_brain_execution_patch_decisions(workspace_id, decided_at DESC);
