@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { createClient } from "@libsql/client";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
@@ -93,10 +94,11 @@ test("edit.propose persists a bounded patch for owner review without applying it
   const sourceCommit = "a".repeat(40);
   const proposal = { projectKey: "BARQ Admin", sourceCommit, slug: "fix-brain-route",
     files: [{ path: "admin/worker.js", content: "export const safe = true;" }] };
+  const proposalHash = createHash("sha256").update(JSON.stringify({ diagnosisId, proposal })).digest("hex");
   const runner = async input => input.tool === "edit.propose"
     ? { ok: true, exitCode: 0, summary: "proposal_ready",
         patchProposal: { diagnosisId, projectKey: "BARQ Admin", sourceCommit,
-          proposalHash: "b".repeat(64), proposal } }
+          proposalHash, proposal } }
     : okRunner(input);
   await withApi(async (call, audits, client) => {
     await client.execute({ sql: "INSERT INTO admin_brain_diagnoses (id, workspace_id) VALUES (?, ?)",
@@ -112,7 +114,7 @@ test("edit.propose persists a bounded patch for owner review without applying it
     assert.equal(proposed.data.step.status, "completed");
     const saved = (await call("GET", "/v1/brain/execution/runs/" + id)).data.run;
     assert.equal(saved.patchProposals.length, 1);
-    assert.equal(saved.patchProposals[0].proposalHash, "b".repeat(64));
+    assert.equal(saved.patchProposals[0].proposalHash, proposalHash);
     assert.equal(saved.patchProposals[0].proposal.files[0].content, "export const safe = true;");
     assert.ok(audits.some(event => event[0] === "brain.execution.patch_proposed"));
   }, runner);
