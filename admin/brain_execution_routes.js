@@ -88,6 +88,8 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
     try { return await fn(); } catch (error) {
       const msg = String(error?.message || "");
       if (/no such table/i.test(msg)) return respond({ error: "execution_store_unavailable", message: "جداول التنفيذ غير مطبّقة بعد؛ لم يتم تنفيذ شيء." }, 503);
+      if (msg === "patch_proposal_not_found") return respond({ error: msg }, 404);
+      if (/patch_proposal_(?:hash_mismatch|already_decided)|patch_application_not_claimed/.test(msg)) return respond({ error: msg }, 409);
       if (/UNIQUE/i.test(msg)) return respond({ error: "duplicate_plan" }, 409);
       console.error("brain execution route error", { name: error?.name });
       return respond({ error: "execution_failed" }, 500);
