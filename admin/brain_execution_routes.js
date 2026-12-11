@@ -157,7 +157,7 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
         const applied = result?.ok === true && result?.draft === true &&
           result.merged === false && result.deployed === false &&
           typeof result.branchName === "string" &&
-          /^barq-brain\\/repair\\/(?:barq|admin)\\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(result.branchName) &&
+          /^barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(result.branchName) &&
           /^[a-f0-9]{40}$/i.test(result.commitSha || "") &&
           Number.isSafeInteger(result.pullRequestNumber) && result.pullRequestNumber > 0 &&
           typeof result.pullRequestUrl === "string" &&
