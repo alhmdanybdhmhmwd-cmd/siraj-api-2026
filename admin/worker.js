@@ -3926,6 +3926,37 @@ async function handle(request, env) {
         if (tool === "test.unit") {
           return verifyBrainExecutionCi(fetch, token);
         }
+        if (tool === "edit.propose") {
+          const diagnosis = await env.ADMIN_DB.prepare(
+            "SELECT project_key, cause_code, summary, status FROM admin_brain_diagnoses WHERE id = ? AND workspace_id = ?"
+          ).bind(args.diagnosisId, workspace).first();
+          if (!diagnosis) return { ok: false, exitCode: null, summary: "brain_diagnosis_not_found" };
+          if (!["diagnosed", "repair_proposed"].includes(diagnosis.status)) {
+            return { ok: false, exitCode: null, summary: "brain_diagnosis_not_ready" };
+          }
+          const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
+          const generated = await generateGuardianRepairProposal({
+            provider: getAdminAiProvider(env),
+            model,
+            diagnosis: { projectKey: diagnosis.project_key, causeCode: diagnosis.cause_code, summary: diagnosis.summary }
+          });
+          if (!generated.ok) {
+            return { ok: false, exitCode: null, summary: generated.reasonCode || "guardian_repair_proposal_unavailable" };
+          }
+          const proposalHash = await guardianRepairProposalHash(args.diagnosisId, generated.proposal);
+          return {
+            ok: true,
+            exitCode: 0,
+            summary: "owner_review_proposal_generated",
+            patchProposal: {
+              diagnosisId: args.diagnosisId,
+              projectKey: diagnosis.project_key,
+              sourceCommit: generated.proposal.sourceCommit,
+              proposalHash,
+              proposal: generated.proposal
+            }
+          };
+        }
         if (tool === "inspect.read_file") {
           const result = await readGuardianGitHubFile(token, args.path);
           return result.ok
