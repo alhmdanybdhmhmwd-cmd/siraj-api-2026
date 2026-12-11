@@ -112,6 +112,9 @@ test("patch proposals are persisted immutably and scoped to their workspace", as
     assert.equal(saved.patchProposals.length, 1);
     assert.equal(saved.patchProposals[0].id, proposalId);
     assert.equal(saved.patchProposals[0].proposal.files[0].content, "export const safe = true;");
+    await assert.rejects(() => store.createPatchProposal({ workspaceId: "w1", runId, stepId: edit.id,
+      diagnosisId, projectKey: proposal.projectKey, sourceCommit: proposal.sourceCommit,
+      proposalHash: "c".repeat(64), proposal, actor: "owner" }), /brain_patch_proposal_hash_mismatch/);
     assert.equal(await store.getRun(runId, "w2"), null);
     await assert.rejects(() => client.execute({ sql: "UPDATE admin_brain_execution_patch_proposals SET proposal_hash = ? WHERE id = ?",
       args: ["c".repeat(64), proposalId] }), /brain patch proposals are immutable/);
