@@ -17,7 +17,7 @@ const encoder = new TextEncoder();
 export const TOOL_REGISTRY = Object.freeze({
   "inspect.list_files": { kinds: ["read"], evidence: "list_files", args: { path: "path" } },
   "inspect.read_file": { kinds: ["read"], evidence: "read_file", args: { path: "path" } },
-  "test.unit": { kinds: ["test"], evidence: "npm test", args: {} },
+  "test.unit": { kinds: ["test"], evidence: "GitHub Actions tests", args: {} },
   "edit.propose": { kinds: ["edit"], evidence: "edit_proposal", args: { path: "path" } }
 });
 
