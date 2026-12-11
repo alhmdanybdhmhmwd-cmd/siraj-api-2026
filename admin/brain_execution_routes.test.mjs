@@ -88,6 +88,36 @@ test("multi-step success needs evidence; steps run in order; test step needs tes
   }, okRunner);
 });
 
+test("edit.propose persists a bounded patch for owner review without applying it", async () => {
+  const diagnosisId = "11111111-1111-4111-8111-111111111111";
+  const sourceCommit = "a".repeat(40);
+  const proposal = { projectKey: "BARQ Admin", sourceCommit, slug: "fix-brain-route",
+    files: [{ path: "admin/worker.js", content: "export const safe = true;" }] };
+  const runner = async input => input.tool === "edit.propose"
+    ? { ok: true, exitCode: 0, summary: "proposal_ready",
+        patchProposal: { diagnosisId, projectKey: "BARQ Admin", sourceCommit,
+          proposalHash: "b".repeat(64), proposal } }
+    : okRunner(input);
+  await withApi(async (call, audits, client) => {
+    await client.execute({ sql: "INSERT INTO admin_brain_diagnoses (id, workspace_id) VALUES (?, ?)",
+      args: [diagnosisId, "w1"] });
+    const { data } = await call("POST", "/v1/brain/execution/plan", { request: "اقرأ الملفات. عدّل الدالة" });
+    const id = data.run.id;
+    const ex = (step, tool, args = {}) => call("POST",
+      `/v1/brain/execution/runs/${id}/steps/${step}/execute`, { tool, args });
+    assert.equal((await ex("s1", "inspect.read_file", { path: "admin/worker.js" })).status, 200);
+    assert.equal((await ex("s2", "inspect.read_file", { path: "admin/worker.js" })).status, 200);
+    const proposed = await ex("s3", "edit.propose", { diagnosisId });
+    assert.equal(proposed.status, 200);
+    assert.equal(proposed.data.step.status, "completed");
+    const saved = (await call("GET", "/v1/brain/execution/runs/" + id)).data.run;
+    assert.equal(saved.patchProposals.length, 1);
+    assert.equal(saved.patchProposals[0].proposalHash, "b".repeat(64));
+    assert.equal(saved.patchProposals[0].proposal.files[0].content, "export const safe = true;");
+    assert.ok(audits.some(event => event[0] === "brain.execution.patch_proposed"));
+  }, runner);
+});
+
 test("approval decision requires matching hash, boolean, workspace", async () => {
   await withApi(async call => {
     const { data } = await call("POST", "/v1/brain/execution/plan", { request: "غيّر الإعدادات. احذف الملفات القديمة" });
