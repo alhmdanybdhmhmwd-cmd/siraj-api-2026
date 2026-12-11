@@ -55,6 +55,8 @@ export function createBrainExecutionStore(db, { now = nowIso, newId = () => cryp
           !Array.isArray(proposal.files) || proposal.files.length < 1 || proposal.files.length > 5) {
         throw new TypeError("invalid_brain_patch_proposal");
       }
+      const ownedRun = await first("SELECT id FROM admin_brain_execution_runs WHERE id = ? AND workspace_id = ?", runId, workspaceId);
+      if (!ownedRun) throw new Error("unknown_run");
       const step = await getStep(runId, stepId);
       if (step.kind !== "edit") throw new Error("patch_proposal_requires_edit_step");
       const serialized = JSON.stringify(proposal);
