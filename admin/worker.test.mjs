@@ -151,7 +151,7 @@ test("BARQ Brain execution route wires only bounded read-only GitHub tools", () 
   assert.ok(wiring.includes("readGuardianGitHubFile(token, args.path)"));
   assert.ok(wiring.includes('tool === "inspect.list_files"'));
   assert.ok(wiring.includes("tool_runner_not_connected"));
-  assert.ok(wiring.includes("google-services\\\\.json"));
+  assert.ok(wiring.includes("google-services\\.json"));
   assert.ok(wiring.includes("credentials?"));
   for (const forbidden of ["child_process", "execSync", "spawnSync", "eval("]) {
     assert.equal(wiring.includes(forbidden), false, forbidden);
