@@ -155,6 +155,11 @@ test("BARQ Brain execution route wires bounded GitHub reads and trusted CI verif
   assert.ok(wiring.includes('tool === "edit.propose"'));
   assert.ok(wiring.includes("generateGuardianRepairProposal"));
   assert.ok(wiring.includes("patchProposal:"));
+  assert.ok(wiring.includes('tool === "edit.apply"'));
+  assert.ok(wiring.includes("createGuardianRepairBranch"));
+  assert.ok(wiring.includes("commitGuardianRepair"));
+  assert.ok(wiring.includes("openGuardianRepairPullRequest"));
+  assert.ok(wiring.includes("draft: true") || wiring.includes("draft: pullRequest.draft"));
   assert.ok(wiring.includes("tool_runner_not_connected"));
   assert.ok(wiring.includes("google-services\\.json"));
   assert.ok(wiring.includes("credentials?"));
