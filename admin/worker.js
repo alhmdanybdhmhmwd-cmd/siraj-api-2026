@@ -3949,7 +3949,8 @@ async function handle(request, env) {
             const entries = await response.json();
             if (!Array.isArray(entries)) return { ok: false, summary: "github_list_invalid_response", exitCode: null };
             const files = entries.filter(entry => entry && typeof entry.path === "string" &&
-              ["file", "dir"].includes(entry.type) && !/(^|\/)(?:\.git|\.github|node_modules|vendor|build|dist|secrets?|credentials?)(\/|$)/i.test(entry.path))
+              ["file", "dir"].includes(entry.type) &&
+              !/(^|\/)(?:\.git|\.github|node_modules|vendor|build|dist|secrets?|credentials?)(\/|$)|(^|\/)(?:\.env(?:\..*)?|google-services\.json|[^/]*\.(?:keystore|jks))(?:$|\/)/i.test(entry.path))
               .slice(0, 30).map(entry => ({ path: entry.path, type: entry.type }));
             return { ok: true, summary: JSON.stringify({ path: args.path, files }), exitCode: 0 };
           } catch {
