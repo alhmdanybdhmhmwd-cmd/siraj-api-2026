@@ -155,9 +155,13 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
           result = { ok: false, reasonCode: error?.message === "runner_timeout" ? "patch_apply_timeout" : "patch_apply_runner_error" };
         }
         const applied = result?.ok === true && result?.draft === true &&
-          typeof result.branchName === "string" && /^[a-f0-9]{40}$/i.test(result.commitSha || "") &&
+          result.merged === false && result.deployed === false &&
+          typeof result.branchName === "string" &&
+          /^barq-brain\\/repair\\/(?:barq|admin)\\/[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(result.branchName) &&
+          /^[a-f0-9]{40}$/i.test(result.commitSha || "") &&
           Number.isSafeInteger(result.pullRequestNumber) && result.pullRequestNumber > 0 &&
-          typeof result.pullRequestUrl === "string" && result.pullRequestUrl.startsWith("https://github.com/");
+          typeof result.pullRequestUrl === "string" &&
+          result.pullRequestUrl.startsWith("https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/");
         await store.finishPatchApplication({
           proposalId: parts[1], workspaceId: workspace, status: applied ? "applied" : "failed",
           branchName: typeof result?.branchName === "string" ? result.branchName : null,
