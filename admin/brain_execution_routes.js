@@ -161,7 +161,7 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
         await store.finishPatchApplication({
           proposalId: parts[1], workspaceId: workspace, status: applied ? "applied" : "failed",
           branchName: typeof result?.branchName === "string" ? result.branchName : null,
-          commitSha: typeof result?.commitSha === "string" ? result.commitSha : null,
+          commitSha: /^[a-f0-9]{40}$/i.test(result?.commitSha || "") ? result.commitSha : null,
           pullRequestNumber: Number.isSafeInteger(result?.pullRequestNumber) ? result.pullRequestNumber : null,
           pullRequestUrl: typeof result?.pullRequestUrl === "string" ? result.pullRequestUrl : null,
           failureCode: applied ? null : String(result?.reasonCode || "patch_apply_failed").slice(0, 100)
