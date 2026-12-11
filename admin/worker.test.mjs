@@ -141,7 +141,7 @@ test("Guardian policy allows only read-only automatic actions", () => {
   }
 });
 
-test("BARQ Brain execution route wires only bounded read-only GitHub tools", () => {
+test("BARQ Brain execution route wires bounded GitHub reads and trusted CI verification", () => {
   const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
   const routeStart = source.indexOf("handleBrainExecutionRoute({");
   const routeEnd = source.indexOf('if (request.method === "POST" && url.pathname === "/v1/brain/chat")', routeStart);
@@ -150,6 +150,8 @@ test("BARQ Brain execution route wires only bounded read-only GitHub tools", () 
   assert.ok(wiring.includes('tool === "inspect.read_file"'));
   assert.ok(wiring.includes("readGuardianGitHubFile(token, args.path)"));
   assert.ok(wiring.includes('tool === "inspect.list_files"'));
+  assert.ok(wiring.includes('tool === "test.unit"'));
+  assert.ok(wiring.includes("verifyBrainExecutionCi(fetch, token)"));
   assert.ok(wiring.includes("tool_runner_not_connected"));
   assert.ok(wiring.includes("google-services\\.json"));
   assert.ok(wiring.includes("credentials?"));
