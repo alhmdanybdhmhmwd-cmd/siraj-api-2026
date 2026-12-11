@@ -140,7 +140,11 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
         const proposal = await store.getPatchProposal(parts[1], workspace);
         if (!proposal) return respond({ error: "patch_proposal_not_found" }, 404);
         if (proposal.proposal_hash !== body.value.proposalHash) return respond({ error: "patch_proposal_hash_mismatch" }, 409);
-        if (proposal.decision_status !== "approved") return respond({ error: "patch_proposal_approval_required" }, 403);
+        if (proposal.decision_status !== "approved") {
+          const consumed = ["applying", "applied", "failed"].includes(proposal.decision_status);
+          return respond({ error: consumed ? "patch_proposal_already_consumed" : "patch_proposal_approval_required" },
+            consumed ? 409 : 403);
+        }
         const claimed = await store.beginPatchApplication({
           proposalId: parts[1], workspaceId: workspace, proposalHash: body.value.proposalHash
         });
