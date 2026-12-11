@@ -73,7 +73,11 @@ const publicRun = r => ({ id: r.id, planId: r.plan_id, request: r.request_text, 
   approvals: r.approvals.map(a => ({ id: a.id, stepId: a.step_id, stepHash: a.step_hash, status: a.status, risk: a.risk })),
   patchProposals: (r.patchProposals || []).map(p => ({ id: p.id, stepId: p.step_id,
     diagnosisId: p.diagnosis_id, projectKey: p.project_key, sourceCommit: p.source_commit,
-    proposalHash: p.proposal_hash, createdAt: p.created_at, proposal: p.proposal })) });
+    proposalHash: p.proposal_hash, createdAt: p.created_at, proposal: p.proposal,
+    decisionStatus: p.decision_status || "pending", decidedBy: p.decided_by || null,
+    decidedAt: p.decided_at || null, branchName: p.branch_name || null, commitSha: p.commit_sha || null,
+    pullRequestNumber: p.pull_request_number || null, pullRequestUrl: p.pull_request_url || null,
+    failureCode: p.failure_code || null })) });
 
 // Returns a Response-like result via `respond(data, status)`, or null when the
 // path is not an execution route (caller continues normal routing).
