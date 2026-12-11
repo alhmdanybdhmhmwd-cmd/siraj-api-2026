@@ -18,7 +18,7 @@ export const TOOL_REGISTRY = Object.freeze({
   "inspect.list_files": { kinds: ["read"], evidence: "list_files", args: { path: "path" } },
   "inspect.read_file": { kinds: ["read"], evidence: "read_file", args: { path: "path" } },
   "test.unit": { kinds: ["test"], evidence: "GitHub Actions tests", args: {} },
-  "edit.propose": { kinds: ["edit"], evidence: "edit_proposal", args: { path: "path" } }
+  "edit.propose": { kinds: ["edit"], evidence: "edit_proposal", args: { diagnosisId: "id" } }
 });
 
 const PATH_OK = /^[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}$/;
@@ -70,7 +70,10 @@ const publicStep = s => ({ id: s.step_id, phase: s.phase, title: s.title, kind: 
 const publicRun = r => ({ id: r.id, planId: r.plan_id, request: r.request_text, status: r.status,
   createdAt: r.created_at, updatedAt: r.updated_at, completedAt: r.completed_at,
   steps: r.steps.map(publicStep),
-  approvals: r.approvals.map(a => ({ id: a.id, stepId: a.step_id, stepHash: a.step_hash, status: a.status, risk: a.risk })) });
+  approvals: r.approvals.map(a => ({ id: a.id, stepId: a.step_id, stepHash: a.step_hash, status: a.status, risk: a.risk })),
+  patchProposals: (r.patchProposals || []).map(p => ({ id: p.id, stepId: p.step_id,
+    diagnosisId: p.diagnosis_id, projectKey: p.project_key, sourceCommit: p.source_commit,
+    proposalHash: p.proposal_hash, createdAt: p.created_at, proposal: p.proposal })) });
 
 // Returns a Response-like result via `respond(data, status)`, or null when the
 // path is not an execution route (caller continues normal routing).
@@ -175,7 +178,15 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
       }
       const args = {};
       for (const [key, type] of Object.entries(tool.args)) {
-        if (type === "path") { if (!validateToolPath(rawArgs[key])) return respond({ error: "invalid_tool_args" }, 400); args[key] = rawArgs[key]; }
+        if (type === "path") {
+          if (!validateToolPath(rawArgs[key])) return respond({ error: "invalid_tool_args" }, 400);
+          args[key] = rawArgs[key];
+        } else if (type === "id") {
+          if (typeof rawArgs[key] !== "string" || !/^[0-9a-f-]{36}$/i.test(rawArgs[key])) {
+            return respond({ error: "invalid_tool_args" }, 400);
+          }
+          args[key] = rawArgs[key];
+        }
       }
       return guard(async () => {
         const run = await store.getRun(runId, workspace);
@@ -197,6 +208,27 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
           result = await withTimeout(Promise.resolve(runner({ tool: body.value.tool, args, step: { id: stepId, kind: step.kind } })), RUNNER_TIMEOUT_MS);
         } catch (error) {
           result = { ok: false, summary: error.message === "runner_timeout" ? "runner_timeout" : "runner_error", exitCode: null };
+        }
+        if (result?.ok === true && body.value.tool === "edit.propose" && result.patchProposal) {
+          try {
+            const proposalId = await store.createPatchProposal({
+              workspaceId: workspace, runId, stepId, diagnosisId: result.patchProposal.diagnosisId,
+              projectKey: result.patchProposal.projectKey, sourceCommit: result.patchProposal.sourceCommit,
+              proposalHash: result.patchProposal.proposalHash, proposal: result.patchProposal.proposal,
+              actor: actor.subject
+            });
+            result.summary = JSON.stringify({ proposalId, diagnosisId: result.patchProposal.diagnosisId,
+              projectKey: result.patchProposal.projectKey, sourceCommit: result.patchProposal.sourceCommit,
+              proposalHash: result.patchProposal.proposalHash,
+              files: result.patchProposal.proposal.files.map(file => file.path), ownerReviewRequired: true });
+            await audit("brain.execution.patch_proposed", "brain_patch_proposal", proposalId,
+              { runId, stepId, projectKey: result.patchProposal.projectKey,
+                fileCount: result.patchProposal.proposal.files.length });
+          } catch (error) {
+            result = { ok: false, exitCode: null,
+              summary: error?.message === "UNIQUE constraint failed: admin_brain_execution_patch_proposals.run_id, admin_brain_execution_patch_proposals.step_id"
+                ? "patch_proposal_already_exists" : "patch_proposal_persistence_failed" };
+          }
         }
         const ok = result?.ok === true && (result.exitCode === 0 || result.exitCode === undefined || result.exitCode === null);
         const entry = { tool: tool.evidence, ok, summary: redactSecrets(result?.summary).slice(0, 3500),
