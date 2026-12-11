@@ -41,9 +41,32 @@ export function createBrainExecutionStore(db, { now = nowIso, newId = () => cryp
       if (!runRow) return null;
       const steps = (await db.prepare("SELECT * FROM admin_brain_execution_steps WHERE run_id = ? ORDER BY position").bind(runId).all()).results || [];
       const approvals = (await db.prepare("SELECT * FROM admin_brain_execution_approvals WHERE run_id = ? ORDER BY requested_at, id").bind(runId).all()).results || [];
-      return { ...runRow, steps: steps.map(s => ({ ...s, evidence: JSON.parse(s.evidence_json) })), approvals };
+      const patchProposals = (await db.prepare("SELECT * FROM admin_brain_execution_patch_proposals WHERE run_id = ? ORDER BY created_at, id").bind(runId).all()).results || [];
+      return { ...runRow, steps: steps.map(s => ({ ...s, evidence: JSON.parse(s.evidence_json) })), approvals,
+        patchProposals: patchProposals.map(item => ({ ...item, proposal: JSON.parse(item.proposal_json) })) };
     },
 
+    async createPatchProposal({ workspaceId, runId, stepId, diagnosisId, projectKey, sourceCommit, proposalHash, proposal, actor }) {
+      if (!workspaceId || !actor || !/^[0-9a-f-]{36}$/i.test(diagnosisId || "") ||
+          !["BARQ", "BARQ Admin"].includes(projectKey) ||
+          !/^[a-f0-9]{40}$/i.test(sourceCommit || "") ||
+          !/^[a-f0-9]{64}$/.test(proposalHash || "") ||
+          !proposal || proposal.projectKey !== projectKey || proposal.sourceCommit?.toLowerCase() !== sourceCommit.toLowerCase() ||
+          !Array.isArray(proposal.files) || proposal.files.length < 1 || proposal.files.length > 5) {
+        throw new TypeError("invalid_brain_patch_proposal");
+      }
+      const step = await getStep(runId, stepId);
+      if (step.kind !== "edit") throw new Error("patch_proposal_requires_edit_step");
+      const serialized = JSON.stringify(proposal);
+      if (new TextEncoder().encode(serialized).byteLength > 40000) throw new Error("brain_patch_proposal_too_large");
+      const id = newId();
+      await run("INSERT INTO admin_brain_execution_patch_proposals " +
+        "(id, workspace_id, run_id, step_id, diagnosis_id, project_key, source_commit, " +
+        "proposal_hash, proposal_json, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        id, workspaceId, runId, stepId, diagnosisId, projectKey, sourceCommit.toLowerCase(),
+        proposalHash, serialized, actor);
+      return id;
+    },
     // Workspace-scoped approval lookup (joins the run so other workspaces never match).
     async getApproval(approvalId, workspaceId) {
       return await first(`SELECT a.* FROM admin_brain_execution_approvals a
