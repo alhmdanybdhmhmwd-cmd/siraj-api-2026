@@ -32,7 +32,9 @@ export function assessRisk(text) {
 }
 
 function makeStep(id, title, phase) {
-  const risk = assessRisk(title);
+  // The mandatory inspection prelude is always read-only. The user's requested
+  // work remains separately classified in the execute phase.
+  const risk = phase === "inspect" ? { kind: "read", risk: "low", requiresApproval: false } : assessRisk(title);
   return { id, phase, title, kind: risk.kind, risk: risk.risk, requiresApproval: risk.requiresApproval,
     status: "pending", evidence: [], approval: null };
 }
