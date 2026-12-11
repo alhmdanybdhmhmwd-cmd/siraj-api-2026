@@ -61,6 +61,10 @@ export function createBrainExecutionStore(db, { now = nowIso, newId = () => cryp
       if (step.kind !== "edit") throw new Error("patch_proposal_requires_edit_step");
       const serialized = JSON.stringify(proposal);
       if (new TextEncoder().encode(serialized).byteLength > 40000) throw new Error("brain_patch_proposal_too_large");
+      const canonical = JSON.stringify({ diagnosisId, proposal });
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+      const computedHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      if (computedHash !== proposalHash) throw new Error("brain_patch_proposal_hash_mismatch");
       const id = newId();
       await run("INSERT INTO admin_brain_execution_patch_proposals " +
         "(id, workspace_id, run_id, step_id, diagnosis_id, project_key, source_commit, " +
