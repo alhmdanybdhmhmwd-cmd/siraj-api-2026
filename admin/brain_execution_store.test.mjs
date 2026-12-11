@@ -127,6 +127,45 @@ test("patch proposals are persisted immutably and scoped to their workspace", as
   });
 });
 
+test("patch proposal owner decision is hash-bound, workspace-scoped, and consumed once", async () => {
+  await withStore(async (store, client) => {
+    const plan = planRequest("اقرأ الملفات. عدّل الدالة");
+    const edit = allSteps(plan).find(step => step.kind === "edit");
+    const runId = await store.createRun({ workspaceId: "w1", plan, actor: "owner" });
+    const diagnosisId = "22222222-2222-4222-8222-222222222222";
+    await client.execute({ sql: "INSERT INTO admin_brain_diagnoses (id, workspace_id) VALUES (?, ?)",
+      args: [diagnosisId, "w1"] });
+    const proposal = { projectKey: "BARQ Admin", sourceCommit: "a".repeat(40),
+      slug: "owner-approved-repair", files: [{ path: "admin/worker.js", content: "export const repaired = true;" }] };
+    const proposalHash = createHash("sha256").update(JSON.stringify({ diagnosisId, proposal })).digest("hex");
+    const proposalId = await store.createPatchProposal({ workspaceId: "w1", runId, stepId: edit.id,
+      diagnosisId, projectKey: proposal.projectKey, sourceCommit: proposal.sourceCommit,
+      proposalHash, proposal, actor: "owner" });
+    await assert.rejects(() => store.decidePatchProposal({ proposalId, workspaceId: "w2",
+      proposalHash, approve: true, actor: "owner" }), /patch_proposal_not_found/);
+    await assert.rejects(() => store.decidePatchProposal({ proposalId, workspaceId: "w1",
+      proposalHash: "f".repeat(64), approve: true, actor: "owner" }), /patch_proposal_hash_mismatch/);
+    const decision = await store.decidePatchProposal({ proposalId, workspaceId: "w1",
+      proposalHash, approve: true, actor: "owner" });
+    assert.equal(decision.status, "approved");
+    await assert.rejects(() => store.decidePatchProposal({ proposalId, workspaceId: "w1",
+      proposalHash, approve: true, actor: "owner" }), /patch_proposal_already_decided/);
+    assert.equal(await store.beginPatchApplication({ proposalId, workspaceId: "w1",
+      proposalHash: "f".repeat(64) }), false);
+    assert.equal(await store.beginPatchApplication({ proposalId, workspaceId: "w1", proposalHash }), true);
+    assert.equal(await store.beginPatchApplication({ proposalId, workspaceId: "w1", proposalHash }), false);
+    await store.finishPatchApplication({ proposalId, workspaceId: "w1", status: "applied",
+      branchName: "barq-brain/repair/admin/owner-approved-repair", commitSha: "b".repeat(40),
+      pullRequestNumber: 99, pullRequestUrl: "https://github.com/example/repo/pull/99" });
+    const saved = await store.getPatchProposal(proposalId, "w1");
+    assert.equal(saved.decision_status, "applied");
+    assert.equal(saved.pull_request_number, 99);
+    assert.equal(await store.getPatchProposal(proposalId, "w2"), null);
+    await assert.rejects(() => client.execute({ sql: "DELETE FROM admin_brain_execution_patch_decisions WHERE proposal_id = ?",
+      args: [proposalId] }), /Brain patch decisions are immutable/);
+  });
+});
+
 test("getApproval is workspace-scoped", async () => {
   await withStore(async store => {
     const plan = planRequest("delete the old cache");
