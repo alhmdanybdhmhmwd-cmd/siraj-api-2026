@@ -12,6 +12,7 @@ import { classifyBrainRequest, buildBrainExecutionPlan, buildTaskResumeContext }
 import { planRequest } from "./brain_execution.js";
 import { createBrainExecutionStore } from "./brain_execution_store.js";
 import { readGuardianGitHubFile, parseGuardianGitHubReadRequest } from "./guardian_github_read.js";
+import { verifyBrainExecutionCi } from "./brain_ci_runner.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -3922,6 +3923,9 @@ async function handle(request, env) {
       // closed until a separately authenticated CI/patch runner is connected.
       runner: async ({ tool, args }) => {
         const token = guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN;
+        if (tool === "test.unit") {
+          return verifyBrainExecutionCi(fetch, token);
+        }
         if (tool === "inspect.read_file") {
           const result = await readGuardianGitHubFile(token, args.path);
           return result.ok
