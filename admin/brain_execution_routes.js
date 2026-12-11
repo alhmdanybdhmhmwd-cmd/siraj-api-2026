@@ -108,7 +108,71 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
     });
   }
 
-  if (parts[0] !== "runs" && parts[0] !== "approvals") return respond({ error: "not_found" }, 404);
+  // Owner decision is bound to the immutable proposal hash and workspace.
+  // Applying is a separate request and consumes that approval exactly once.
+  if (parts[0] === "patch-proposals" && ID.test(parts[1] || "") && parts.length === 3 && method === "POST") {
+    const body = await readBody(request);
+    if (body.error) return respond({ error: body.error }, body.status);
+    if (typeof body.value.proposalHash !== "string" || !/^[a-f0-9]{64}$/.test(body.value.proposalHash)) {
+      return respond({ error: "invalid_patch_proposal_hash" }, 400);
+    }
+    if (parts[2] === "decision") {
+      if (typeof body.value.approve !== "boolean") return respond({ error: "invalid_patch_decision" }, 400);
+      return guard(async () => {
+        const decision = await store.decidePatchProposal({
+          proposalId: parts[1], workspaceId: workspace, proposalHash: body.value.proposalHash,
+          approve: body.value.approve, actor: actor.subject
+        });
+        await audit("brain.execution.patch_" + decision.status, "brain_patch_proposal", parts[1],
+          { proposalHash: body.value.proposalHash });
+        return respond({ decision }, 201);
+      });
+    }
+    if (parts[2] === "apply") {
+      return guard(async () => {
+        const proposal = await store.getPatchProposal(parts[1], workspace);
+        if (!proposal) return respond({ error: "patch_proposal_not_found" }, 404);
+        if (proposal.proposal_hash !== body.value.proposalHash) return respond({ error: "patch_proposal_hash_mismatch" }, 409);
+        if (proposal.decision_status !== "approved") return respond({ error: "patch_proposal_approval_required" }, 403);
+        const claimed = await store.beginPatchApplication({
+          proposalId: parts[1], workspaceId: workspace, proposalHash: body.value.proposalHash
+        });
+        if (!claimed) return respond({ error: "patch_proposal_already_consumed" }, 409);
+        let result;
+        try {
+          result = await withTimeout(Promise.resolve(runner({
+            tool: "edit.apply", args: { proposalId: parts[1], proposal: proposal.proposal },
+            step: { id: proposal.step_id, kind: "edit" }
+          })), RUNNER_TIMEOUT_MS);
+        } catch (error) {
+          result = { ok: false, reasonCode: error?.message === "runner_timeout" ? "patch_apply_timeout" : "patch_apply_runner_error" };
+        }
+        const applied = result?.ok === true && result?.draft === true &&
+          typeof result.branchName === "string" && /^[a-f0-9]{40}$/i.test(result.commitSha || "") &&
+          Number.isSafeInteger(result.pullRequestNumber) && result.pullRequestNumber > 0 &&
+          typeof result.pullRequestUrl === "string" && result.pullRequestUrl.startsWith("https://github.com/");
+        await store.finishPatchApplication({
+          proposalId: parts[1], workspaceId: workspace, status: applied ? "applied" : "failed",
+          branchName: typeof result?.branchName === "string" ? result.branchName : null,
+          commitSha: typeof result?.commitSha === "string" ? result.commitSha : null,
+          pullRequestNumber: Number.isSafeInteger(result?.pullRequestNumber) ? result.pullRequestNumber : null,
+          pullRequestUrl: typeof result?.pullRequestUrl === "string" ? result.pullRequestUrl : null,
+          failureCode: applied ? null : String(result?.reasonCode || "patch_apply_failed").slice(0, 100)
+        });
+        await audit(applied ? "brain.execution.patch_applied_to_draft_pr" : "brain.execution.patch_apply_failed",
+          "brain_patch_proposal", parts[1], { branchName: result?.branchName || null,
+            pullRequestNumber: result?.pullRequestNumber || null, failureCode: applied ? null : result?.reasonCode || "patch_apply_failed" });
+        return applied
+          ? respond({ applied: true, draft: true, branchName: result.branchName,
+              commitSha: result.commitSha, pullRequestNumber: result.pullRequestNumber,
+              pullRequestUrl: result.pullRequestUrl, merged: false, deployed: false })
+          : respond({ error: "patch_apply_failed", reasonCode: result?.reasonCode || "patch_apply_failed",
+              retryAllowed: false }, 422);
+      });
+    }
+  }
+
+  if (parts[0] !== "runs" && parts[0] !== "approvals" && parts[0] !== "patch-proposals") return respond({ error: "not_found" }, 404);
 
   // POST /approvals/:id  { approve: boolean, stepHash }
   if (parts[0] === "approvals" && method === "POST" && parts.length === 2 && ID.test(parts[1])) {
