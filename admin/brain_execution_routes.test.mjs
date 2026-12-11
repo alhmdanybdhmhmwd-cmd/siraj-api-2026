@@ -134,7 +134,7 @@ test("patch application requires owner approval, exact hash, and produces a draf
       patchProposal: { diagnosisId, projectKey: "BARQ Admin", sourceCommit, proposalHash, proposal } };
     if (input.tool === "edit.apply") return { ok: true, draft: true,
       branchName: "barq-brain/repair/admin/approved-repair", commitSha: "b".repeat(40),
-      pullRequestNumber: 77, pullRequestUrl: "https://github.com/example/repo/pull/77",
+      pullRequestNumber: 77, pullRequestUrl: "https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/77",
       merged: false, deployed: false };
     return okRunner(input);
   };
