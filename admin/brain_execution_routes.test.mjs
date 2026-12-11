@@ -121,6 +121,55 @@ test("edit.propose persists a bounded patch for owner review without applying it
   }, runner);
 });
 
+test("patch application requires owner approval, exact hash, and produces a draft PR only once", async () => {
+  const diagnosisId = "33333333-3333-4333-8333-333333333333";
+  const sourceCommit = "a".repeat(40);
+  const proposal = { projectKey: "BARQ Admin", sourceCommit, slug: "approved-repair",
+    files: [{ path: "admin/worker.js", content: "export const approved = true;" }] };
+  const proposalHash = createHash("sha256").update(JSON.stringify({ diagnosisId, proposal })).digest("hex");
+  const calls = [];
+  const runner = async input => {
+    calls.push(input.tool);
+    if (input.tool === "edit.propose") return { ok: true, exitCode: 0, summary: "proposal_ready",
+      patchProposal: { diagnosisId, projectKey: "BARQ Admin", sourceCommit, proposalHash, proposal } };
+    if (input.tool === "edit.apply") return { ok: true, draft: true,
+      branchName: "barq-brain/repair/admin/approved-repair", commitSha: "b".repeat(40),
+      pullRequestNumber: 77, pullRequestUrl: "https://github.com/example/repo/pull/77",
+      merged: false, deployed: false };
+    return okRunner(input);
+  };
+  await withApi(async (call, audits, client) => {
+    await client.execute({ sql: "INSERT INTO admin_brain_diagnoses (id, workspace_id) VALUES (?, ?)",
+      args: [diagnosisId, "w1"] });
+    const { data } = await call("POST", "/v1/brain/execution/plan", { request: "اقرأ الملفات. عدّل الدالة" });
+    const id = data.run.id;
+    const ex = (step, tool, args = {}) => call("POST",
+      `/v1/brain/execution/runs/${id}/steps/${step}/execute`, { tool, args });
+    assert.equal((await ex("s1", "inspect.read_file", { path: "admin/worker.js" })).status, 200);
+    assert.equal((await ex("s2", "inspect.read_file", { path: "admin/worker.js" })).status, 200);
+    const proposed = await ex("s3", "edit.propose", { diagnosisId });
+    assert.equal(proposed.status, 200);
+    const proposalId = (await call("GET", "/v1/brain/execution/runs/" + id)).data.run.patchProposals[0].id;
+    const applyPath = `/v1/brain/execution/patch-proposals/${proposalId}/apply`;
+    assert.equal((await call("POST", applyPath, { proposalHash })).status, 403);
+    assert.equal((await call("POST", `/v1/brain/execution/patch-proposals/${proposalId}/decision`,
+      { approve: true, proposalHash: "f".repeat(64) })).status, 409);
+    const decision = await call("POST", `/v1/brain/execution/patch-proposals/${proposalId}/decision`,
+      { approve: true, proposalHash });
+    assert.equal(decision.status, 201);
+    const applied = await call("POST", applyPath, { proposalHash });
+    assert.equal(applied.status, 200);
+    assert.equal(applied.data.draft, true);
+    assert.equal(applied.data.merged, false);
+    assert.equal(applied.data.deployed, false);
+    assert.equal(applied.data.pullRequestNumber, 77);
+    assert.equal((await call("POST", applyPath, { proposalHash })).status, 409);
+    assert.deepEqual(calls, ["inspect.read_file", "inspect.read_file", "edit.propose", "edit.apply"]);
+    assert.ok(audits.some(event => event[0] === "brain.execution.patch_approved"));
+    assert.ok(audits.some(event => event[0] === "brain.execution.patch_applied_to_draft_pr"));
+  }, runner);
+});
+
 test("approval decision requires matching hash, boolean, workspace", async () => {
   await withApi(async call => {
     const { data } = await call("POST", "/v1/brain/execution/plan", { request: "غيّر الإعدادات. احذف الملفات القديمة" });
