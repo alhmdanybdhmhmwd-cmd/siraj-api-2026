@@ -2,6 +2,7 @@
 // Takes any D1-style database (prepare/bind/run/first/all/batch), so tests
 // inject an isolated in-memory/temp DB. Used by brain_execution_routes.js.
 import { allSteps, hashStepText } from "./brain_execution.js";
+import { validateGuardianRepairProposal } from "./guardian_repair_engine.js";
 
 const nowIso = () => new Date().toISOString();
 
@@ -59,9 +60,12 @@ export function createBrainExecutionStore(db, { now = nowIso, newId = () => cryp
       if (!ownedRun) throw new Error("unknown_run");
       const step = await getStep(runId, stepId);
       if (step.kind !== "edit") throw new Error("patch_proposal_requires_edit_step");
-      const serialized = JSON.stringify(proposal);
+      const validated = validateGuardianRepairProposal(proposal, projectKey);
+      if (!validated.ok) throw new Error(validated.reasonCode || "invalid_brain_patch_proposal");
+      const safeProposal = validated.value;
+      const serialized = JSON.stringify(safeProposal);
       if (new TextEncoder().encode(serialized).byteLength > 40000) throw new Error("brain_patch_proposal_too_large");
-      const canonical = JSON.stringify({ diagnosisId, proposal });
+      const canonical = JSON.stringify({ diagnosisId, proposal: safeProposal });
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
       const computedHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
       if (computedHash !== proposalHash) throw new Error("brain_patch_proposal_hash_mismatch");
