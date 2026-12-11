@@ -9,6 +9,8 @@ import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "
 import { probeRailwayReadiness } from "./railway_ops.js";
 import { runRailwayOperation } from "./railway_management.js";
 import { classifyBrainRequest, buildBrainExecutionPlan, buildTaskResumeContext } from "./brain_reasoning.js";
+import { planRequest } from "./brain_execution.js";
+import { createBrainExecutionStore } from "./brain_execution_store.js";
 import { readGuardianGitHubFile, parseGuardianGitHubReadRequest } from "./guardian_github_read.js";
 
 const encoder = new TextEncoder();
@@ -4069,6 +4071,48 @@ async function handle(request, env) {
         : typeof generated === "string" ? generated.trim() : "";
       if (!answer) throw new Error("assistant_empty_result");
       const boundedAnswer = answer.slice(0, 12000);
+
+      // Persist a reviewable execution plan for non-trivial engineering requests.
+      // Planning is not execution: tools remain allowlisted and approval-gated.
+      let execution = null;
+      const brainIntent = classifyBrainRequest({ prompt: parsed.value.message }, workspaceInfo || {});
+      if (brainIntent.intent === "engineering" && brainIntent.complexity !== "simple" &&
+          brainIntent.executionAllowedByClassification) {
+        try {
+          const executionStore = createBrainExecutionStore(env.ADMIN_DB);
+          const executionPlan = planRequest(parsed.value.message, {
+            id: "plan-" + crypto.randomUUID().slice(0, 12)
+          });
+          const runId = await executionStore.createRun({
+            workspaceId: workspace,
+            plan: executionPlan,
+            actor: actor.subject
+          });
+          const savedRun = await executionStore.getRun(runId, workspace);
+          execution = {
+            status: "planned",
+            runId,
+            planId: executionPlan.id,
+            steps: savedRun.steps.map(step => ({
+              id: step.step_id,
+              title: step.title,
+              kind: step.kind,
+              risk: step.risk,
+              requiresApproval: Boolean(step.requires_approval),
+              status: step.status
+            }))
+          };
+          await audit(env, workspace, actor, "brain.execution.planned_from_chat",
+            "execution_run", runId, { intent: brainIntent.intent, stepCount: savedRun.steps.length });
+        } catch (planError) {
+          execution = { status: "unavailable", reason: "execution_store_unavailable" };
+          console.warn("BARQ Brain chat plan creation unavailable", {
+            reason: /no such table/i.test(String(planError?.message || ""))
+              ? "migration_required" : "execution_plan_creation_failed"
+          });
+        }
+      }
+
       const sourceRefs = [
         ...buildKnowledgeSourceReferences(knowledge),
         ...(liveGitHubSource ? [{
@@ -4096,7 +4140,7 @@ async function handle(request, env) {
           imageAttached: Boolean(parsed.value.image),
           ...(parsed.value.image ? { imageBytes: parsed.value.imageBytes, imageMimeType: parsed.value.imageMimeType } : {})
         });
-      return response({ conversationId, answer: boundedAnswer, sources: sourceRefs }, 200, allowedOrigin);
+      return response({ conversationId, answer: boundedAnswer, sources: sourceRefs, ...(execution ? { execution } : {}) }, 200, allowedOrigin);
     } catch (error) {
       const errorCode = classifyAdminAiError(error);
       console.error("BARQ Brain chat request failed", {
