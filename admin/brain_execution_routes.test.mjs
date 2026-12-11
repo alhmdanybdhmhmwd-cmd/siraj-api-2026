@@ -125,7 +125,7 @@ test("approval decision requires matching hash, boolean, workspace", async () =>
     const { data } = await call("POST", "/v1/brain/execution/plan", { request: "غيّر الإعدادات. احذف الملفات القديمة" });
     const risky = data.run.steps.find(s => s.requiresApproval);
     const base = `/v1/brain/execution/runs/${data.run.id}/steps/${risky.id}`;
-    assert.equal((await call("POST", base + "/execute", { tool: "edit.propose", args: { path: "a.js" } })).data.error, "tool_not_allowed_for_step");
+    assert.equal((await call("POST", base + "/execute", { tool: "edit.propose", args: { diagnosisId: "11111111-1111-4111-8111-111111111111" } })).data.error, "tool_not_allowed_for_step");
     const req = await call("POST", base + "/approval");
     assert.equal(req.status, 201);
     assert.equal((await call("POST", base + "/approval")).data.error, "approval_already_requested");
