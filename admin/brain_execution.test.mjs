@@ -12,6 +12,13 @@ test("plans phases and steps with risk", () => {
   assert.equal(assessRisk("read the file").risk, "low");
 });
 
+test("Arabic inspection prelude is classified as read-only", () => {
+  const plan = planRequest("أصلح مشكلة المحادثات");
+  const first = allSteps(plan)[0];
+  assert.equal(first.kind, "read");
+  assert.equal(first.requiresApproval, false);
+});
+
 test("no completion without tool evidence; approval bound to step text", () => {
   const plan = planRequest("delete the old cache");
   const step = allSteps(plan).find(s => s.requiresApproval);
