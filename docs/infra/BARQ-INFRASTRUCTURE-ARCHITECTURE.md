@@ -46,7 +46,7 @@ The Railway variable-name inspection showed `TIGRIS_BUCKET` but did not show `TI
 Therefore, Tigris upload/download is not yet verified. This change does not invent or replace credentials. Once the two existing Tigris credentials are safely configured on the Railway Preview service, run:
 
 - `node scripts/check-tigris-env.mjs` for a non-secret configuration preflight.
-- `node scripts/test-tigris-upload.mjs` for a tiny upload, HEAD verification, and cleanup under `barq-diagnostics/`.
+- `node scripts/tigris-upload-smoke.mjs` for a tiny upload, HEAD verification, and cleanup under `barq-diagnostics/`.
 
 The smoke test is intentionally limited to `barq-preview-media` and must run only after the credentials are present.
 
