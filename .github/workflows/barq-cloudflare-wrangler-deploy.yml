@@ -96,7 +96,7 @@ jobs:
           npx --yes wrangler@4 deploy --dry-run --config wrangler.test.toml
 
   deploy-preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy_preview == true && inputs.deploy_production == false
+    if: false # Disabled: Cloudflare is DNS-only for the current BARQ runtime.
     # Configure reviewers on this GitHub Environment before any Preview dispatch.
     environment:
       name: barq-preview
@@ -151,7 +151,7 @@ jobs:
   deploy-production:
     # Production runs only from the protected default branch and wait on the
     # repository's barq-production Environment protection rules/reviewers.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && inputs.deploy_preview == false
+    if: false # Disabled: Cloudflare Workers are not an active BARQ runtime.
     environment:
       name: barq-production
     runs-on: ubuntu-latest
