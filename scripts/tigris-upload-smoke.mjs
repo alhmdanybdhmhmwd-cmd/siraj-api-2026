@@ -5,7 +5,7 @@
  * Never prints credentials or object URLs.
  *
  * Run with Node 20+:
- *   node --env-file=.env scripts/test-tigris-upload.mjs
+ *   node --env-file=.env scripts/tigris-upload-smoke.mjs
  */
 import { randomUUID } from "node:crypto";
 import { AwsClient } from "aws4fetch";
