@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   apply-admin-only-schema:
-    if: inputs.confirm_shared_d1_migration == 'yes'
+    if: false # Disabled: current BARQ runtime uses Railway + Tigris; Cloudflare is DNS-only.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: barq-admin-preview
