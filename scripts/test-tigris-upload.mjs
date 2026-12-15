@@ -8,9 +8,12 @@
  *   node --env-file=.env scripts/test-tigris-upload.mjs
  */
 import { randomUUID } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { AwsClient } from "aws4fetch";
 import { createObjectStorageUrl } from "../src/src/runtime_adapters.js";
 
+// This is an explicitly invoked diagnostic, not an automatic node:test case.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 const bucket = String(process.env.TIGRIS_BUCKET || process.env.OBJECT_STORAGE_BUCKET || "").trim();
 const accessKeyId = String(process.env.TIGRIS_ACCESS_KEY_ID || process.env.OBJECT_STORAGE_ACCESS_KEY_ID || "").trim();
 const secretAccessKey = String(process.env.TIGRIS_SECRET_ACCESS_KEY || process.env.OBJECT_STORAGE_SECRET_ACCESS_KEY || "").trim();
@@ -83,4 +86,6 @@ try {
 }
 if (uploaded && verified && deleted && process.exitCode !== 1) {
   console.log("RESULT: Tigris upload, verification, and cleanup passed.");
+}
+
 }
