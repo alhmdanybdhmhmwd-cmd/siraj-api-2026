@@ -386,7 +386,7 @@ test("standalone Node API serves real Worker readiness over a local libSQL datab
 });
 
 test("Guardian starts on the standalone server and probes local readiness with durable audit", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "barq-node-guardian-"));
+  const directory = await mkdtemp(join(process.cwd(), ".barq-node-guardian-"));
   let instance;
   const token = "guardian-status-test-token-123456";
   try {
