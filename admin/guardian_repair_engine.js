@@ -1,7 +1,7 @@
 import { isAllowedGuardianRepairPath, validateGuardianRepairRequest } from "./guardian_github_app.js";
 
 const MAX_PROPOSAL_BYTES = 64 * 1024;
-const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
+const BASE_BRANCH = "feat/barq-admin-performance-smoothness-2026-12-10";
 const REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";
 const SECRET_CONTENT_PATTERNS = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
