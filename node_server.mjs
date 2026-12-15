@@ -199,11 +199,9 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_RAILWAY_MIGRATE: source.BARQ_ADMIN_RAILWAY_MIGRATE === "true",
     BARQ_MOBILE_DIAGNOSTICS_MIGRATE: source.BARQ_MOBILE_DIAGNOSTICS_MIGRATE === "true",
     RAILWAY_ENVIRONMENT_NAME: source.RAILWAY_ENVIRONMENT_NAME || "",
-    // Guardian probes this same Railway service through its public health endpoint.
-    // An explicit target wins; otherwise derive the HTTPS target from Railway's
-    // injected public-domain variable without hard-coding a Preview hostname.
-    BARQ_API_HEALTH_URL: source.BARQ_API_HEALTH_URL ||
-      (source.RAILWAY_PUBLIC_DOMAIN ? `https://${source.RAILWAY_PUBLIC_DOMAIN}/health/ready` : ""),
+    // An explicit health target is optional. Without one, Guardian probes
+    // this process over loopback after the HTTP listener is ready.
+    BARQ_API_HEALTH_URL: source.BARQ_API_HEALTH_URL || "",
     // Guardian monitor is off unless BARQ_GUARDIAN_MONITOR=true; status endpoints
     // additionally require BARQ_GUARDIAN_STATUS_TOKEN.
     BARQ_GUARDIAN_MONITOR: source.BARQ_GUARDIAN_MONITOR === "true",
