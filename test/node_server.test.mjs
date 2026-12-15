@@ -218,6 +218,15 @@ test("standalone environment requires a database URL and JWT secret", async () =
   assert.equal(explicitHealth.BARQ_API_HEALTH_URL,
     "https://barq-api-preview.up.railway.app/health/live",
     "An explicit Guardian health target must override the derived default");
+
+  const volumeBackedGuardian = createNodeEnvironment({
+    JWT_SECRET: "test-secret",
+    RAILWAY_VOLUME_MOUNT_PATH: "/data",
+    BARQ_GUARDIAN_MONITOR: "true"
+  }, { DB: { prepare() {} } });
+  assert.equal(volumeBackedGuardian.BARQ_GUARDIAN_MONITOR, true);
+  assert.equal(volumeBackedGuardian.BARQ_GUARDIAN_AUDIT_DIR, "/data/guardian-audit",
+    "Guardian audit defaults to the Railway persistent volume, not ephemeral OS temp storage");
 });
 
 test("Node HTTP adapter forwards method, auth, range and binary request body", async () => {
