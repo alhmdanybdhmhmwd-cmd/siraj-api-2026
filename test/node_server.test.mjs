@@ -206,9 +206,8 @@ test("standalone environment requires a database URL and JWT secret", async () =
     JWT_SECRET: "test-secret",
     RAILWAY_PUBLIC_DOMAIN: "barq-api-preview.up.railway.app"
   }, { DB: { prepare() {} } });
-  assert.equal(previewHealth.BARQ_API_HEALTH_URL,
-    "https://barq-api-preview.up.railway.app/health/ready",
-    "Guardian must receive a readiness URL derived from Railway public domain");
+  assert.equal(previewHealth.BARQ_API_HEALTH_URL, "",
+    "Guardian must prefer its local readiness endpoint instead of a public self-request");
 
   const explicitHealth = createNodeEnvironment({
     JWT_SECRET: "test-secret",
