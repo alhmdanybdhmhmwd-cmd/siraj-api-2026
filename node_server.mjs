@@ -8,6 +8,7 @@ import worker from "./src/src/index.js";
 import { createLibsqlDatabaseProvider } from "./src/src/runtime_adapters.js";
 import { createRoutedAdminAiProvider } from "./admin/ai_provider_secrets.js";
 import { createGuardianMonitorFromEnv } from "./admin/guardian_monitor.js";
+import { createGuardianIncidentNotifier } from "./admin/guardian_incident_notifier.js";
 import { handleGuardianInternal } from "./admin/guardian_http.js";
 
 export { handleGuardianInternal };
@@ -207,7 +208,8 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     // additionally require BARQ_GUARDIAN_STATUS_TOKEN.
     BARQ_GUARDIAN_MONITOR: source.BARQ_GUARDIAN_MONITOR === "true",
     BARQ_GUARDIAN_STATUS_TOKEN: source.BARQ_GUARDIAN_STATUS_TOKEN || "",
-    BARQ_GUARDIAN_AUDIT_DIR: source.BARQ_GUARDIAN_AUDIT_DIR || "",
+    BARQ_GUARDIAN_AUDIT_DIR: source.BARQ_GUARDIAN_AUDIT_DIR ||
+      (source.RAILWAY_VOLUME_MOUNT_PATH ? join(source.RAILWAY_VOLUME_MOUNT_PATH, "guardian-audit") : ""),
     BARQ_GUARDIAN_INTERVAL_MS: source.BARQ_GUARDIAN_INTERVAL_MS || "",
     BARQ_MEDIA_HEALTH_URL: source.BARQ_MEDIA_HEALTH_URL || "",
     __databaseClient: client
@@ -342,9 +344,14 @@ export async function startNodeApiServer(options = {}) {
     await applyAdminPreviewMigrations(env.__databaseClient);
   }
   let listeningPort = 0;
+  const guardianNotifier = createGuardianIncidentNotifier({
+    db: env.ADMIN_DB, ownerSubject: env.BARQ_ADMIN_OWNER_SUBJECT, logger: options.logger || console
+  });
   const guardianMonitor = env.BARQ_GUARDIAN_MONITOR === true
     ? (options.guardianMonitor || createGuardianMonitorFromEnv(env, {
         database: env.DB,
+        onAlert: guardianNotifier.onAlert,
+        onRecovery: guardianNotifier.onRecovery,
         // Explicit target wins; otherwise probe this process (port known after listen).
         readyUrl: () => env.BARQ_API_HEALTH_URL || `http://127.0.0.1:${listeningPort}/health/ready`,
         overrides: options.guardianOverrides
@@ -359,6 +366,11 @@ export async function startNodeApiServer(options = {}) {
   });
   listeningPort = server.address().port;
   guardianMonitor?.start();
+  if (guardianMonitor) {
+    (options.logger || console).info("BARQ Guardian monitor started", guardianMonitor.status());
+  } else {
+    (options.logger || console).info("BARQ Guardian monitor disabled by configuration");
+  }
   const stopMaintenance = options.disableScheduler ? async () => {} : startScheduledMaintenance(env);
   if (env.RAILWAY_ENVIRONMENT_NAME === "preview") {
     void runPreviewStartupGuardianCheck(env, undefined, options.logger || console)
