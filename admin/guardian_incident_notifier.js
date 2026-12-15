@@ -72,7 +72,7 @@ export function createGuardianIncidentNotifier({ db, ownerSubject, logger = cons
       .bind(randomUUID(), workspaceId, saved.id, duplicate ? "alert.recurred" : "alert.opened",
         ownerSubject, JSON.stringify(details)).run();
     await writeAudit(workspaceId, duplicate ? "platform.alert.deduplicated" : "platform.alert.opened", saved.id, details);
-    logger.warn?.("BARQ Guardian incident recorded", { check, incidentId: saved.id, duplicate });
+    logger.warn?.("BARQ Guardian incident recorded", { check, detail: redactSecrets(detail || ""), incidentId: saved.id, duplicate });
   }
 
   async function onRecovery({ check, downSince, failures }) {
