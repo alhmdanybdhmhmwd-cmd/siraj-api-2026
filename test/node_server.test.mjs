@@ -385,6 +385,40 @@ test("standalone Node API serves real Worker readiness over a local libSQL datab
   }
 });
 
+test("Guardian starts on the standalone server and probes local readiness with durable audit", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-node-guardian-"));
+  let instance;
+  const token = "guardian-status-test-token-123456";
+  try {
+    const env = createNodeEnvironment({
+      LIBSQL_URL: "file:" + join(directory, "barq-guardian.db"),
+      JWT_SECRET: "isolated-node-guardian-test-secret",
+      BARQ_GUARDIAN_MONITOR: "true",
+      BARQ_GUARDIAN_STATUS_TOKEN: token,
+      BARQ_GUARDIAN_AUDIT_DIR: join(directory, "audit")
+    });
+    instance = await startNodeApiServer({
+      env, port: 0, host: "127.0.0.1", disableScheduler: true, logger: silentLogger
+    });
+    const url = "http://127.0.0.1:" + instance.port + "/internal/guardian/status";
+    let status;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const response = await fetch(url, { headers: { authorization: "Bearer " + token } });
+      assert.equal(response.status, 200);
+      status = await response.json();
+      if (status.checks.readiness.ok === true) break;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(status.running, true);
+    assert.equal(status.checks.readiness.ok, true, "default readiness probe must use the local listener");
+    assert.equal(status.checks.database.ok, true);
+    assert.equal(status.durableAudit, true);
+  } finally {
+    await instance?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("Railway Preview startup applies Admin migrations and exposes the /admin route", async () => {
   const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-"));
   let instance;
