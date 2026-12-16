@@ -4005,7 +4005,7 @@ async function handle(request, env) {
           }
           const endpoint = "https://api.github.com/repos/alhmdanybdhmhmwd-cmd/siraj-api-2026/contents/" +
             args.path.split("/").map(encodeURIComponent).join("/") +
-            "?ref=feat%2Fbarq-admin-performance-smoothness-2026-12-10";
+            "?ref=feat%2Fbarq-railway-ops-2026-12-06";
           try {
             const response = await fetch(endpoint, { headers: {
               Authorization: "Bearer " + token, Accept: "application/vnd.github+json",
