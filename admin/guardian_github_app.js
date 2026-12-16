@@ -1,6 +1,6 @@
 const GITHUB_API = "https://api.github.com";
 const REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";
-const BASE_BRANCH = "feat/barq-admin-performance-smoothness-2026-12-10";
+const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
 const REPAIR_PREFIX = "barq-brain/repair/";
 function repairProjectSegment(projectKey) {
   return projectKey === "BARQ" ? "barq" : projectKey === "BARQ Admin" ? "admin" : null;
