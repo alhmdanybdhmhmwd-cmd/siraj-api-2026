@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyAdminRailwayCredentialsMigration, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminBrainExecutionMigrations, applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyAdminRailwayCredentialsMigration, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
 
@@ -468,6 +468,70 @@ test("automatic Admin migrations are rejected outside Railway Preview", async ()
       /no such table/i,
       "production startup guard must reject before creating migration metadata"
     );
+  } finally {
+    await env.__databaseClient.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("BARQ Brain execution targeted migrations apply only additive 0025-0027 schema and are retry-safe", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-brain-execution-migration-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await client.execute("CREATE TABLE preserve_existing_data (id TEXT PRIMARY KEY, value TEXT)");
+    await client.execute("INSERT INTO preserve_existing_data (id, value) VALUES ('keep', 'unchanged')");
+    const { readdir } = await import("node:fs/promises");
+    const migrationDirectory = new URL("../admin/migrations/", import.meta.url);
+    const names = (await readdir(migrationDirectory))
+      .filter(name => /^\\d{4}_[a-z0-9_]+\\.sql$/i.test(name) && Number(name.slice(0, 4)) <= 24)
+      .sort();
+    for (const name of names) {
+      await client.executeMultiple(await readFile(new URL(name, migrationDirectory), "utf8"));
+    }
+    const first = await applyAdminBrainExecutionMigrations(client);
+    const second = await applyAdminBrainExecutionMigrations(client);
+    assert.deepEqual(first, {
+      applied: true,
+      migrations: [
+        "0025_brain_execution_state.sql",
+        "0026_brain_execution_patch_proposals.sql",
+        "0027_brain_execution_patch_decisions.sql"
+      ]
+    });
+    assert.deepEqual(second, first, "targeted Brain migrations must be safe to retry");
+    const ledger = await client.execute(
+      "SELECT migration_name FROM admin_brain_execution_schema_migrations ORDER BY migration_name"
+    );
+    assert.equal(ledger.rows.length, 3);
+    const fullLedger = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_schema_migrations'"
+    );
+    assert.equal(fullLedger.rows.length, 0, "targeted migration must not run or create the full Admin migration ledger");
+    const preserved = await client.execute("SELECT value FROM preserve_existing_data WHERE id = 'keep'");
+    assert.equal(preserved.rows[0]?.value, "unchanged");
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("BARQ Brain execution targeted migration refuses Production before schema writes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-brain-execution-production-"));
+  const env = createNodeEnvironment({
+    LIBSQL_URL: "file:" + join(directory, "production.db"),
+    JWT_SECRET: "isolated-node-admin-production-test-secret",
+    BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE: "true",
+    RAILWAY_ENVIRONMENT_NAME: "production"
+  });
+  try {
+    await assert.rejects(
+      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
+      /restricted to Railway Preview/
+    );
+    const ledger = await env.__databaseClient.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_brain_execution_schema_migrations'"
+    );
+    assert.equal(ledger.rows.length, 0, "production guard must run before any schema write");
   } finally {
     await env.__databaseClient.close();
     await rm(directory, { recursive: true, force: true });
