@@ -1363,6 +1363,12 @@ async function guardianGitHubStorageReady(env, workspaceId) {
   }
 }
 
+export function hasConfiguredAdminTaskQueue(env) {
+  return typeof env?.ADMIN_TASK_QUEUE?.send === "function" &&
+    typeof env?.BARQ_ADMIN_TASK_QUEUE_NAME === "string" &&
+    /^[A-Za-z0-9_-]{1,128}$/.test(env.BARQ_ADMIN_TASK_QUEUE_NAME);
+}
+
 async function hasConfiguredAdminAi(env, workspaceId) {
   const provider = getAdminAiProvider(env);
   if (!provider) return false;
@@ -3041,7 +3047,7 @@ async function handle(request, env) {
       bindings: {
         adminDatabaseConfigured: Boolean(env.ADMIN_DB),
         aiBindingConfigured: await hasConfiguredAdminAi(env, workspace),
-        taskQueueConfigured: Boolean(env.ADMIN_TASK_QUEUE),
+        taskQueueConfigured: hasConfiguredAdminTaskQueue(env),
         deadLetterQueueNameConfigured: Boolean(env.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME),
         mediaBucketVariableConfigured: Boolean(env.TIGRIS_BUCKET)
       },
@@ -3851,7 +3857,7 @@ async function handle(request, env) {
             return response({ error: "idempotency_key_reused" }, 409, allowedOrigin);
           }
           let dispatched = false;
-          if (existing.status === "queued" && env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
+          if (existing.status === "queued" && hasConfiguredAdminTaskQueue(env) && await hasConfiguredAdminAi(env, workspace)) {
             await env.ADMIN_TASK_QUEUE.send({ taskId: existing.id, workspaceId: workspace });
             dispatched = true;
           }
@@ -3885,7 +3891,7 @@ async function handle(request, env) {
       "SELECT id, title, description, status, priority, project_key AS projectKey, project_phase AS projectPhase, checkpoint_version, next_action, created_at FROM admin_tasks WHERE id = ? AND workspace_id = ?"
     ).bind(id, workspace).first();
     let dispatched = false;
-    if (projectKey !== "UNASSIGNED" && env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
+    if (projectKey !== "UNASSIGNED" && hasConfiguredAdminTaskQueue(env) && await hasConfiguredAdminAi(env, workspace)) {
       await env.ADMIN_TASK_QUEUE.send({ taskId: id, workspaceId: workspace });
       dispatched = true;
     }
@@ -4634,7 +4640,7 @@ async function handle(request, env) {
       { projectKey, projectPhase });
     let dispatched = false;
     if (task.status === "needs_approval" || task.status === "queued") {
-      if (env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
+      if (hasConfiguredAdminTaskQueue(env) && await hasConfiguredAdminAi(env, workspace)) {
         await env.ADMIN_TASK_QUEUE.send({ taskId, workspaceId: workspace });
         dispatched = true;
       }
@@ -4677,7 +4683,7 @@ async function handle(request, env) {
     await audit(env, workspace, actor, "task.status.changed", "task", taskId,
       { from: task.status, to: nextStatus });
     let dispatched = false;
-    if (nextStatus === "queued" && env.ADMIN_TASK_QUEUE && await hasConfiguredAdminAi(env, workspace)) {
+    if (nextStatus === "queued" && hasConfiguredAdminTaskQueue(env) && await hasConfiguredAdminAi(env, workspace)) {
       await env.ADMIN_TASK_QUEUE.send({ taskId, workspaceId: workspace });
       dispatched = true;
     }
@@ -5003,7 +5009,7 @@ export async function processAdminDeadLetterMessage(message, env) {
     }
 
     if ((current?.status === "queued" || current?.status === "running") &&
-        (!env.ADMIN_TASK_QUEUE || !await hasConfiguredAdminAi(env, payload.workspaceId))) {
+        (!hasConfiguredAdminTaskQueue(env) || !await hasConfiguredAdminAi(env, payload.workspaceId))) {
       // Missing runtime bindings are configuration gaps, not terminal task failures.
       message.retry({ delaySeconds: 300 });
       return;
@@ -5025,7 +5031,7 @@ export async function processAdminDeadLetterMessage(message, env) {
         await audit(env, payload.workspaceId,
           { subject: "barq-admin-dead-letter", deviceId: "server-queue" },
           "task.server_execution.recovered", "task", payload.taskId,
-          { queue: env.BARQ_ADMIN_TASK_QUEUE_NAME || "barq-admin-preview-tasks" });
+          { queue: env.BARQ_ADMIN_TASK_QUEUE_NAME || "unconfigured" });
         message.ack();
         return;
       }
@@ -5492,7 +5498,7 @@ export async function runScheduledPlatformChecks(env, now = new Date(), fetchImp
       const observations = [
         { source: "admin_database", status: "healthy", reason: "scheduled_database_probe_ok", confidence: "high" },
         { source: "barq_api", status: railwayReadiness.status, reason: railwayReadiness.reasonCode, confidence: railwayReadiness.confidence },
-        { source: "task_queue", status: "unknown", reason: env.ADMIN_TASK_QUEUE ? "queue_binding_configured_unverified" : "queue_binding_not_configured", confidence: "none" },
+        { source: "task_queue", status: "unknown", reason: hasConfiguredAdminTaskQueue(env) ? "queue_binding_configured_unverified" : "queue_binding_not_configured", confidence: "none" },
         { source: "ai_binding", status: "unknown", reason: aiConfigured ? "ai_binding_configured_unverified" : "ai_binding_not_configured", confidence: "none" }
       ];
       await env.ADMIN_DB.batch(observations.map(observation => env.ADMIN_DB.prepare(`
