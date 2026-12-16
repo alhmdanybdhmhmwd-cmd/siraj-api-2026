@@ -78,6 +78,8 @@ export async function applyAdminBrainExecutionMigrations(
       throw new Error("BARQ Brain execution requires the existing " + tableName + " schema");
     }
   }
+  // Ensure encrypted owner GitHub Device Flow storage exists before execution.
+  await applyAdminGuardianGithubMigration(client, directory);
   await client.execute(`
     CREATE TABLE IF NOT EXISTS admin_brain_execution_schema_migrations (
       migration_name TEXT PRIMARY KEY,
