@@ -4,7 +4,7 @@ import { runSharedAdminScheduled } from "./shared_runtime.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, guardianGitHubReadProjectAllowed, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, guardianGitHubReadProjectAllowed, hasConfiguredAdminTaskQueue, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -1131,7 +1131,7 @@ test("platform configuration inventory exposes presence flags only and is owner-
   const route = source.slice(start, end);
   assert.match(route, /adminDatabaseConfigured: Boolean\(env\.ADMIN_DB\)/);
   assert.match(route, /aiBindingConfigured: await hasConfiguredAdminAi\(env, workspace\)/);
-  assert.match(route, /taskQueueConfigured: Boolean\(env\.ADMIN_TASK_QUEUE\)/);
+  assert.match(route, /taskQueueConfigured: hasConfiguredAdminTaskQueue\(env\)/);
   assert.match(route, /mediaBucketVariableConfigured: Boolean\(env\.TIGRIS_BUCKET\)/);
   assert.match(route, /ownerIdentityConfigured: Boolean\(env\.BARQ_ADMIN_OWNER_EMAIL \|\| env\.BARQ_ADMIN_OWNER_SUBJECT\)/);
   assert.match(route, /signingSecretConfigured: Boolean\(env\.BARQ_ADMIN_JWT_SECRET\)/);
@@ -2104,6 +2104,7 @@ test("dead-letter delivery requeues an abandoned task when the server queue is a
   const calls = [];
   const sent = [];
   const env = {
+    BARQ_ADMIN_TASK_QUEUE_NAME: "admin-tasks-custom",
     ADMIN_TASK_QUEUE: { async send(payload) { sent.push(payload); } },
     ADMIN_AI: { isBarqAdminRoutedProvider: true, async isConfigured() { return true; },},
     ADMIN_DB: {
@@ -2940,4 +2941,23 @@ test("Guardian GitHub live reads compare normalized workspace project scopes", (
   }
   assert.equal(guardianGitHubReadProjectAllowed("src/index.js", "BARQ_ADMIN"), false);
   assert.equal(guardianGitHubReadProjectAllowed("admin/worker.test.mjs", null), false);
+});
+
+
+test("shared task queue is configured only when its producer binding and explicit consumer route exist", () => {
+  assert.equal(hasConfiguredAdminTaskQueue({
+    ADMIN_TASK_QUEUE: { send() {} },
+    BARQ_ADMIN_TASK_QUEUE_NAME: "barq-api-phase2-test-admin-tasks"
+  }), true);
+  assert.equal(hasConfiguredAdminTaskQueue({
+    ADMIN_TASK_QUEUE: { send() {} }
+  }), false);
+  assert.equal(hasConfiguredAdminTaskQueue({
+    ADMIN_TASK_QUEUE: {},
+    BARQ_ADMIN_TASK_QUEUE_NAME: "barq-api-phase2-test-admin-tasks"
+  }), false);
+  assert.equal(hasConfiguredAdminTaskQueue({
+    ADMIN_TASK_QUEUE: { send() {} },
+    BARQ_ADMIN_TASK_QUEUE_NAME: "../untrusted"
+  }), false);
 });
