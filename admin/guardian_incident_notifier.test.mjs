@@ -63,7 +63,7 @@ test("Guardian outage and recovery persist owner-scoped incidents and immutable 
 
   const eventCalls = db.calls.filter(call => call.sql.includes("INSERT INTO admin_platform_incident_events"));
   assert.deepEqual(eventCalls.slice(0, 2).map(call => call.args[3]), ["alert.opened", "alert.recurred"]);
-  assert.match(eventCalls[2].sql, /incident\\.resolved/);
+  assert.match(eventCalls[2].sql, /incident\.resolved/);
   const auditCalls = db.calls.filter(call => call.sql.includes("INSERT INTO admin_audit_events"));
   assert.deepEqual(auditCalls.map(call => call.args[3]), [
     "platform.alert.opened", "platform.alert.deduplicated", "platform.incident.resolved"
