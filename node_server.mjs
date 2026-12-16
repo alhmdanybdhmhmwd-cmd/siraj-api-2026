@@ -56,6 +56,70 @@ export async function applyAdminPreviewMigrations(client, directory = join(SERVE
  * This deliberately bypasses the historical Admin migration chain (including
  * unrelated legacy-provider cleanup) and is restricted to Railway Preview.
  */
+/**
+ * Apply only BARQ Brain's additive execution schema on Railway Preview.
+ * This avoids running the full historical Admin migration chain merely to
+ * enable execution plans. It requires the existing workspace/diagnosis schema,
+ * records each targeted migration, and is safe to retry after partial failure.
+ */
+export async function applyAdminBrainExecutionMigrations(
+  client, directory = join(SERVER_DIRECTORY, "admin", "migrations")
+) {
+  if (!client || typeof client.execute !== "function" ||
+      typeof client.executeMultiple !== "function") {
+    throw new TypeError("A libSQL client with execute and executeMultiple is required");
+  }
+  for (const tableName of ["admin_workspaces", "admin_brain_diagnoses"]) {
+    const table = await client.execute({
+      sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+      args: [tableName]
+    });
+    if (!table.rows?.length) {
+      throw new Error("BARQ Brain execution requires the existing " + tableName + " schema");
+    }
+  }
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS admin_brain_execution_schema_migrations (
+      migration_name TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  const names = [
+    "0025_brain_execution_state.sql",
+    "0026_brain_execution_patch_proposals.sql",
+    "0027_brain_execution_patch_decisions.sql"
+  ];
+  for (const name of names) {
+    const existing = await client.execute({
+      sql: "SELECT migration_name FROM admin_brain_execution_schema_migrations WHERE migration_name = ?",
+      args: [name]
+    });
+    if (existing.rows?.length) continue;
+    const sql = await readFile(join(directory, name), "utf8");
+    if (!sql.trim()) throw new Error("BARQ Brain execution migration is empty: " + name);
+    await client.executeMultiple(sql);
+    await client.execute({
+      sql: "INSERT INTO admin_brain_execution_schema_migrations (migration_name) VALUES (?)",
+      args: [name]
+    });
+  }
+  const requiredTables = [
+    "admin_brain_execution_runs",
+    "admin_brain_execution_steps",
+    "admin_brain_execution_approvals",
+    "admin_brain_execution_patch_proposals",
+    "admin_brain_execution_patch_decisions"
+  ];
+  for (const tableName of requiredTables) {
+    const table = await client.execute({
+      sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+      args: [tableName]
+    });
+    if (!table.rows?.length) throw new Error("BARQ Brain execution schema verification failed: " + tableName);
+  }
+  return { applied: true, migrations: names };
+}
+
 export async function applyAdminGuardianGithubMigration(client, directory = join(SERVER_DIRECTORY, "admin", "migrations")) {
   if (!client || typeof client.executeMultiple !== "function") {
     throw new TypeError("A libSQL client with executeMultiple is required");
@@ -195,6 +259,7 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_TASK_QUEUE_NAME: source.BARQ_ADMIN_TASK_QUEUE_NAME,
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
     BARQ_ADMIN_AUTO_MIGRATE: source.BARQ_ADMIN_AUTO_MIGRATE === "true",
+    BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE: source.BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE === "true",
     BARQ_ADMIN_GITHUB_DEVICE_MIGRATE: source.BARQ_ADMIN_GITHUB_DEVICE_MIGRATE === "true",
     BARQ_ADMIN_RAILWAY_MIGRATE: source.BARQ_ADMIN_RAILWAY_MIGRATE === "true",
     BARQ_MOBILE_DIAGNOSTICS_MIGRATE: source.BARQ_MOBILE_DIAGNOSTICS_MIGRATE === "true",
@@ -334,6 +399,15 @@ export async function startNodeApiServer(options = {}) {
       throw new Error("BARQ mobile diagnostics migration is restricted to Railway Preview");
     }
     await applyBarqMobileDiagnosticsMigration(env.__databaseClient);
+  }
+  if (env.BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE) {
+    if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
+      throw new Error("BARQ Brain execution migration is restricted to Railway Preview");
+    }
+    const result = await applyAdminBrainExecutionMigrations(env.__databaseClient);
+    (options.logger || console).info("BARQ Brain execution schema verified", {
+      migrations: result.migrations
+    });
   }
   if (env.BARQ_ADMIN_AUTO_MIGRATE) {
     if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
