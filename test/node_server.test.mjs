@@ -483,7 +483,7 @@ test("BARQ Brain execution targeted migrations apply only additive 0025-0027 sch
     const { readdir } = await import("node:fs/promises");
     const migrationDirectory = new URL("../admin/migrations/", import.meta.url);
     const names = (await readdir(migrationDirectory))
-      .filter(name => /^\\d{4}_[a-z0-9_]+\\.sql$/i.test(name) && Number(name.slice(0, 4)) <= 24)
+      .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name) && Number(name.slice(0, 4)) <= 24)
       .sort();
     for (const name of names) {
       await client.executeMultiple(await readFile(new URL(name, migrationDirectory), "utf8"));
