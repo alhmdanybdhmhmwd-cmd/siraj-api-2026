@@ -96,3 +96,17 @@ test("shared Worker refuses standalone Preview queues unless explicitly configur
   }, {}), false);
   assert.deepEqual(acked, []);
 });
+
+
+test("shared Admin runtime forwards the dedicated Preview queue binding and routing names", () => {
+  const queue = { send() {} };
+  const env = createSharedAdminEnvironment({
+    DB: { prepare() {} },
+    ADMIN_TASK_QUEUE: queue,
+    BARQ_ADMIN_TASK_QUEUE_NAME: "barq-api-phase2-test-admin-tasks",
+    BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: "barq-api-phase2-test-admin-dlq"
+  });
+  assert.equal(env.ADMIN_TASK_QUEUE, queue);
+  assert.equal(env.BARQ_ADMIN_TASK_QUEUE_NAME, "barq-api-phase2-test-admin-tasks");
+  assert.equal(env.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME, "barq-api-phase2-test-admin-dlq");
+});
