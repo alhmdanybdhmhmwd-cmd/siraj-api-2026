@@ -34,7 +34,7 @@ test("GitHub live reader returns only the first thirty lines from the pinned raw
   assert.equal(result.revision, SHA);
   assert.equal(result.branch, "feat/barq-railway-ops-2026-12-06");
   assert.equal(calls.length, 2);
-  assert.ok(calls[0].url.includes("/branches/feat%2Fbarq-admin-performance-smoothness-2026-12-10"));
+  assert.ok(calls[0].url.includes("/branches/feat%2Fbarq-railway-ops-2026-12-06"));
   assert.ok(calls[1].url.includes("/" + SHA + "/admin/worker.test.mjs"));
   assert.equal(calls[1].options.headers.Range, "bytes=0-32767");
   assert.equal(calls[0].options.headers.Authorization, "Bearer " + TOKEN);
