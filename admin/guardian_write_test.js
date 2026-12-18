@@ -12,7 +12,8 @@ async function github(fetchImpl, token, path, method = "GET", body) {
   const response = await fetchImpl(API + path, {
     method,
     headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json",
-      "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28" },
+      "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "BARQ-Guardian" },
+    redirect: "error", signal: AbortSignal.timeout(12_000),
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
   });
   let data = {};
