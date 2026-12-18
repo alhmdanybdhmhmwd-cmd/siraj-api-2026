@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   deploy-preview-fallback:
-    if: (github.event_name == 'push' && (github.ref == 'refs/heads/barq/phase8-cleanup-preview-readiness-2026-11-23' || github.ref == 'refs/heads/barq/repair-batch-2026-11-23' || github.ref == 'refs/heads/barq/ux-media-chat-spark-2026-11-23')) || (github.event_name == 'workflow_dispatch' && inputs.deploy_preview_fallback == true)
+    if: (((github.event_name == 'push') && (github.ref == 'refs/heads/barq/phase8-cleanup-preview-readiness-2026-11-23' || github.ref == 'refs/heads/barq/repair-batch-2026-11-23' || github.ref == 'refs/heads/barq/ux-media-chat-spark-2026-11-23')) || (github.event_name == 'workflow_dispatch' && inputs.deploy_preview_fallback == true)) && false # Disabled: Cloudflare is DNS-only.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
