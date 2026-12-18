@@ -3553,14 +3553,14 @@ class _AdminHomePageState extends State<AdminHomePage>
       } else {
         Map<String, dynamic>? approval;
         final run = message['executionRun'] as Map? ?? const {};
-        final existing = (run['approvals'] as List? ?? const [])
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .where((item) => item['stepId'] == stepId && item['status'] == 'pending')
-            .firstOrNull;
-        if (existing != null) {
-          approval = existing;
-        } else {
+        final existingApprovals = (run['approvals'] as List? ?? const []);
+        for (final item in existingApprovals) {
+          if (item is Map && item['stepId'] == stepId && item['status'] == 'pending') {
+            approval = Map<String, dynamic>.from(item);
+            break;
+          }
+        }
+        if (approval == null) {
           final requested = await _postBrainExecution(
             '/v1/brain/execution/runs/$runId/steps/$stepId/approval',
             const <String, dynamic>{},
