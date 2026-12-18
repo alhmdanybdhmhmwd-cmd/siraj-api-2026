@@ -1,5 +1,6 @@
 import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex, verifyGoogleIdToken } from "./auth.js";
 import { handleBrainExecutionRoute } from "./brain_execution_routes.js";
+import { runGuardianWriteTest } from "./guardian_write_test.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
 import { inspectGuardianGitHubCapabilities } from "./guardian_github_capabilities.js";
@@ -3944,6 +3945,9 @@ async function handle(request, env) {
         const token = guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN;
         if (tool === "test.unit") {
           return verifyBrainExecutionCi(fetch, token);
+        }
+        if (tool === "github.write_test") {
+          return runGuardianWriteTest({ token, fetchImpl: fetch });
         }
         if (tool === "edit.apply") {
           const proposal = args.proposal;
