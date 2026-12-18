@@ -10,6 +10,7 @@ export const MAX_EXEC_BODY_BYTES = 16 * 1024;
 export const MAX_REQUEST_CHARS = 4000;
 export const RUNNER_TIMEOUT_MS = 10_000;
 export const PATCH_RUNNER_TIMEOUT_MS = 90_000;
+export const WRITE_TEST_RUNNER_TIMEOUT_MS = 90_000;
 const ID = /^[A-Za-z0-9-]{1,64}$/;
 const STEP = /^s\d{1,3}$/;
 const encoder = new TextEncoder();
@@ -19,6 +20,7 @@ export const TOOL_REGISTRY = Object.freeze({
   "inspect.list_files": { kinds: ["read"], evidence: "list_files", args: { path: "path" } },
   "inspect.read_file": { kinds: ["read"], evidence: "read_file", args: { path: "path" } },
   "test.unit": { kinds: ["test"], evidence: "GitHub Actions tests", args: {} },
+  "github.write_test": { kinds: ["github_write_test"], evidence: "GitHub write-permission test", args: {} },
   "edit.propose": { kinds: ["edit"], evidence: "edit_proposal", args: { diagnosisId: "id" } }
 });
 
@@ -284,7 +286,8 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
         await store.updateStepStatus(runId, stepId, "in_progress", { evidence: step.evidence });
         let result;
         try {
-          result = await withTimeout(Promise.resolve(runner({ tool: body.value.tool, args, step: { id: stepId, kind: step.kind } })), RUNNER_TIMEOUT_MS);
+          result = await withTimeout(Promise.resolve(runner({ tool: body.value.tool, args, step: { id: stepId, kind: step.kind } })),
+            body.value.tool === "github.write_test" ? WRITE_TEST_RUNNER_TIMEOUT_MS : RUNNER_TIMEOUT_MS);
         } catch (error) {
           result = { ok: false, summary: error.message === "runner_timeout" ? "runner_timeout" : "runner_error", exitCode: null };
         }
