@@ -22,7 +22,8 @@ function responseHeader(response, name) {
 export async function inspectGuardianGitHubCapabilities(accessToken, fetchImpl = fetch) {
   if (typeof accessToken !== "string" || accessToken.length < 20 || accessToken.length > 512) {
     return { ok: false, reasonCode: "guardian_github_token_unavailable", capabilities: {
-      contentsWrite: unknown("credential_unavailable"),
+      contentsWrite: unknown("token_write_permission_not_proven"),
+      repositoryPushAccess: unknown("credential_unavailable"),
       pullRequestsRead: unknown("credential_unavailable"),
       pullRequestsWrite: unknown("read_only_probe_cannot_prove_write"),
       actionsRead: unknown("credential_unavailable"),
@@ -70,8 +71,9 @@ export async function inspectGuardianGitHubCapabilities(accessToken, fetchImpl =
   const push = repoIdentityValid && repository?.permissions?.push === true;
   const noPush = repoIdentityValid && repository?.permissions?.push === false;
   const capabilities = {
-    contentsWrite: push ? capability("granted", "repository_push_permission") :
-      noPush ? capability("missing", "repository_push_permission_absent") :
+    contentsWrite: unknown("read_only_probe_cannot_prove_token_write"),
+    repositoryPushAccess: push ? capability("granted", "github_repository_role_push") :
+      noPush ? capability("missing", "github_repository_role_without_push") :
         unknown("repository_permission_not_confirmed"),
     pullRequestsRead: statusForRead(pullsResult),
     pullRequestsWrite: unknown("read_only_probe_cannot_prove_write"),
