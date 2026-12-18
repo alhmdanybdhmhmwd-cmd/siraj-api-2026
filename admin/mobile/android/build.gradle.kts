@@ -1,6 +1,8 @@
 allprojects {
     repositories {
         google()
+        // GCS mirror is a fallback ahead of rate-limited Maven Central.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         mavenCentral()
     }
 }

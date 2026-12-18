@@ -141,6 +141,33 @@ test("Guardian policy allows only read-only automatic actions", () => {
   }
 });
 
+test("BARQ Brain execution route wires bounded GitHub reads and trusted CI verification", () => {
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const routeStart = source.indexOf("handleBrainExecutionRoute({");
+  const routeEnd = source.indexOf('if (request.method === "POST" && url.pathname === "/v1/brain/chat")', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart);
+  const wiring = source.slice(routeStart, routeEnd);
+  assert.ok(wiring.includes('tool === "inspect.read_file"'));
+  assert.ok(wiring.includes("readGuardianGitHubFile(token, args.path)"));
+  assert.ok(wiring.includes('tool === "inspect.list_files"'));
+  assert.ok(wiring.includes('tool === "test.unit"'));
+  assert.ok(wiring.includes("verifyBrainExecutionCi(fetch, token)"));
+  assert.ok(wiring.includes('tool === "edit.propose"'));
+  assert.ok(wiring.includes("generateGuardianRepairProposal"));
+  assert.ok(wiring.includes("patchProposal:"));
+  assert.ok(wiring.includes('tool === "edit.apply"'));
+  assert.ok(wiring.includes("createGuardianRepairBranch"));
+  assert.ok(wiring.includes("commitGuardianRepair"));
+  assert.ok(wiring.includes("openGuardianRepairPullRequest"));
+  assert.ok(wiring.includes("draft: true") || wiring.includes("draft: pullRequest.draft"));
+  assert.ok(wiring.includes("tool_runner_not_connected"));
+  assert.ok(wiring.includes("google-services\\.json"));
+  assert.ok(wiring.includes("credentials?"));
+  for (const forbidden of ["child_process", "execSync", "spawnSync", "eval("]) {
+    assert.equal(wiring.includes(forbidden), false, forbidden);
+  }
+});
+
 test("Brain chat provider defaults to Gemini and accepts only explicit Groq selection", () => {
   assert.deepEqual(validateBrainChatInput({ message: "hello" }), {
     ok: true,

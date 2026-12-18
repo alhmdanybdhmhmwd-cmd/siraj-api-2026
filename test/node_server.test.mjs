@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyAdminRailwayCredentialsMigration, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminBrainExecutionMigrations, applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyAdminRailwayCredentialsMigration, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
 
@@ -206,9 +206,8 @@ test("standalone environment requires a database URL and JWT secret", async () =
     JWT_SECRET: "test-secret",
     RAILWAY_PUBLIC_DOMAIN: "barq-api-preview.up.railway.app"
   }, { DB: { prepare() {} } });
-  assert.equal(previewHealth.BARQ_API_HEALTH_URL,
-    "https://barq-api-preview.up.railway.app/health/ready",
-    "Guardian must receive a readiness URL derived from Railway public domain");
+  assert.equal(previewHealth.BARQ_API_HEALTH_URL, "",
+    "Guardian must prefer its local readiness endpoint instead of a public self-request");
 
   const explicitHealth = createNodeEnvironment({
     JWT_SECRET: "test-secret",
@@ -218,6 +217,15 @@ test("standalone environment requires a database URL and JWT secret", async () =
   assert.equal(explicitHealth.BARQ_API_HEALTH_URL,
     "https://barq-api-preview.up.railway.app/health/live",
     "An explicit Guardian health target must override the derived default");
+
+  const volumeBackedGuardian = createNodeEnvironment({
+    JWT_SECRET: "test-secret",
+    RAILWAY_VOLUME_MOUNT_PATH: "/data",
+    BARQ_GUARDIAN_MONITOR: "true"
+  }, { DB: { prepare() {} } });
+  assert.equal(volumeBackedGuardian.BARQ_GUARDIAN_MONITOR, true);
+  assert.equal(volumeBackedGuardian.BARQ_GUARDIAN_AUDIT_DIR, "/data/guardian-audit",
+    "Guardian audit defaults to the Railway persistent volume, not ephemeral OS temp storage");
 });
 
 test("Node HTTP adapter forwards method, auth, range and binary request body", async () => {
@@ -377,6 +385,40 @@ test("standalone Node API serves real Worker readiness over a local libSQL datab
   }
 });
 
+test("Guardian starts on the standalone server and probes local readiness with durable audit", async () => {
+  const directory = await mkdtemp(join(process.cwd(), ".barq-node-guardian-"));
+  let instance;
+  const token = "guardian-status-test-token-123456";
+  try {
+    const env = createNodeEnvironment({
+      LIBSQL_URL: "file:" + join(directory, "barq-guardian.db"),
+      JWT_SECRET: "isolated-node-guardian-test-secret",
+      BARQ_GUARDIAN_MONITOR: "true",
+      BARQ_GUARDIAN_STATUS_TOKEN: token,
+      BARQ_GUARDIAN_AUDIT_DIR: join(directory, "audit")
+    });
+    instance = await startNodeApiServer({
+      env, port: 0, host: "127.0.0.1", disableScheduler: true, logger: silentLogger
+    });
+    const url = "http://127.0.0.1:" + instance.port + "/internal/guardian/status";
+    let status;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const response = await fetch(url, { headers: { authorization: "Bearer " + token } });
+      assert.equal(response.status, 200);
+      status = await response.json();
+      if (status.checks.readiness.ok === true) break;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(status.running, true);
+    assert.equal(status.checks.readiness.ok, true, "default readiness probe must use the local listener");
+    assert.equal(status.checks.database.ok, true);
+    assert.equal(status.durableAudit, true);
+  } finally {
+    await instance?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("Railway Preview startup applies Admin migrations and exposes the /admin route", async () => {
   const directory = await mkdtemp(join(tmpdir(), "barq-node-admin-"));
   let instance;
@@ -400,8 +442,8 @@ test("Railway Preview startup applies Admin migrations and exposes the /admin ro
     const applied = await env.__databaseClient.execute(
       "SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name"
     );
-    assert.equal(applied.rows.length, 24);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0024_task_project_ownership.sql");
+    assert.equal(applied.rows.length, 27);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0027_brain_execution_patch_decisions.sql");
   } finally {
     await instance?.close();
     await rm(directory, { recursive: true, force: true });
@@ -432,17 +474,89 @@ test("automatic Admin migrations are rejected outside Railway Preview", async ()
   }
 });
 
+test("BARQ Brain execution targeted migrations apply only additive 0025-0027 schema and are retry-safe", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-brain-execution-migration-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await client.execute("CREATE TABLE preserve_existing_data (id TEXT PRIMARY KEY, value TEXT)");
+    await client.execute("INSERT INTO preserve_existing_data (id, value) VALUES ('keep', 'unchanged')");
+    const { readdir } = await import("node:fs/promises");
+    const migrationDirectory = new URL("../admin/migrations/", import.meta.url);
+    const names = (await readdir(migrationDirectory))
+      .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name) && Number(name.slice(0, 4)) <= 21)
+      .sort();
+    for (const name of names) {
+      await client.executeMultiple(await readFile(new URL(name, migrationDirectory), "utf8"));
+    }
+    const first = await applyAdminBrainExecutionMigrations(client);
+    const second = await applyAdminBrainExecutionMigrations(client);
+    assert.deepEqual(first, {
+      applied: true,
+      migrations: [
+        "0025_brain_execution_state.sql",
+        "0026_brain_execution_patch_proposals.sql",
+        "0027_brain_execution_patch_decisions.sql"
+      ]
+    });
+    assert.deepEqual(second, first, "targeted Brain migrations must be safe to retry");
+    const ledger = await client.execute(
+      "SELECT migration_name FROM admin_brain_execution_schema_migrations ORDER BY migration_name"
+    );
+    assert.equal(ledger.rows.length, 3);
+    const githubCredentials = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_guardian_github_credentials'"
+    );
+    const githubSessions = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_guardian_github_device_sessions'"
+    );
+    assert.equal(githubCredentials.rows.length, 1, "Guardian must have secure GitHub credential storage");
+    assert.equal(githubSessions.rows.length, 1, "Guardian must have Device Flow session storage");
+    const fullLedger = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_schema_migrations'"
+    );
+    assert.equal(fullLedger.rows.length, 0, "targeted migration must not run or create the full Admin migration ledger");
+    const preserved = await client.execute("SELECT value FROM preserve_existing_data WHERE id = 'keep'");
+    assert.equal(preserved.rows[0]?.value, "unchanged");
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("BARQ Brain execution targeted migration refuses Production before schema writes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-brain-execution-production-"));
+  const env = createNodeEnvironment({
+    LIBSQL_URL: "file:" + join(directory, "production.db"),
+    JWT_SECRET: "isolated-node-admin-production-test-secret",
+    BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE: "true",
+    RAILWAY_ENVIRONMENT_NAME: "production"
+  });
+  try {
+    await assert.rejects(
+      () => startNodeApiServer({ env, disableScheduler: true, logger: silentLogger }),
+      /restricted to Railway Preview/
+    );
+    const ledger = await env.__databaseClient.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_brain_execution_schema_migrations'"
+    );
+    assert.equal(ledger.rows.length, 0, "production guard must run before any schema write");
+  } finally {
+    await env.__databaseClient.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview database", async () => {
   const directory = await mkdtemp(join(tmpdir(), "barq-admin-full-migrations-"));
   const client = createClient({ url: "file:" + join(directory, "preview.db") });
   try {
     const first = await applyAdminPreviewMigrations(client);
     const second = await applyAdminPreviewMigrations(client);
-    assert.equal(first, 24);
-    assert.equal(second, 24);
+    assert.equal(first, 27);
+    assert.equal(second, 27);
     const applied = await client.execute("SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name");
-    assert.equal(applied.rows.length, 24);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0024_task_project_ownership.sql");
+    assert.equal(applied.rows.length, 27);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0027_brain_execution_patch_decisions.sql");
     const credentials = await client.execute("PRAGMA table_info(admin_guardian_github_credentials)");
     const sessions = await client.execute("PRAGMA table_info(admin_guardian_github_device_sessions)");
     assert.ok(credentials.rows.some(row => row.name === "ciphertext"));

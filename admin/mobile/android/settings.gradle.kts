@@ -12,6 +12,8 @@ pluginManagement {
 
     repositories {
         google()
+        // GCS mirror keeps Android builds moving when Maven Central rate-limits CI.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         mavenCentral()
         gradlePluginPortal()
     }
