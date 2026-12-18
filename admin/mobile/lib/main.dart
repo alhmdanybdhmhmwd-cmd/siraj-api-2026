@@ -3535,6 +3535,82 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Future<void> _runGuardianWriteTest(
+    Map<String, dynamic> message,
+    String stepId, {
+    required bool verifyOnly,
+  }) async {
+    if (message['executionBusy'] == true) return;
+    final runId = ((message['execution'] as Map?)?['runId'] ?? '').toString();
+    if (runId.isEmpty) return;
+    setState(() => message['executionBusy'] = true);
+    try {
+      if (verifyOnly) {
+        await _postBrainExecution(
+          '/v1/brain/execution/runs/$runId/steps/$stepId/execute',
+          {'tool': 'github.verify_write_test', 'args': const <String, dynamic>{}},
+        );
+      } else {
+        Map<String, dynamic>? approval;
+        final run = message['executionRun'] as Map? ?? const {};
+        final existing = (run['approvals'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .where((item) => item['stepId'] == stepId && item['status'] == 'pending')
+            .firstOrNull;
+        if (existing != null) {
+          approval = existing;
+        } else {
+          final requested = await _postBrainExecution(
+            '/v1/brain/execution/runs/$runId/steps/$stepId/approval',
+            const <String, dynamic>{},
+          );
+          approval = Map<String, dynamic>.from(requested['approval'] as Map);
+        }
+        final stepText = (approval['stepText'] ?? 'إنشاء فرع الاختبار والملف وDraft PR فقط').toString();
+        final confirmed = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('موافقة كتابة GitHub'),
+            content: Text('$stepText\\n\\nسيُنشأ الفرع test/guardian-write-check-2026-12-10 والملف BARQ_GUARDIAN_WRITE_TEST.md ثم Draft PR. لن يحدث دمج أو نشر.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('رفض')),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('أوافق على هذه الكتابة فقط')),
+            ],
+          ),
+        );
+        await _postBrainExecution(
+          '/v1/brain/execution/approvals/${approval['id']}',
+          {'approve': confirmed == true, 'stepHash': approval['stepHash']},
+        );
+        if (confirmed != true) {
+          await _refreshBrainExecution(message);
+          return;
+        }
+        await _postBrainExecution(
+          '/v1/brain/execution/runs/$runId/steps/$stepId/execute',
+          {'tool': 'github.write_test', 'args': const <String, dynamic>{}},
+        );
+      }
+      await _refreshBrainExecution(message);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(verifyOnly ? 'اكتمل فحص أدلة GitHub' : 'اكتمل إجراء الكتابة المحدود؛ راجع الأدلة')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+      await _refreshBrainExecution(message);
+    } finally {
+      if (mounted) setState(() => message['executionBusy'] = false);
+    }
+  }
+
   Future<void> _proposeBrainExecutionPatch(
     Map<String, dynamic> message,
     String stepId,
@@ -3741,7 +3817,22 @@ class _AdminHomePageState extends State<AdminHomePage>
                             child: const Text('افحص ملفات BARQ'),
                           ),
                       ]),
-                    if (canRun && !busy && kind == 'test')
+                    if (canRun && !busy && kind == 'github_write_test' &&
+                        step['risk'] == 'high')
+                      TextButton.icon(
+                        onPressed: () => _runGuardianWriteTest(message, stepId, verifyOnly: false),
+                        icon: const Icon(Icons.lock_open_outlined, size: 17),
+                        label: const Text('اطلب الموافقة ونفّذ اختبار الكتابة المحدود'),
+                      ),
+                    if (canRun && !busy && kind == 'test' &&
+                        title.contains('التحقق من الفرع'))
+                      TextButton.icon(
+                        onPressed: () => _runGuardianWriteTest(message, stepId, verifyOnly: true),
+                        icon: const Icon(Icons.verified_outlined, size: 17),
+                        label: const Text('تحقق من الفرع والملف وDraft PR'),
+                      ),
+                    if (canRun && !busy && kind == 'test' &&
+                        !title.contains('التحقق من الفرع'))
                       TextButton.icon(
                         onPressed: () => _runBrainExecutionStep(
                             message, stepId, 'test.unit', const {}),
