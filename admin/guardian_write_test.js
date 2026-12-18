@@ -69,3 +69,18 @@ export async function verifyGuardianWriteTest({ token, fetchImpl = fetch } = {})
     file: FILE, content: decoded.trim(), pullRequestNumber: pr.number, pullRequestUrl: pr.html_url,
     draft: pr.draft, merged: false, deployed: false }) };
 }
+
+export async function inspectGuardianWriteTest({ token, fetchImpl = fetch } = {}) {
+  if (typeof token !== "string" || token.length < 10)
+    return { ok: false, reasonCode: "github_read_token_unavailable", summary: "GitHub credential is not configured", exitCode: null };
+  const base = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/branches/" + encodeURIComponent(BASE));
+  if (!base.ok || !/^[a-f0-9]{40}$/i.test(base.data?.commit?.sha || ""))
+    return { ok: false, reasonCode: "github_base_branch_unavailable", summary: "Approved base branch could not be verified", exitCode: null };
+  const testBranch = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/branches/" + encodeURIComponent(BRANCH));
+  if (testBranch.ok)
+    return { ok: false, reasonCode: "github_test_branch_already_exists", summary: "The fixed test branch already exists; preflight stopped without changing it", exitCode: null };
+  if (testBranch.status !== 404)
+    return { ok: false, reasonCode: "github_test_branch_preflight_failed", summary: "Could not safely confirm that the test branch is unused (" + testBranch.status + ")", exitCode: null };
+  return { ok: true, exitCode: 0, summary: JSON.stringify({ baseBranch: BASE, baseSha: base.data.commit.sha,
+    testBranch: BRANCH, testBranchAvailable: true, writeNotAttempted: true }) };
+}
