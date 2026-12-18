@@ -153,6 +153,8 @@ test("BARQ Brain execution route wires bounded GitHub reads and trusted CI verif
   assert.ok(wiring.includes('tool === "test.unit"'));
   assert.ok(wiring.includes('tool === "github.write_test"'));
   assert.ok(wiring.includes('tool === "github.verify_write_test"'));
+  assert.ok(wiring.includes('tool === "github.inspect_write_test"'));
+  assert.ok(wiring.includes("inspectGuardianWriteTest"));
   assert.ok(wiring.includes("runGuardianWriteTest"));
   assert.ok(wiring.includes("verifyGuardianWriteTest"));
   assert.ok(wiring.includes("verifyBrainExecutionCi(fetch, token)"));
