@@ -43,7 +43,7 @@ export function planRequest(request, { id = "plan-" + hashText(String(request)).
   const text = String(request || "").trim();
   if (!text) throw new TypeError("request is required");
   // The explicitly scoped Guardian write-permission probe is one atomic, owner-approved step.
-  if (/إنشاء فرع تجريبي|BARQ_GUARDIAN_WRITE_TEST\.md|Draft Pull Request/i.test(text)) {
+  if (/إنشاء فرع تجريبي|create test branch|BARQ_GUARDIAN_WRITE_TEST\.md|Draft Pull Request/i.test(text)) {
     const inspect = makeStep("s1", "فحص الفرع الأساسي وصلاحيات GitHub قبل اختبار الكتابة", "inspect");
     const write = makeStep("s2", "تنفيذ اختبار كتابة الحارس المحدد: إنشاء فرع تجريبي وملف الاختبار وDraft PR دون دمج أو نشر", "execute");
     write.kind = "github_write_test"; write.risk = "high"; write.requiresApproval = true;
