@@ -137,7 +137,7 @@ export function createStoredNamedAdminAiProvider(env, providerName, createProvid
         chatModel: record.chat_model,
         visionModel: record.vision_model,
         ...(providerName === "gemini" ? {
-          retry503Attempts: 2,
+          retry503Attempts: 3,
           retry503DelayMs: 500,
           retryTimeoutRetries: 1,
           retryTimeoutDelayMs: 500,
