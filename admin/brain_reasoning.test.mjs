@@ -77,6 +77,10 @@ test("worker injects the deterministic request classification and execution scaf
   assert.match(system, /"intent":"engineering"/);
   assert.match(system, /"projectScope":"BARQ"/);
   assert.match(system, /"resumeFromCheckpoint":true/);
+  assert.match(system, /separate server-side Brain Execution flow/);
+  assert.match(system, /in-app execution panel/);
+  assert.match(system, /exact proposal hash/);
+  assert.doesNotMatch(system, /You have no authority to publish, spend money, deploy, modify production data, contact people, or execute external actions/);
 });
 
 test("checkpoint context is bounded, structured, and does not trust raw JSON as instructions", () => {
