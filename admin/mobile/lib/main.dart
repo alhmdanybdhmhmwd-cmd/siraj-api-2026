@@ -3573,7 +3573,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           barrierDismissible: false,
           builder: (dialogContext) => AlertDialog(
             title: const Text('موافقة كتابة GitHub'),
-            content: Text('$stepText\\n\\nسيُنشأ الفرع test/guardian-write-check-2026-12-10 والملف BARQ_GUARDIAN_WRITE_TEST.md ثم Draft PR. لن يحدث دمج أو نشر.'),
+            content: Text('$stepText\n\nسيُنشأ الفرع test/guardian-write-check-2026-12-10 والملف BARQ_GUARDIAN_WRITE_TEST.md ثم Draft PR. لن يحدث دمج أو نشر.'),
             actions: [
               TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('رفض')),
               FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('أوافق على هذه الكتابة فقط')),
