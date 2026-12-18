@@ -65,3 +65,18 @@ test("Guardian write probe refuses to run without a connected write credential",
   assert.equal(result.reasonCode, "github_write_token_unavailable");
   assert.equal(called, false);
 });
+
+test("Guardian write preflight verifies the exact base and confirms the test branch is unused without writing", async () => {
+  const calls = [];
+  const fetchImpl = async url => {
+    calls.push(String(url));
+    if (String(url).includes("/branches/feat%2Fbarq-guardian-brain-execution-2026-12-10")) return response({ commit: { sha: baseSha } });
+    if (String(url).includes("/branches/test%2Fguardian-write-check-2026-12-10")) return response({ message: "Not Found" }, 404);
+    throw new Error("unexpected preflight request: " + url);
+  };
+  const { inspectGuardianWriteTest } = await import("./guardian_write_test.js");
+  const result = await inspectGuardianWriteTest({ token: "ghu_test_token_1234567890", fetchImpl });
+  assert.equal(result.ok, true);
+  assert.match(result.summary, /testBranchAvailable/);
+  assert.equal(calls.length, 2);
+});
