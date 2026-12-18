@@ -1541,7 +1541,9 @@ test("BARQ Brain prompts include current workspace context and no execution auth
   );
   assert.equal(messages.length, 2);
   assert.match(messages[1].content, /Current phase: global-launch/);
-  assert.match(messages[0].content, /no authority to publish/);
+  assert.match(messages[0].content, /Never merge, deploy, modify production data, spend money, or contact people without separate action-specific approval/);
+  assert.match(messages[0].content, /separate server-side Brain Execution flow/);
+  assert.match(messages[0].content, /in-app execution panel/);
   assert.match(messages[0].content, /Never claim an action was performed/);
   assert.match(messages[0].content, /CURRENT WORKSPACE PHASE: global-launch/);
   assert.doesNotMatch(messages[0].content, /explicitly authorized PHASE 2/);
