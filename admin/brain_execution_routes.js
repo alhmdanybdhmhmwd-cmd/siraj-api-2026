@@ -19,6 +19,7 @@ const encoder = new TextEncoder();
 export const TOOL_REGISTRY = Object.freeze({
   "inspect.list_files": { kinds: ["read"], evidence: "list_files", args: { path: "path" } },
   "inspect.read_file": { kinds: ["read"], evidence: "read_file", args: { path: "path" } },
+  "github.inspect_write_test": { kinds: ["read"], evidence: "GitHub write test preflight", args: {} },
   "test.unit": { kinds: ["test"], evidence: "GitHub Actions tests", args: {} },
   "github.write_test": { kinds: ["github_write_test"], evidence: "GitHub write-permission test", args: {} },
   "github.verify_write_test": { kinds: ["test"], evidence: "GitHub write test verification", args: {} },
