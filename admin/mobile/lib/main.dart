@@ -1474,15 +1474,27 @@ class _AdminHomePageState extends State<AdminHomePage>
           DropdownButtonFormField<String>(
             key: ValueKey(_railwayTokenType),
             initialValue: _railwayTokenType,
+            isExpanded: true,
+            menuMaxHeight: 320,
             decoration: const InputDecoration(
                 labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
             items: const [
               DropdownMenuItem(
-                  value: 'workspace',
-                  child: Text('رمز مساحة العمل — إدارة أوسع')),
+                value: 'workspace',
+                child: Text(
+                  'رمز مساحة العمل — إدارة أوسع',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               DropdownMenuItem(
-                  value: 'project',
-                  child: Text('رمز المشروع — بيئة واحدة ونشر وسجلات')),
+                value: 'project',
+                child: Text(
+                  'رمز المشروع — بيئة واحدة ونشر وسجلات',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
             onChanged: (value) {
               if (value != null) setState(() => _railwayTokenType = value);
