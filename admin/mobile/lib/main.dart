@@ -1778,33 +1778,42 @@ class _AdminHomePageState extends State<AdminHomePage>
                       const TextStyle(color: Colors.redAccent, fontSize: 12)),
             if (_guardianGithubCapabilities.isNotEmpty) ...[
               const SizedBox(height: 8),
-              const Text('صلاحيات الحارس', style: TextStyle(fontWeight: FontWeight.w700)),
+              const Text('صلاحيات الحارس',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
               ..._guardianGithubCapabilities.entries.map((entry) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(children: [
-                      Expanded(child: Text(_guardianCapabilityLabel(entry.key),
-                          style: const TextStyle(fontSize: 12))),
+                      Expanded(
+                          child: Text(_guardianCapabilityLabel(entry.key),
+                              style: const TextStyle(fontSize: 12))),
                       Text(_guardianCapabilityStatus(entry.value),
-                          style: TextStyle(fontSize: 11,
-                              color: (entry.value is Map && entry.value['status'] == 'granted')
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: (entry.value is Map &&
+                                      entry.value['status'] == 'granted')
                                   ? const Color(0xFF6DD6A4)
-                                  : entry.value is Map && entry.value['status'] == 'missing'
-                                      ? Colors.redAccent : _gold)),
+                                  : entry.value is Map &&
+                                          entry.value['status'] == 'missing'
+                                      ? Colors.redAccent
+                                      : _gold)),
                     ]),
                   )),
               if (_guardianGithubCapabilitiesNote.isNotEmpty)
                 Text(_guardianGithubCapabilitiesNote,
-                    style: const TextStyle(color: Colors.white54, fontSize: 10)),
+                    style:
+                        const TextStyle(color: Colors.white54, fontSize: 10)),
             ],
             const SizedBox(height: 8),
             if (_guardianGithubBusy) const LinearProgressIndicator(),
             if (_guardianGithubConnected)
               OutlinedButton.icon(
                 onPressed: _guardianGithubCapabilitiesBusy
-                    ? null : _loadGuardianGithubCapabilities,
+                    ? null
+                    : _loadGuardianGithubCapabilities,
                 icon: const Icon(Icons.fact_check_outlined),
                 label: Text(_guardianGithubCapabilitiesBusy
-                    ? 'يفحص الصلاحيات…' : 'فحص صلاحيات GitHub دون إعادة الربط'),
+                    ? 'يفحص الصلاحيات…'
+                    : 'فحص صلاحيات GitHub دون إعادة الربط'),
               ),
             if (_guardianGithubConnected)
               OutlinedButton.icon(
