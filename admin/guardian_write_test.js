@@ -23,7 +23,7 @@ async function github(fetchImpl, token, path, method = "GET", body) {
 export async function runGuardianWriteTest({ token, fetchImpl = fetch } = {}) {
   if (typeof token !== "string" || token.length < 10)
     return { ok: false, reasonCode: "github_write_token_unavailable", summary: "GitHub write credential is not configured", exitCode: null };
-  const base = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/branches/" + BASE);
+  const base = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/branches/" + encodeURIComponent(BASE));
   if (!base.ok || !/^[a-f0-9]{40}$/i.test(base.data?.commit?.sha || ""))
     return { ok: false, reasonCode: "github_base_branch_unavailable", summary: "Could not verify the approved base branch", exitCode: null };
   const created = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/git/refs", "POST",
@@ -48,4 +48,24 @@ export async function runGuardianWriteTest({ token, fetchImpl = fetch } = {}) {
     summary: JSON.stringify({ baseBranch: BASE, baseSha: base.data.commit.sha, branchName: BRANCH,
       file: FILE, content: CONTENT.trim(), pullRequestNumber: pull.data.number,
       pullRequestUrl: pull.data.html_url, draft: true, merged: false, deployed: false }) };
+}
+
+export async function verifyGuardianWriteTest({ token, fetchImpl = fetch } = {}) {
+  if (typeof token !== "string" || token.length < 10)
+    return { ok: false, reasonCode: "github_read_token_unavailable", summary: "GitHub credential is not configured", exitCode: null };
+  const branch = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/branches/" + encodeURIComponent(BRANCH));
+  if (!branch.ok || !/^[a-f0-9]{40}$/i.test(branch.data?.commit?.sha || ""))
+    return { ok: false, reasonCode: "github_test_branch_not_found", summary: "Test branch was not found", exitCode: null };
+  const file = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/contents/" + FILE + "?ref=" + encodeURIComponent(BRANCH));
+  let decoded = "";
+  try { decoded = atob(String(file.data?.content || "").replace(/\\s/g, "")); } catch {}
+  if (!file.ok || decoded !== CONTENT)
+    return { ok: false, reasonCode: "github_test_file_verification_failed", summary: "Test marker file or its exact content could not be verified", exitCode: null };
+  const pulls = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/pulls?state=all&head=" + OWNER + ":" + encodeURIComponent(BRANCH) + "&base=" + encodeURIComponent(BASE));
+  const pr = Array.isArray(pulls.data) ? pulls.data.find(item => item?.draft === true && item?.merged_at == null) : null;
+  if (!pulls.ok || !pr)
+    return { ok: false, reasonCode: "github_test_draft_pr_verification_failed", summary: "An open, unmerged Draft PR was not found", exitCode: null };
+  return { ok: true, exitCode: 0, summary: JSON.stringify({ branchName: BRANCH, branchSha: branch.data.commit.sha,
+    file: FILE, content: decoded.trim(), pullRequestNumber: pr.number, pullRequestUrl: pr.html_url,
+    draft: pr.draft, merged: false, deployed: false }) };
 }
