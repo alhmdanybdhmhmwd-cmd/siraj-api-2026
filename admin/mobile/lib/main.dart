@@ -1612,7 +1612,8 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   String _guardianCapabilityLabel(String key) {
     const labels = <String, String>{
-      'contentsWrite': 'الكتابة إلى الملفات والفروع',
+      'contentsWrite': 'صلاحية الرمز لكتابة الملفات والفروع',
+      'repositoryPushAccess': 'صلاحية حساب GitHub على المستودع',
       'pullRequestsRead': 'قراءة طلبات المراجعة',
       'pullRequestsWrite': 'إنشاء طلبات المراجعة',
       'actionsRead': 'قراءة GitHub Actions',
