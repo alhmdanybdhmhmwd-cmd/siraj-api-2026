@@ -42,6 +42,19 @@ function makeStep(id, title, phase) {
 export function planRequest(request, { id = "plan-" + hashText(String(request)).slice(0, 8) } = {}) {
   const text = String(request || "").trim();
   if (!text) throw new TypeError("request is required");
+  // The explicitly scoped Guardian write-permission probe is one atomic, owner-approved step.
+  if (/إنشاء فرع تجريبي|BARQ_GUARDIAN_WRITE_TEST\.md|Draft Pull Request/i.test(text)) {
+    const inspect = makeStep("s1", "فحص الفرع الأساسي وصلاحيات GitHub قبل اختبار الكتابة", "inspect");
+    const write = makeStep("s2", "تنفيذ اختبار كتابة الحارس المحدد: إنشاء فرع تجريبي وملف الاختبار وDraft PR دون دمج أو نشر", "execute");
+    write.kind = "github_write_test"; write.risk = "high"; write.requiresApproval = true;
+    const verify = makeStep("s3", "التحقق من الفرع والملف ومحتواه ومسودة طلب السحب", "verify");
+    verify.kind = "test"; verify.risk = "low"; verify.requiresApproval = false;
+    return { id, request: text, createdAt: undefined, phases: [
+      { name: "inspect", steps: [inspect] },
+      { name: "execute", steps: [write] },
+      { name: "verify", steps: [verify] }
+    ] };
+  }
   const clauses = text.split(/[\n.؛;،]|(?:\sثم\s)|(?:\sand then\s)|(?:\sthen\s)|(?:\sو\s?بعدها\s)/i)
     .map(part => part.trim()).filter(Boolean).slice(0, 20);
   const work = clauses.length ? clauses : [text];
