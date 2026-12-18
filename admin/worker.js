@@ -3939,8 +3939,8 @@ async function handle(request, env) {
       request, url, db: env.ADMIN_DB, workspace, actor,
       respond: (data, status = 200) => response(data, status, allowedOrigin),
       audit: (eventType, targetType, targetId, details) => audit(env, workspace, actor, eventType, targetType, targetId, details),
-      // Real, read-only GitHub tools. Mutating edits and test execution stay
-      // closed until a separately authenticated CI/patch runner is connected.
+      // Bounded GitHub reads, trusted CI checks, and one fixed-scope write probe
+      // are available. The write probe is gated by the persisted owner approval.
       runner: async ({ tool, args }) => {
         const token = guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN;
         if (tool === "test.unit") {
