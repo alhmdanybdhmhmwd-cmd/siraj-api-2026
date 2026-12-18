@@ -36,8 +36,9 @@ test("read-only GitHub diagnostics distinguish proven permissions from unproven 
   const result = await inspectGuardianGitHubCapabilities(TOKEN, fixtureFetch());
   assert.equal(result.ok, true);
   assert.equal(result.login, "owner");
-  assert.deepEqual(result.capabilities.contentsWrite, {
-    status: "granted", reason: "repository_push_permission"
+  assert.equal(result.capabilities.contentsWrite.status, "unknown");
+  assert.deepEqual(result.capabilities.repositoryPushAccess, {
+    status: "granted", reason: "github_repository_role_push"
   });
   assert.equal(result.capabilities.pullRequestsRead.status, "granted");
   assert.equal(result.capabilities.actionsRead.status, "granted");
@@ -50,7 +51,8 @@ test("read-only GitHub diagnostics distinguish proven permissions from unproven 
 test("diagnostics report missing read and repository write access without guessing", async () => {
   const result = await inspectGuardianGitHubCapabilities(TOKEN,
     fixtureFetch({ push: false, pullsStatus: 403, workflowsStatus: 404 }));
-  assert.equal(result.capabilities.contentsWrite.status, "missing");
+  assert.equal(result.capabilities.contentsWrite.status, "unknown");
+  assert.equal(result.capabilities.repositoryPushAccess.status, "missing");
   assert.equal(result.capabilities.pullRequestsRead.status, "missing");
   assert.equal(result.capabilities.actionsRead.status, "missing");
   assert.equal(result.capabilities.workflowsWrite.status, "unknown");
@@ -71,6 +73,7 @@ test("diagnostics redact credentials and convert network failures to unknown", a
   assert.equal(serialized.includes(TOKEN), false);
   assert.equal(serialized.includes("secret token"), false);
   assert.equal(result.capabilities.contentsWrite.status, "unknown");
+  assert.equal(result.capabilities.repositoryPushAccess.status, "unknown");
   assert.equal(result.capabilities.actionsRead.status, "unknown");
 });
 
