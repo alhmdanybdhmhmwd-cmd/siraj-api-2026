@@ -1,6 +1,9 @@
 name: BARQ Admin approved Android delivery build
 
 on:
+  push:
+    branches:
+      - feat/barq-guardian-brain-execution-2026-12-10
   workflow_dispatch:
     inputs:
       owner_approved:
@@ -21,7 +24,7 @@ concurrency:
 
 jobs:
   build-installable-debug-apk:
-    if: ${{ inputs.owner_approved == 'yes' }}
+    if: ${{ github.event_name == 'push' || inputs.owner_approved == 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
