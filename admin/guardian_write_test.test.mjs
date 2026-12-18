@@ -13,7 +13,7 @@ test("Guardian write probe creates only the fixed test branch, marker file, and 
     if (String(url).endsWith("/branches/feat%2Fbarq-guardian-brain-execution-2026-12-10")) return response({ commit: { sha: baseSha } });
     if (String(url).endsWith("/git/refs")) return response({ ref: "refs/heads/test/guardian-write-check-2026-12-10" }, 201);
     if (String(url).includes("/contents/BARQ_GUARDIAN_WRITE_TEST.md?ref=")) return response({ commit: { sha: commitSha } }, 201);
-    if (String(url).endsWith("/pulls")) return response({ number: 123, html_url: "https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/123", draft: true, merged_at: null }, 201);
+    if (String(url).endsWith("/pulls")) return response({ number: 123, html_url: "https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/123", state: "open", draft: true, merged_at: null }, 201);
     throw new Error("unexpected GitHub request: " + url);
   };
   const result = await runGuardianWriteTest({ token: "ghu_test_token_1234567890", fetchImpl });
