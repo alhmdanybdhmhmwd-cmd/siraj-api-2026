@@ -25,7 +25,7 @@ test("Guardian write probe creates only the fixed test branch, marker file, and 
   assert.equal(calls.length, 4);
   assert.equal(calls[1].body.sha, baseSha);
   assert.equal(calls[2].body.branch, "test/guardian-write-check-2026-12-10");
-  assert.equal(calls[2].body.content, Buffer.from("BARQ Guardian write test\\n").toString("base64"));
+  assert.equal(calls[2].body.content, Buffer.from("BARQ Guardian write test\n").toString("base64"));
   assert.equal(calls[3].body.base, "feat/barq-guardian-brain-execution-2026-12-10");
   assert.equal(calls[3].body.draft, true);
   assert.ok(calls.every(call => !call.url.includes("/git/refs/heads/feat%2Fbarq-guardian-brain-execution-2026-12-10")));
@@ -49,13 +49,13 @@ test("Guardian write verification checks branch, exact file content, and unmerge
   const fetchImpl = async url => {
     const value = String(url);
     if (value.includes("/branches/")) return response({ commit: { sha: baseSha } });
-    if (value.includes("/contents/BARQ_GUARDIAN_WRITE_TEST.md")) return response({ content: Buffer.from("BARQ Guardian write test\\n").toString("base64") });
+    if (value.includes("/contents/BARQ_GUARDIAN_WRITE_TEST.md")) return response({ content: Buffer.from("BARQ Guardian write test\n").toString("base64") });
     if (value.includes("/pulls?")) return response([{ number: 123, html_url: "https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/123", draft: true, merged_at: null }]);
     throw new Error("unexpected verification request: " + value);
   };
   const result = await verifyGuardianWriteTest({ token: "ghu_test_token_1234567890", fetchImpl });
   assert.equal(result.ok, true);
-  assert.match(result.summary, /BARQ_GUARDIAN_WRITE_TEST\\.md|BARQ Guardian write test/);
+  assert.ok(result.summary.includes("BARQ Guardian write test"));
 });
 
 test("Guardian write probe refuses to run without a connected write credential", async () => {
