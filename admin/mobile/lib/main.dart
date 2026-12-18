@@ -143,6 +143,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   Map<String, dynamic> _railwayConnection = {};
   bool _railwayConnectionLoading = false;
   bool _railwayConnectionSaving = false;
+  bool _railwayEditingConnection = false;
   String _railwayConnectionError = '';
   bool _guardianGithubConnected = false;
   bool _guardianGithubBusy = false;
@@ -957,6 +958,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         throw Exception('تعذر ربط Railway: ' + code);
       }
       _railwayProjectTokenController.clear();
+      if (mounted) setState(() => _railwayEditingConnection = false);
       await _loadRailwayConnection();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1434,6 +1436,19 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Widget _railwayConnectionDetail(String label, dynamic value) {
+    final text = value?.toString() ?? '';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        Expanded(child: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12))),
+        const SizedBox(width: 8),
+        Flexible(child: Text(text.isEmpty ? 'غير محدد' : text,
+            textAlign: TextAlign.end, style: const TextStyle(fontSize: 12))),
+      ]),
+    );
+  }
+
   Widget _railwayConnectionCard() {
     final connected = _railwayConnection['connected'] == true;
     return Card(
@@ -1453,56 +1468,98 @@ class _AdminHomePageState extends State<AdminHomePage>
           ),
           if (_railwayConnectionLoading) const LinearProgressIndicator(),
           const SizedBox(height: 10),
-          TextField(
-              controller: _railwayProjectIdController,
+          if (connected && !_railwayEditingConnection) ...[
+            _railwayConnectionDetail('معرّف المشروع', _railwayConnection['projectId']),
+            _railwayConnectionDetail('معرّف البيئة', _railwayConnection['environmentId']),
+            _railwayConnectionDetail('معرّف الخدمة', _railwayConnection['serviceId']),
+            _railwayConnectionDetail('نوع الربط', _railwayConnection['tokenType'] == 'project' ? 'Project Token' : 'Workspace Token'),
+            const SizedBox(height: 8),
+            const Text(
+              'يستخدم BARQ Admin بيانات الربط المحفوظة تلقائيًا. الرمز مشفر على الخادم ولا يُطلب منك عند كل دخول.',
+              style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+            ),
+            TextButton.icon(
+              onPressed: _railwayConnectionSaving
+                  ? null
+                  : () => setState(() => _railwayEditingConnection = true),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('تحديث بيانات الربط'),
+            ),
+          ] else ...[
+            TextField(
+                controller: _railwayProjectIdController,
+                decoration: const InputDecoration(
+                    labelText: 'معرّف مشروع Railway',
+                    border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            TextField(
+                controller: _railwayEnvironmentIdController,
+                decoration: const InputDecoration(
+                    labelText: 'معرّف البيئة (اختياري)',
+                    border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            TextField(
+                controller: _railwayServiceIdController,
+                decoration: const InputDecoration(
+                    labelText: 'معرّف الخدمة (اختياري)',
+                    border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              key: ValueKey(_railwayTokenType),
+              initialValue: _railwayTokenType,
+              isExpanded: true,
+              menuMaxHeight: 320,
               decoration: const InputDecoration(
-                  labelText: 'معرّف مشروع Railway',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayEnvironmentIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف البيئة (اختياري)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayServiceIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف الخدمة (اختياري)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            key: ValueKey(_railwayTokenType),
-            initialValue: _railwayTokenType,
-            decoration: const InputDecoration(
-                labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
-            items: const [
-              DropdownMenuItem(
+                  labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
+              items: const [
+                DropdownMenuItem(
                   value: 'workspace',
-                  child: Text('رمز مساحة العمل — إدارة أوسع')),
-              DropdownMenuItem(
+                  child: Text('رمز مساحة العمل — إدارة أوسع',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem(
                   value: 'project',
-                  child: Text('رمز المشروع — بيئة واحدة ونشر وسجلات')),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _railwayTokenType = value);
-            },
-          ),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayProjectTokenController,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: InputDecoration(
-                  labelText: _railwayTokenType == 'project'
-                      ? 'Project Token'
-                      : 'Workspace Token',
-                  border: const OutlineInputBorder())),
-          const Text(
-              'لإدارة إعدادات المشروع والخدمات استخدم رمز مساحة العمل. يظل BARQ Admin مقيدًا بمعرّف المشروع الذي تختاره. رمز المشروع محدود ببيئة واحدة ولا يدعم كل عمليات الإدارة.',
-              style:
-                  TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
+                  child: Text('رمز المشروع — بيئة واحدة ونشر وسجلات',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _railwayTokenType = value);
+              },
+            ),
+            const SizedBox(height: 8),
+            TextField(
+                controller: _railwayProjectTokenController,
+                obscureText: true,
+                enableSuggestions: false,
+                autocorrect: false,
+                decoration: InputDecoration(
+                    labelText: _railwayTokenType == 'project'
+                        ? 'Project Token'
+                        : 'Workspace Token',
+                    border: const OutlineInputBorder())),
+            const Text(
+                'أدخل الرمز فقط عند إنشاء الربط أو تحديثه. لا ترسل الرمز في المحادثة.',
+                style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
+            if (connected)
+              TextButton(
+                onPressed: () {
+                  _railwayProjectIdController.text =
+                      _railwayConnection['projectId']?.toString() ?? '';
+                  _railwayEnvironmentIdController.text =
+                      _railwayConnection['environmentId']?.toString() ?? '';
+                  _railwayServiceIdController.text =
+                      _railwayConnection['serviceId']?.toString() ?? '';
+                  _railwayProjectTokenController.clear();
+                  _railwayTokenType =
+                      _railwayConnection['tokenType'] == 'project'
+                          ? 'project'
+                          : 'workspace';
+                  setState(() => _railwayEditingConnection = false);
+                },
+                child: const Text('إلغاء التحديث والاحتفاظ بالربط الحالي'),
+              ),
+          ],
           if (_railwayConnectionError.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(_railwayConnectionError,
@@ -1510,18 +1567,19 @@ class _AdminHomePageState extends State<AdminHomePage>
                     const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
           ],
           const SizedBox(height: 10),
-          FilledButton.icon(
-            onPressed: _railwayConnectionSaving ? null : _saveRailwayConnection,
-            icon: _railwayConnectionSaving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.link),
-            label: Text(_railwayConnectionSaving
-                ? 'جارٍ التحقق والربط'
-                : 'تحقق من الرمز واربط المشروع'),
-          ),
+          if (!connected || _railwayEditingConnection)
+            FilledButton.icon(
+              onPressed: _railwayConnectionSaving ? null : _saveRailwayConnection,
+              icon: _railwayConnectionSaving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.link),
+              label: Text(_railwayConnectionSaving
+                  ? 'جارٍ التحقق والربط'
+                  : connected ? 'تحقق من الرمز واحفظ التحديث' : 'تحقق من الرمز واربط المشروع'),
+            ),
           if (connected)
             TextButton.icon(
               onPressed: _railwayConnectionSaving ? null : _disconnectRailway,
@@ -3535,6 +3593,82 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Future<void> _runGuardianWriteTest(
+    Map<String, dynamic> message,
+    String stepId, {
+    required bool verifyOnly,
+  }) async {
+    if (message['executionBusy'] == true) return;
+    final runId = ((message['execution'] as Map?)?['runId'] ?? '').toString();
+    if (runId.isEmpty) return;
+    setState(() => message['executionBusy'] = true);
+    try {
+      if (verifyOnly) {
+        await _postBrainExecution(
+          '/v1/brain/execution/runs/$runId/steps/$stepId/execute',
+          {'tool': 'github.verify_write_test', 'args': const <String, dynamic>{}},
+        );
+      } else {
+        Map<String, dynamic>? approval;
+        final run = message['executionRun'] as Map? ?? const {};
+        final existingApprovals = (run['approvals'] as List? ?? const []);
+        for (final item in existingApprovals) {
+          if (item is Map && item['stepId'] == stepId && item['status'] == 'pending') {
+            approval = Map<String, dynamic>.from(item);
+            break;
+          }
+        }
+        if (approval == null) {
+          final requested = await _postBrainExecution(
+            '/v1/brain/execution/runs/$runId/steps/$stepId/approval',
+            const <String, dynamic>{},
+          );
+          approval = Map<String, dynamic>.from(requested['approval'] as Map);
+        }
+        final stepText = (approval['stepText'] ?? 'إنشاء فرع الاختبار والملف وDraft PR فقط').toString();
+        final confirmed = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('موافقة كتابة GitHub'),
+            content: Text('$stepText\n\nسيُنشأ الفرع test/guardian-write-check-2026-12-10 والملف BARQ_GUARDIAN_WRITE_TEST.md ثم Draft PR. لن يحدث دمج أو نشر.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('رفض')),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('أوافق على هذه الكتابة فقط')),
+            ],
+          ),
+        );
+        await _postBrainExecution(
+          '/v1/brain/execution/approvals/${approval['id']}',
+          {'approve': confirmed == true, 'stepHash': approval['stepHash']},
+        );
+        if (confirmed != true) {
+          await _refreshBrainExecution(message);
+          return;
+        }
+        await _postBrainExecution(
+          '/v1/brain/execution/runs/$runId/steps/$stepId/execute',
+          {'tool': 'github.write_test', 'args': const <String, dynamic>{}},
+        );
+      }
+      await _refreshBrainExecution(message);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(verifyOnly ? 'اكتمل فحص أدلة GitHub' : 'اكتمل إجراء الكتابة المحدود؛ راجع الأدلة')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+      await _refreshBrainExecution(message);
+    } finally {
+      if (mounted) setState(() => message['executionBusy'] = false);
+    }
+  }
+
   Future<void> _proposeBrainExecutionPatch(
     Map<String, dynamic> message,
     String stepId,
@@ -3718,7 +3852,16 @@ class _AdminHomePageState extends State<AdminHomePage>
                         '${statusLabel(status)} · ${step['risk'] ?? 'غير محدد'}',
                         style: const TextStyle(
                             color: Colors.white54, fontSize: 10)),
-                    if (canRun && !busy && kind == 'read')
+                    if (canRun && !busy && kind == 'read' &&
+                        title.contains('صلاحيات GitHub'))
+                      TextButton.icon(
+                        onPressed: () => _runBrainExecutionStep(
+                            message, stepId, 'github.inspect_write_test', const {}),
+                        icon: const Icon(Icons.fact_check_outlined, size: 17),
+                        label: const Text('افحص الفرع الأساسي وتوفر فرع الاختبار'),
+                      ),
+                    if (canRun && !busy && kind == 'read' &&
+                        !title.contains('صلاحيات GitHub'))
                       Wrap(spacing: 6, children: [
                         if ((execution['projectScope'] ?? 'BARQ_ADMIN') !=
                             'BARQ')
@@ -3741,7 +3884,22 @@ class _AdminHomePageState extends State<AdminHomePage>
                             child: const Text('افحص ملفات BARQ'),
                           ),
                       ]),
-                    if (canRun && !busy && kind == 'test')
+                    if (canRun && !busy && kind == 'github_write_test' &&
+                        step['risk'] == 'high')
+                      TextButton.icon(
+                        onPressed: () => _runGuardianWriteTest(message, stepId, verifyOnly: false),
+                        icon: const Icon(Icons.lock_open_outlined, size: 17),
+                        label: const Text('اطلب الموافقة ونفّذ اختبار الكتابة المحدود'),
+                      ),
+                    if (canRun && !busy && kind == 'test' &&
+                        title.contains('التحقق من الفرع'))
+                      TextButton.icon(
+                        onPressed: () => _runGuardianWriteTest(message, stepId, verifyOnly: true),
+                        icon: const Icon(Icons.verified_outlined, size: 17),
+                        label: const Text('تحقق من الفرع والملف وDraft PR'),
+                      ),
+                    if (canRun && !busy && kind == 'test' &&
+                        !title.contains('التحقق من الفرع'))
                       TextButton.icon(
                         onPressed: () => _runBrainExecutionStep(
                             message, stepId, 'test.unit', const {}),

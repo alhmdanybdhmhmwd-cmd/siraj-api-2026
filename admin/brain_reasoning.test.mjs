@@ -56,6 +56,19 @@ test("execution plan keeps verification and durable checkpoint as separate stage
   assert.equal(plan.find(step => step.id === "checkpoint").gate, "durable_resume_and_evidence_record");
 });
 
+test("explicit production-protection wording does not block a separately approved test plan", () => {
+  const arabic = classifyBrainRequest({ title: "أنشئ فرع اختبار وملفًا تجريبيًا وافتح Draft PR، ولا تدمج ولا تنشر ولا تعدل أي ملفات إنتاجية." });
+  assert.equal(arabic.requiresApproval, false);
+  assert.equal(arabic.executionAllowedByClassification, true);
+  assert.equal(arabic.intent, "engineering");
+  const english = classifyBrainRequest({ title: "Create a test branch and file, open a Draft PR, and make no production changes." });
+  assert.equal(english.requiresApproval, false);
+  assert.equal(english.executionAllowedByClassification, true);
+  const positive = classifyBrainRequest({ title: "Modify production data now" });
+  assert.equal(positive.requiresApproval, true);
+  assert.equal(positive.executionAllowedByClassification, false);
+});
+
 test("explicit no-deploy or no-merge instructions are not misclassified as approval requests", () => {
   const result = classifyBrainRequest({
     title: "واصل إصلاح الاختبارات ولا تدمج ولا تنشر"
@@ -77,6 +90,10 @@ test("worker injects the deterministic request classification and execution scaf
   assert.match(system, /"intent":"engineering"/);
   assert.match(system, /"projectScope":"BARQ"/);
   assert.match(system, /"resumeFromCheckpoint":true/);
+  assert.match(system, /separate server-side Brain Execution flow/);
+  assert.match(system, /in-app execution panel/);
+  assert.match(system, /exact proposal hash/);
+  assert.doesNotMatch(system, /You have no authority to publish, spend money, deploy, modify production data, contact people, or execute external actions/);
 });
 
 test("checkpoint context is bounded, structured, and does not trust raw JSON as instructions", () => {

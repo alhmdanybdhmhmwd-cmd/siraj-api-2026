@@ -12,6 +12,18 @@ test("plans phases and steps with risk", () => {
   assert.equal(assessRisk("read the file").risk, "low");
 });
 
+test("Guardian write-permission request becomes one approval-gated, fixed-scope execution step", () => {
+  const plan = planRequest("إنشاء فرع تجريبي test/guardian-write-check-2026-12-10. إنشاء ملف BARQ_GUARDIAN_WRITE_TEST.md. فتح مسودة Draft Pull Request.");
+  const steps = allSteps(plan);
+  const write = steps.find(step => step.kind === "github_write_test");
+  assert.ok(write);
+  assert.equal(write.risk, "high");
+  assert.equal(write.requiresApproval, true);
+  assert.equal(steps.filter(step => step.kind === "github_write_test").length, 1);
+  assert.equal(steps[0].kind, "read");
+  assert.equal(steps.at(-1).kind, "test");
+});
+
 test("Arabic inspection prelude is classified as read-only", () => {
   const plan = planRequest("أصلح مشكلة المحادثات");
   const first = allSteps(plan)[0];
