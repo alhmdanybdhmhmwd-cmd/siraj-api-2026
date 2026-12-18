@@ -143,6 +143,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   Map<String, dynamic> _railwayConnection = {};
   bool _railwayConnectionLoading = false;
   bool _railwayConnectionSaving = false;
+  bool _railwayEditingConnection = false;
   String _railwayConnectionError = '';
   bool _guardianGithubConnected = false;
   bool _guardianGithubBusy = false;
@@ -957,6 +958,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         throw Exception('تعذر ربط Railway: ' + code);
       }
       _railwayProjectTokenController.clear();
+      if (mounted) setState(() => _railwayEditingConnection = false);
       await _loadRailwayConnection();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1434,6 +1436,19 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Widget _railwayConnectionDetail(String label, dynamic value) {
+    final text = value?.toString() ?? '';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        Expanded(child: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12))),
+        const SizedBox(width: 8),
+        Flexible(child: Text(text.isEmpty ? 'غير محدد' : text,
+            textAlign: TextAlign.end, style: const TextStyle(fontSize: 12))),
+      ]),
+    );
+  }
+
   Widget _railwayConnectionCard() {
     final connected = _railwayConnection['connected'] == true;
     return Card(
@@ -1453,68 +1468,85 @@ class _AdminHomePageState extends State<AdminHomePage>
           ),
           if (_railwayConnectionLoading) const LinearProgressIndicator(),
           const SizedBox(height: 10),
-          TextField(
-              controller: _railwayProjectIdController,
+          if (connected && !_railwayEditingConnection) ...[
+            _railwayConnectionDetail('معرّف المشروع', _railwayConnection['projectId']),
+            _railwayConnectionDetail('معرّف البيئة', _railwayConnection['environmentId']),
+            _railwayConnectionDetail('معرّف الخدمة', _railwayConnection['serviceId']),
+            _railwayConnectionDetail('نوع الربط', _railwayConnection['tokenType'] == 'project' ? 'Project Token' : 'Workspace Token'),
+            const SizedBox(height: 8),
+            const Text(
+              'يستخدم BARQ Admin بيانات الربط المحفوظة تلقائيًا. الرمز مشفر على الخادم ولا يُطلب منك عند كل دخول.',
+              style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+            ),
+            TextButton.icon(
+              onPressed: _railwayConnectionSaving
+                  ? null
+                  : () => setState(() => _railwayEditingConnection = true),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('تحديث بيانات الربط'),
+            ),
+          ] else ...[
+            TextField(
+                controller: _railwayProjectIdController,
+                decoration: const InputDecoration(
+                    labelText: 'معرّف مشروع Railway',
+                    border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            TextField(
+                controller: _railwayEnvironmentIdController,
+                decoration: const InputDecoration(
+                    labelText: 'معرّف البيئة (اختياري)',
+                    border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            TextField(
+                controller: _railwayServiceIdController,
+                decoration: const InputDecoration(
+                    labelText: 'معرّف الخدمة (اختياري)',
+                    border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              key: ValueKey(_railwayTokenType),
+              initialValue: _railwayTokenType,
+              isExpanded: true,
+              menuMaxHeight: 320,
               decoration: const InputDecoration(
-                  labelText: 'معرّف مشروع Railway',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayEnvironmentIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف البيئة (اختياري)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayServiceIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف الخدمة (اختياري)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            key: ValueKey(_railwayTokenType),
-            initialValue: _railwayTokenType,
-            isExpanded: true,
-            menuMaxHeight: 320,
-            decoration: const InputDecoration(
-                labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
-            items: const [
-              DropdownMenuItem(
-                value: 'workspace',
-                child: Text(
-                  'رمز مساحة العمل — إدارة أوسع',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
+              items: const [
+                DropdownMenuItem(
+                  value: 'workspace',
+                  child: Text('رمز مساحة العمل — إدارة أوسع',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
-              ),
-              DropdownMenuItem(
-                value: 'project',
-                child: Text(
-                  'رمز المشروع — بيئة واحدة ونشر وسجلات',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                DropdownMenuItem(
+                  value: 'project',
+                  child: Text('رمز المشروع — بيئة واحدة ونشر وسجلات',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _railwayTokenType = value);
+              },
+            ),
+            const SizedBox(height: 8),
+            TextField(
+                controller: _railwayProjectTokenController,
+                obscureText: true,
+                enableSuggestions: false,
+                autocorrect: false,
+                decoration: InputDecoration(
+                    labelText: _railwayTokenType == 'project'
+                        ? 'Project Token'
+                        : 'Workspace Token',
+                    border: const OutlineInputBorder())),
+            const Text(
+                'أدخل الرمز فقط عند إنشاء الربط أو تحديثه. لا ترسل الرمز في المحادثة.',
+                style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
+            if (connected)
+              TextButton(
+                onPressed: () => setState(() => _railwayEditingConnection = false),
+                child: const Text('إلغاء التحديث والاحتفاظ بالربط الحالي'),
               ),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _railwayTokenType = value);
-            },
-          ),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayProjectTokenController,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: InputDecoration(
-                  labelText: _railwayTokenType == 'project'
-                      ? 'Project Token'
-                      : 'Workspace Token',
-                  border: const OutlineInputBorder())),
-          const Text(
-              'لإدارة إعدادات المشروع والخدمات استخدم رمز مساحة العمل. يظل BARQ Admin مقيدًا بمعرّف المشروع الذي تختاره. رمز المشروع محدود ببيئة واحدة ولا يدعم كل عمليات الإدارة.',
-              style:
-                  TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
+          ],
           if (_railwayConnectionError.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(_railwayConnectionError,
@@ -1522,18 +1554,19 @@ class _AdminHomePageState extends State<AdminHomePage>
                     const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
           ],
           const SizedBox(height: 10),
-          FilledButton.icon(
-            onPressed: _railwayConnectionSaving ? null : _saveRailwayConnection,
-            icon: _railwayConnectionSaving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.link),
-            label: Text(_railwayConnectionSaving
-                ? 'جارٍ التحقق والربط'
-                : 'تحقق من الرمز واربط المشروع'),
-          ),
+          if (!connected || _railwayEditingConnection)
+            FilledButton.icon(
+              onPressed: _railwayConnectionSaving ? null : _saveRailwayConnection,
+              icon: _railwayConnectionSaving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.link),
+              label: Text(_railwayConnectionSaving
+                  ? 'جارٍ التحقق والربط'
+                  : connected ? 'تحقق من الرمز واحفظ التحديث' : 'تحقق من الرمز واربط المشروع'),
+            ),
           if (connected)
             TextButton.icon(
               onPressed: _railwayConnectionSaving ? null : _disconnectRailway,
