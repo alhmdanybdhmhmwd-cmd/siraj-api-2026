@@ -41,7 +41,7 @@ export async function runGuardianWriteTest({ token, fetchImpl = fetch } = {}) {
     body: "Owner-approved permission test only. Adds BARQ_GUARDIAN_WRITE_TEST.md on an isolated branch. Do not merge. No deployment or production changes.",
     head: BRANCH, base: BASE, draft: true
   });
-  if (!pull.ok || !Number.isSafeInteger(pull.data?.number) || pull.data?.draft !== true || pull.data?.merged === true)
+  if (!pull.ok || !Number.isSafeInteger(pull.data?.number) || pull.data?.draft !== true || pull.data?.state !== "open" || pull.data?.merged === true)
     return { ok: false, reasonCode: "github_test_draft_pr_create_failed", branchName: BRANCH,
       commitSha: file.data?.commit?.sha || null, summary: "Branch and marker file created, but Draft PR creation was not confirmed (" + pull.status + ")", exitCode: null };
   return { ok: true, exitCode: 0, branchName: BRANCH, commitSha: file.data?.commit?.sha || null,
@@ -63,7 +63,7 @@ export async function verifyGuardianWriteTest({ token, fetchImpl = fetch } = {})
   if (!file.ok || decoded !== CONTENT)
     return { ok: false, reasonCode: "github_test_file_verification_failed", summary: "Test marker file or its exact content could not be verified", exitCode: null };
   const pulls = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/pulls?state=all&head=" + OWNER + ":" + encodeURIComponent(BRANCH) + "&base=" + encodeURIComponent(BASE));
-  const pr = Array.isArray(pulls.data) ? pulls.data.find(item => item?.draft === true && item?.merged_at == null) : null;
+  const pr = Array.isArray(pulls.data) ? pulls.data.find(item => item?.state === "open" && item?.draft === true && item?.merged_at == null) : null;
   if (!pulls.ok || !pr)
     return { ok: false, reasonCode: "github_test_draft_pr_verification_failed", summary: "An open, unmerged Draft PR was not found", exitCode: null };
   return { ok: true, exitCode: 0, summary: JSON.stringify({ branchName: BRANCH, branchSha: branch.data.commit.sha,
