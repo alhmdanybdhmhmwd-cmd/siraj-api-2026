@@ -2144,7 +2144,7 @@ async function handle(request, env) {
     return response({
       ...diagnostics,
       checkedAt: new Date().toISOString(),
-      note: "Read-only inspection. Write access for Pull Requests, Actions, and Workflows remains unknown until BARQ Admin performs an approved scoped write test."
+      note: "Read-only inspection. Token write access cannot be inferred from repository membership; write permissions remain unknown until BARQ Admin performs an approved scoped write test."
     }, 200, allowedOrigin);
   }
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/propose") {
