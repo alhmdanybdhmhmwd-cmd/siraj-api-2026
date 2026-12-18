@@ -1543,7 +1543,20 @@ class _AdminHomePageState extends State<AdminHomePage>
                 style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
             if (connected)
               TextButton(
-                onPressed: () => setState(() => _railwayEditingConnection = false),
+                onPressed: () {
+                  _railwayProjectIdController.text =
+                      _railwayConnection['projectId']?.toString() ?? '';
+                  _railwayEnvironmentIdController.text =
+                      _railwayConnection['environmentId']?.toString() ?? '';
+                  _railwayServiceIdController.text =
+                      _railwayConnection['serviceId']?.toString() ?? '';
+                  _railwayProjectTokenController.clear();
+                  _railwayTokenType =
+                      _railwayConnection['tokenType'] == 'project'
+                          ? 'project'
+                          : 'workspace';
+                  setState(() => _railwayEditingConnection = false);
+                },
                 child: const Text('إلغاء التحديث والاحتفاظ بالربط الحالي'),
               ),
           ],
