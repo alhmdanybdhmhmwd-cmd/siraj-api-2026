@@ -21,6 +21,7 @@ export const TOOL_REGISTRY = Object.freeze({
   "inspect.read_file": { kinds: ["read"], evidence: "read_file", args: { path: "path" } },
   "test.unit": { kinds: ["test"], evidence: "GitHub Actions tests", args: {} },
   "github.write_test": { kinds: ["github_write_test"], evidence: "GitHub write-permission test", args: {} },
+  "github.verify_write_test": { kinds: ["test"], evidence: "GitHub write test verification", args: {} },
   "edit.propose": { kinds: ["edit"], evidence: "edit_proposal", args: { diagnosisId: "id" } }
 });
 
