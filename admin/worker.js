@@ -2,6 +2,7 @@ import { createAdminAccessToken, createRefreshToken, sha256Hex as authSha256Hex,
 import { handleBrainExecutionRoute } from "./brain_execution_routes.js";
 import { createRoutedAdminAiProvider, encryptAdminAiProviderSecret, decryptAdminAiProviderSecret } from "./ai_provider_secrets.js";
 import { startGuardianGitHubDeviceFlow, pollGuardianGitHubDeviceFlow, refreshGuardianGitHubAccessToken, verifyGuardianGitHubRepositoryAccess } from "./guardian_github_device_flow.js";
+import { inspectGuardianGitHubCapabilities } from "./guardian_github_capabilities.js";
 import { encryptRailwayProjectToken, decryptRailwayProjectToken } from "./railway_token_secrets.js";
 import { verifyGuardianBranchCi, verifyGuardianRepairBranchCi } from "./guardian_ci.js";
 import { createGuardianRepairBranch, commitGuardianRepair, openGuardianRepairPullRequest, closeGuardianRepairPullRequest, validateGuardianRepairRequest } from "./guardian_github_app.js";
@@ -2128,6 +2129,24 @@ async function handle(request, env) {
   }
   const guardianAppEnabled = Boolean(guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN) ||
     env.BARQ_GUARDIAN_GITHUB_APP_ENABLED === "true";
+
+  if (request.method === "GET" && url.pathname === "/v1/brain/guardian/github/capabilities") {
+    const diagnostics = await inspectGuardianGitHubCapabilities(
+      guardianGitHubEnv.GITHUB_APP_USER_ACCESS_TOKEN || null
+    );
+    await audit(env, workspace, actor, "brain.guardian.github_capabilities_checked",
+      "guardian_github", "capabilities", {
+        ok: diagnostics.ok,
+        reasonCode: diagnostics.reasonCode || "diagnostics_completed",
+        capabilities: Object.fromEntries(Object.entries(diagnostics.capabilities || {})
+          .map(([key, value]) => [key, value.status]))
+      });
+    return response({
+      ...diagnostics,
+      checkedAt: new Date().toISOString(),
+      note: "Read-only inspection. Token write access cannot be inferred from repository membership; write permissions remain unknown until BARQ Admin performs an approved scoped write test."
+    }, 200, allowedOrigin);
+  }
   if (request.method === "POST" && url.pathname === "/v1/brain/guardian/repairs/propose") {
     const body = await readJson(request);
     const diagnosisId = typeof body?.diagnosisId === "string" ? body.diagnosisId : "";

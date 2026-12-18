@@ -148,6 +148,9 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _guardianGithubBusy = false;
   String _guardianGithubLogin = '';
   String _guardianGithubError = '';
+  bool _guardianGithubCapabilitiesBusy = false;
+  Map<String, dynamic> _guardianGithubCapabilities = {};
+  String _guardianGithubCapabilitiesNote = '';
   final Map<String, Map<String, dynamic>> _guardianRepairStates = {};
   final Set<String> _guardianRepairBusy = <String>{};
 
@@ -1585,6 +1588,51 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Future<void> _loadGuardianGithubCapabilities() async {
+    if (_token.isEmpty ||
+        !_guardianGithubConnected ||
+        _guardianGithubCapabilitiesBusy) return;
+    setState(() => _guardianGithubCapabilitiesBusy = true);
+    try {
+      final data = await _getJson('/v1/brain/guardian/github/capabilities');
+      if (!mounted) return;
+      setState(() {
+        _guardianGithubCapabilities = data['capabilities'] is Map
+            ? Map<String, dynamic>.from(data['capabilities'] as Map)
+            : {};
+        _guardianGithubCapabilitiesNote = (data['note'] ?? '').toString();
+        _guardianGithubError = '';
+      });
+    } catch (error) {
+      if (mounted)
+        setState(() => _guardianGithubError =
+            error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _guardianGithubCapabilitiesBusy = false);
+    }
+  }
+
+  String _guardianCapabilityLabel(String key) {
+    const labels = <String, String>{
+      'contentsWrite': 'صلاحية الرمز لكتابة الملفات والفروع',
+      'repositoryPushAccess': 'صلاحية حساب GitHub على المستودع',
+      'pullRequestsRead': 'قراءة طلبات المراجعة',
+      'pullRequestsWrite': 'إنشاء طلبات المراجعة',
+      'actionsRead': 'قراءة GitHub Actions',
+      'actionsWrite': 'تشغيل وإدارة Actions',
+      'workflowsWrite': 'تعديل ملفات Workflows',
+    };
+    return labels[key] ?? key;
+  }
+
+  String _guardianCapabilityStatus(dynamic value) {
+    final status =
+        value is Map ? (value['status'] ?? 'unknown').toString() : 'unknown';
+    if (status == 'granted') return 'متاح ومثبت';
+    if (status == 'missing') return 'غير متاح';
+    return 'غير مثبت بعد';
+  }
+
   Future<void> _connectGuardianGithub() async {
     if (_guardianGithubBusy || _token.isEmpty) return;
     setState(() {
@@ -1728,8 +1776,45 @@ class _AdminHomePageState extends State<AdminHomePage>
               Text(_guardianGithubError,
                   style:
                       const TextStyle(color: Colors.redAccent, fontSize: 12)),
+            if (_guardianGithubCapabilities.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text('صلاحيات الحارس',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              ..._guardianGithubCapabilities.entries.map((entry) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(_guardianCapabilityLabel(entry.key),
+                              style: const TextStyle(fontSize: 12))),
+                      Text(_guardianCapabilityStatus(entry.value),
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: (entry.value is Map &&
+                                      entry.value['status'] == 'granted')
+                                  ? const Color(0xFF6DD6A4)
+                                  : entry.value is Map &&
+                                          entry.value['status'] == 'missing'
+                                      ? Colors.redAccent
+                                      : _gold)),
+                    ]),
+                  )),
+              if (_guardianGithubCapabilitiesNote.isNotEmpty)
+                Text(_guardianGithubCapabilitiesNote,
+                    style:
+                        const TextStyle(color: Colors.white54, fontSize: 10)),
+            ],
             const SizedBox(height: 8),
             if (_guardianGithubBusy) const LinearProgressIndicator(),
+            if (_guardianGithubConnected)
+              OutlinedButton.icon(
+                onPressed: _guardianGithubCapabilitiesBusy
+                    ? null
+                    : _loadGuardianGithubCapabilities,
+                icon: const Icon(Icons.fact_check_outlined),
+                label: Text(_guardianGithubCapabilitiesBusy
+                    ? 'يفحص الصلاحيات…'
+                    : 'فحص صلاحيات GitHub دون إعادة الربط'),
+              ),
             if (_guardianGithubConnected)
               OutlinedButton.icon(
                   onPressed:
