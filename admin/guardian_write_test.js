@@ -58,7 +58,7 @@ export async function verifyGuardianWriteTest({ token, fetchImpl = fetch } = {})
     return { ok: false, reasonCode: "github_test_branch_not_found", summary: "Test branch was not found", exitCode: null };
   const file = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/contents/" + FILE + "?ref=" + encodeURIComponent(BRANCH));
   let decoded = "";
-  try { decoded = atob(String(file.data?.content || "").replace(/\\s/g, "")); } catch {}
+  try { decoded = atob(String(file.data?.content || "").replace(/\s/g, "")); } catch {}
   if (!file.ok || decoded !== CONTENT)
     return { ok: false, reasonCode: "github_test_file_verification_failed", summary: "Test marker file or its exact content could not be verified", exitCode: null };
   const pulls = await github(fetchImpl, token, "/repos/" + OWNER + "/" + REPO + "/pulls?state=all&head=" + OWNER + ":" + encodeURIComponent(BRANCH) + "&base=" + encodeURIComponent(BASE));
