@@ -3794,7 +3794,16 @@ class _AdminHomePageState extends State<AdminHomePage>
                         '${statusLabel(status)} · ${step['risk'] ?? 'غير محدد'}',
                         style: const TextStyle(
                             color: Colors.white54, fontSize: 10)),
-                    if (canRun && !busy && kind == 'read')
+                    if (canRun && !busy && kind == 'read' &&
+                        title.contains('صلاحيات GitHub'))
+                      TextButton.icon(
+                        onPressed: () => _runBrainExecutionStep(
+                            message, stepId, 'github.inspect_write_test', const {}),
+                        icon: const Icon(Icons.fact_check_outlined, size: 17),
+                        label: const Text('افحص الفرع الأساسي وتوفر فرع الاختبار'),
+                      ),
+                    if (canRun && !busy && kind == 'read' &&
+                        !title.contains('صلاحيات GitHub'))
                       Wrap(spacing: 6, children: [
                         if ((execution['projectScope'] ?? 'BARQ_ADMIN') !=
                             'BARQ')
