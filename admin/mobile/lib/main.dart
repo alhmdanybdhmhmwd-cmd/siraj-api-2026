@@ -1589,7 +1589,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   Future<void> _loadGuardianGithubCapabilities() async {
-    if (_token.isEmpty || !_guardianGithubConnected ||
+    if (_token.isEmpty ||
+        !_guardianGithubConnected ||
         _guardianGithubCapabilitiesBusy) return;
     setState(() => _guardianGithubCapabilitiesBusy = true);
     try {
@@ -1603,8 +1604,9 @@ class _AdminHomePageState extends State<AdminHomePage>
         _guardianGithubError = '';
       });
     } catch (error) {
-      if (mounted) setState(() => _guardianGithubError =
-          error.toString().replaceFirst('Exception: ', ''));
+      if (mounted)
+        setState(() => _guardianGithubError =
+            error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _guardianGithubCapabilitiesBusy = false);
     }
@@ -1624,7 +1626,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   }
 
   String _guardianCapabilityStatus(dynamic value) {
-    final status = value is Map ? (value['status'] ?? 'unknown').toString() : 'unknown';
+    final status =
+        value is Map ? (value['status'] ?? 'unknown').toString() : 'unknown';
     if (status == 'granted') return 'متاح ومثبت';
     if (status == 'missing') return 'غير متاح';
     return 'غير مثبت بعد';
