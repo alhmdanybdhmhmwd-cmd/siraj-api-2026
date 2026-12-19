@@ -1441,10 +1441,14 @@ class _AdminHomePageState extends State<AdminHomePage>
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(children: [
-        Expanded(child: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12))),
+        Expanded(
+            child: Text(label,
+                style: const TextStyle(color: Colors.white60, fontSize: 12))),
         const SizedBox(width: 8),
-        Flexible(child: Text(text.isEmpty ? 'غير محدد' : text,
-            textAlign: TextAlign.end, style: const TextStyle(fontSize: 12))),
+        Flexible(
+            child: Text(text.isEmpty ? 'غير محدد' : text,
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontSize: 12))),
       ]),
     );
   }
@@ -1469,14 +1473,22 @@ class _AdminHomePageState extends State<AdminHomePage>
           if (_railwayConnectionLoading) const LinearProgressIndicator(),
           const SizedBox(height: 10),
           if (connected && !_railwayEditingConnection) ...[
-            _railwayConnectionDetail('معرّف المشروع', _railwayConnection['projectId']),
-            _railwayConnectionDetail('معرّف البيئة', _railwayConnection['environmentId']),
-            _railwayConnectionDetail('معرّف الخدمة', _railwayConnection['serviceId']),
-            _railwayConnectionDetail('نوع الربط', _railwayConnection['tokenType'] == 'project' ? 'Project Token' : 'Workspace Token'),
+            _railwayConnectionDetail(
+                'معرّف المشروع', _railwayConnection['projectId']),
+            _railwayConnectionDetail(
+                'معرّف البيئة', _railwayConnection['environmentId']),
+            _railwayConnectionDetail(
+                'معرّف الخدمة', _railwayConnection['serviceId']),
+            _railwayConnectionDetail(
+                'نوع الربط',
+                _railwayConnection['tokenType'] == 'project'
+                    ? 'Project Token'
+                    : 'Workspace Token'),
             const SizedBox(height: 8),
             const Text(
               'يستخدم BARQ Admin بيانات الربط المحفوظة تلقائيًا. الرمز مشفر على الخادم ولا يُطلب منك عند كل دخول.',
-              style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+              style:
+                  TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
             ),
             TextButton.icon(
               onPressed: _railwayConnectionSaving
@@ -1540,7 +1552,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                     border: const OutlineInputBorder())),
             const Text(
                 'أدخل الرمز فقط عند إنشاء الربط أو تحديثه. لا ترسل الرمز في المحادثة.',
-                style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
+                style: TextStyle(
+                    color: Colors.white54, fontSize: 11, height: 1.4)),
             if (connected)
               TextButton(
                 onPressed: () {
@@ -1569,7 +1582,8 @@ class _AdminHomePageState extends State<AdminHomePage>
           const SizedBox(height: 10),
           if (!connected || _railwayEditingConnection)
             FilledButton.icon(
-              onPressed: _railwayConnectionSaving ? null : _saveRailwayConnection,
+              onPressed:
+                  _railwayConnectionSaving ? null : _saveRailwayConnection,
               icon: _railwayConnectionSaving
                   ? const SizedBox(
                       width: 16,
@@ -1578,7 +1592,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                   : const Icon(Icons.link),
               label: Text(_railwayConnectionSaving
                   ? 'جارٍ التحقق والربط'
-                  : connected ? 'تحقق من الرمز واحفظ التحديث' : 'تحقق من الرمز واربط المشروع'),
+                  : connected
+                      ? 'تحقق من الرمز واحفظ التحديث'
+                      : 'تحقق من الرمز واربط المشروع'),
             ),
           if (connected)
             TextButton.icon(
@@ -3606,14 +3622,19 @@ class _AdminHomePageState extends State<AdminHomePage>
       if (verifyOnly) {
         await _postBrainExecution(
           '/v1/brain/execution/runs/$runId/steps/$stepId/execute',
-          {'tool': 'github.verify_write_test', 'args': const <String, dynamic>{}},
+          {
+            'tool': 'github.verify_write_test',
+            'args': const <String, dynamic>{}
+          },
         );
       } else {
         Map<String, dynamic>? approval;
         final run = message['executionRun'] as Map? ?? const {};
         final existingApprovals = (run['approvals'] as List? ?? const []);
         for (final item in existingApprovals) {
-          if (item is Map && item['stepId'] == stepId && item['status'] == 'pending') {
+          if (item is Map &&
+              item['stepId'] == stepId &&
+              item['status'] == 'pending') {
             approval = Map<String, dynamic>.from(item);
             break;
           }
@@ -3625,16 +3646,24 @@ class _AdminHomePageState extends State<AdminHomePage>
           );
           approval = Map<String, dynamic>.from(requested['approval'] as Map);
         }
-        final stepText = (approval['stepText'] ?? 'إنشاء فرع الاختبار والملف وDraft PR فقط').toString();
+        final stepText =
+            (approval['stepText'] ?? 'إنشاء فرع الاختبار والملف وDraft PR فقط')
+                .toString();
         final confirmed = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) => AlertDialog(
             title: const Text('موافقة كتابة GitHub'),
-            content: Text('$stepText\n\nسيُنشأ الفرع test/guardian-write-check-2026-12-10 والملف BARQ_GUARDIAN_WRITE_TEST.md ثم Draft PR. لن يحدث دمج أو نشر.'),
+            content: Text(
+                '$stepText\n\nسيُنشأ الفرع test/guardian-write-check-2026-12-10 والملف BARQ_GUARDIAN_WRITE_TEST.md ثم Draft PR.'
+                ' لن يحدث دمج أو نشر.'),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('رفض')),
-              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('أوافق على هذه الكتابة فقط')),
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('رفض')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('أوافق على هذه الكتابة فقط')),
             ],
           ),
         );
@@ -3654,13 +3683,17 @@ class _AdminHomePageState extends State<AdminHomePage>
       await _refreshBrainExecution(message);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(verifyOnly ? 'اكتمل فحص أدلة GitHub' : 'اكتمل إجراء الكتابة المحدود؛ راجع الأدلة')),
+          SnackBar(
+              content: Text(verifyOnly
+                  ? 'اكتمل فحص أدلة GitHub'
+                  : 'اكتمل إجراء الكتابة المحدود؛ راجع الأدلة')),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
         );
       }
       await _refreshBrainExecution(message);
@@ -3852,13 +3885,16 @@ class _AdminHomePageState extends State<AdminHomePage>
                         '${statusLabel(status)} · ${step['risk'] ?? 'غير محدد'}',
                         style: const TextStyle(
                             color: Colors.white54, fontSize: 10)),
-                    if (canRun && !busy && kind == 'read' &&
+                    if (canRun &&
+                        !busy &&
+                        kind == 'read' &&
                         title.contains('صلاحيات GitHub'))
                       TextButton.icon(
-                        onPressed: () => _runBrainExecutionStep(
-                            message, stepId, 'github.inspect_write_test', const {}),
+                        onPressed: () => _runBrainExecutionStep(message, stepId,
+                            'github.inspect_write_test', const {}),
                         icon: const Icon(Icons.fact_check_outlined, size: 17),
-                        label: const Text('افحص الفرع الأساسي وتوفر فرع الاختبار'),
+                        label:
+                            const Text('افحص الفرع الأساسي وتوفر فرع الاختبار'),
                       ),
                     if (canRun && !busy && kind == 'read' &&
                         !title.contains('صلاحيات GitHub'))
@@ -3884,17 +3920,24 @@ class _AdminHomePageState extends State<AdminHomePage>
                             child: const Text('افحص ملفات BARQ'),
                           ),
                       ]),
-                    if (canRun && !busy && kind == 'github_write_test' &&
+                    if (canRun &&
+                        !busy &&
+                        kind == 'github_write_test' &&
                         step['risk'] == 'high')
                       TextButton.icon(
-                        onPressed: () => _runGuardianWriteTest(message, stepId, verifyOnly: false),
+                        onPressed: () => _runGuardianWriteTest(message, stepId,
+                            verifyOnly: false),
                         icon: const Icon(Icons.lock_open_outlined, size: 17),
-                        label: const Text('اطلب الموافقة ونفّذ اختبار الكتابة المحدود'),
+                        label: const Text(
+                            'اطلب الموافقة ونفّذ اختبار الكتابة المحدود'),
                       ),
-                    if (canRun && !busy && kind == 'test' &&
+                    if (canRun &&
+                        !busy &&
+                        kind == 'test' &&
                         title.contains('التحقق من الفرع'))
                       TextButton.icon(
-                        onPressed: () => _runGuardianWriteTest(message, stepId, verifyOnly: true),
+                        onPressed: () => _runGuardianWriteTest(message, stepId,
+                            verifyOnly: true),
                         icon: const Icon(Icons.verified_outlined, size: 17),
                         label: const Text('تحقق من الفرع والملف وDraft PR'),
                       ),
