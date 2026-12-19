@@ -3896,7 +3896,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                         label:
                             const Text('افحص الفرع الأساسي وتوفر فرع الاختبار'),
                       ),
-                    if (canRun && !busy && kind == 'read' &&
+                    if (canRun &&
+                        !busy &&
+                        kind == 'read' &&
                         !title.contains('صلاحيات GitHub'))
                       Wrap(spacing: 6, children: [
                         if ((execution['projectScope'] ?? 'BARQ_ADMIN') !=
@@ -3941,7 +3943,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                         icon: const Icon(Icons.verified_outlined, size: 17),
                         label: const Text('تحقق من الفرع والملف وDraft PR'),
                       ),
-                    if (canRun && !busy && kind == 'test' &&
+                    if (canRun &&
+                        !busy &&
+                        kind == 'test' &&
                         !title.contains('التحقق من الفرع'))
                       TextButton.icon(
                         onPressed: () => _runBrainExecutionStep(
