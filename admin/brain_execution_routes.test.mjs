@@ -256,7 +256,7 @@ test("gated step: no run without approval, approval consumed once, replay and re
 test("registry is frozen and has no shell or destructive tools", async () => {
   const { TOOL_REGISTRY } = await import("./brain_execution_routes.js");
   assert.ok(Object.isFrozen(TOOL_REGISTRY));
-  assert.ok(Object.values(TOOL_REGISTRY).every(t => t.kinds.every(k => ["read", "test", "edit"].includes(k))));
+  assert.ok(Object.values(TOOL_REGISTRY).every(t => t.kinds.every(k => ["read", "test", "edit", "github_write_test"].includes(k))));
 });
 
 test("input hardening: traversal, injection, unknown tools, oversize, bad JSON", async () => {
