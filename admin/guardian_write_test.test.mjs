@@ -50,7 +50,7 @@ test("Guardian write verification checks branch, exact file content, and unmerge
     const value = String(url);
     if (value.includes("/branches/")) return response({ commit: { sha: baseSha } });
     if (value.includes("/contents/BARQ_GUARDIAN_WRITE_TEST.md")) return response({ content: Buffer.from("BARQ Guardian write test\n").toString("base64") });
-    if (value.includes("/pulls?")) return response([{ number: 123, html_url: "https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/123", draft: true, merged_at: null }]);
+    if (value.includes("/pulls?")) return response([{ number: 123, html_url: "https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/123", state: "open", draft: true, merged_at: null }]);
     throw new Error("unexpected verification request: " + value);
   };
   const result = await verifyGuardianWriteTest({ token: "ghu_test_token_1234567890", fetchImpl });
