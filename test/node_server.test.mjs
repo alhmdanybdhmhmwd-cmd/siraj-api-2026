@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyAdminBrainExecutionMigrations, applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyAdminRailwayCredentialsMigration, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
 
-const silentLogger = { log() {}, error() {} };
+const silentLogger = { log() {}, info() {}, error() {} };
 
 test("standalone startup Guardian probe runs only in Preview and emits a privacy-minimal result", async () => {
   let calls = 0;
