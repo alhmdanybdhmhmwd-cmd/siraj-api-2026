@@ -93,7 +93,7 @@ test("BARQ Admin named-provider migration applies idempotently to libSQL", async
       args: ["workspace-1", "unsupported", "cipher", "nonce", "https://invalid", "model", "vision", "owner-1", "owner-1"]
     }), /CHECK constraint/i);
   } finally {
-    client.close();
+    await client.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
