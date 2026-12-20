@@ -30,7 +30,7 @@ jobs:
         run: npm run audit:runtime-portability
       - name: Run backend authentication tests
         timeout-minutes: 15
-        run: npm test -- --test-reporter=spec
+        run: npm test -- --test-reporter=spec --test-concurrency=1
       - name: Test D1 migration SQL with SQLite
         run: python3 test/migrations.test.py
       - name: Test production group compatibility against existing D1 schema
