@@ -3314,7 +3314,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 'conversationId': _activeBrainConversationId,
             }),
           )
-          .timeout(const Duration(seconds: 90));
+          .timeout(const Duration(seconds: 190));
       var response = await submit();
       if (response.statusCode == 401 && await _refreshSession()) {
         response = await submit();
@@ -3952,7 +3952,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                         'conversationId': conversationId,
                     }),
                   )
-                  .timeout(const Duration(seconds: 90));
+                  .timeout(const Duration(seconds: 190));
               var response = await submit();
               if (response.statusCode == 401 && await _refreshSession()) {
                 response = await submit();
