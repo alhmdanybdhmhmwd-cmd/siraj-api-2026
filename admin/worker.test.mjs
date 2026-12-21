@@ -1991,7 +1991,7 @@ test("BARQ Brain retrieves relevant history across conversations within the sele
   );
   assert.match(sql, /m\.project_key = \?/);
   assert.match(sql, /m\.conversation_id <> \?/);
-  assert.match(sql, /ESCAPE '\\\\'/);
+  assert.match(sql, /ESCAPE '\\'/);
   assert.deepEqual(bindings.slice(0, 3), ["owner:primary", "BARQ_ADMIN", "conversation-current"]);
   assert.equal(memories.length, 1);
   assert.equal(memories[0].conversationId, "conversation-old");
