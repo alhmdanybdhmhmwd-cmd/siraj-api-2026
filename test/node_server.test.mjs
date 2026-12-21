@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createClient } from "@libsql/client";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyAdminRailwayCredentialsMigration, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
+import { applyAdminBrainExecutionMigrations, applyAdminGuardianGithubMigration, applyAdminPreviewMigrations, applyAdminRailwayCredentialsMigration, applyBarqMobileDiagnosticsMigration, createNodeApiServer, createNodeEnvironment, runPreviewStartupGuardianCheck, startNodeApiServer } from "../node_server.mjs";
 
 const silentLogger = { log() {}, error() {} };
 
@@ -455,6 +455,50 @@ test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview
   }
 });
 
+
+test("Guardian execution migrations use a separate idempotent Preview ledger", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-guardian-execution-migrations-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await applyAdminPreviewMigrations(client);
+    const first = await applyAdminBrainExecutionMigrations(client);
+    const second = await applyAdminBrainExecutionMigrations(client);
+    assert.equal(first.applied, true);
+    assert.equal(second.applied, true);
+    assert.equal(first.migrations.length, 3);
+    const executionLedger = await client.execute(
+      "SELECT migration_name FROM admin_brain_execution_schema_migrations ORDER BY migration_name"
+    );
+    assert.equal(executionLedger.rows.length, 3);
+    const adminLedger = await client.execute("SELECT migration_name FROM admin_schema_migrations");
+    assert.equal(adminLedger.rows.length, 24);
+    const tables = await client.execute(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'admin_brain_execution_%'"
+    );
+    assert.equal(tables.rows.length >= 5, true);
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Guardian execution migration refuses a database without the diagnosis schema", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "barq-guardian-execution-no-diagnoses-"));
+  const client = createClient({ url: "file:" + join(directory, "preview.db") });
+  try {
+    await assert.rejects(
+      () => applyAdminBrainExecutionMigrations(client),
+      /diagnosis schema must exist/
+    );
+    await assert.rejects(
+      () => client.execute("SELECT migration_name FROM admin_brain_execution_schema_migrations"),
+      /no such table/i
+    );
+  } finally {
+    await client.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("Railway credential migration is additive, isolated, and verified", async () => {
   const directory = await mkdtemp(join(tmpdir(), "barq-admin-railway-migration-"));
