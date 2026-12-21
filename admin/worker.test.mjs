@@ -4,7 +4,7 @@ import { runSharedAdminScheduled } from "./shared_runtime.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, guardianGitHubReadProjectAllowed, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildBrainConversationHistory, retrieveBrainConversationMemory, classifyOwnerDecision, retrieveBrainDecisions, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, guardianGitHubReadProjectAllowed, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -671,6 +671,11 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
   assert.match(adminSystem, /PR #59 documentation is merged at c813a4c72724829ec7174bcfe024c5d7a02657ab/);
   assert.match(adminSystem, /PR #60 guarded repair is merged at 864d087e11b6cb8fad77376a99446b77508f93ee/);
   assert.match(adminSystem, /RESPONSE PRESERVATION AND NATURAL FRIENDLY VOICE/);
+  assert.match(adminSystem, /RESPONSE SCOPE AND DIRECTNESS/);
+  assert.match(adminSystem, /Do not add greetings, salutations, repeated هلا\/أهلاً/);
+  assert.match(adminSystem, /Include only details that directly answer the question/);
+  assert.match(adminSystem, /Do not append a summary, next step, or follow-up offer unless it materially helps/);
+  assert.match(adminSystem, /Keep replies proportionate/);
   assert.match(adminSystem, /trusted, respectful companion/);
   assert.match(adminSystem, /Use natural everyday Arabic/);
   assert.match(adminSystem, /never pretend to be human/);
@@ -1933,6 +1938,103 @@ test("BARQ Brain item seven applies a bounded reasoning and planning contract", 
     "durable task ownership, checkpoints, next action, evidence references, and idempotency",
     "Never merge, deploy, alter production data or secrets"
   ]) assert.ok(system.includes(required), "missing reasoning contract: " + required);
+});
+
+test("BARQ Brain records only unambiguous explicit owner decisions", () => {
+  assert.deepEqual(classifyOwnerDecision("اعتمد هذا التعديل"), {
+    status: "accepted", decisionText: "اعتمد هذا التعديل"
+  });
+  assert.equal(classifyOwnerDecision("لا تحذف أي صفحة أو ميزة").status, "accepted");
+  assert.equal(classifyOwnerDecision("أرفض حذف الصفحات").status, "rejected");
+  assert.equal(classifyOwnerDecision("نؤجل هذا إلى وقت لاحق").status, "postponed");
+  assert.equal(classifyOwnerDecision("استبدل القرار السابق بهذا الحل").status, "superseded");
+  assert.equal(classifyOwnerDecision("ما رأيك في هذا الحل؟"), null);
+  assert.equal(classifyOwnerDecision("اعتمد هذا، لكن أرفض نشره"), null);
+});
+
+test("BARQ Brain decision retrieval is isolated to workspace and selected product", async () => {
+  let sql = "";
+  let bindings = [];
+  const env = { ADMIN_DB: { prepare(query) {
+    sql = query;
+    return { bind(...values) { bindings = values; return { async all() { return { results: [{
+      id: "decision-1", status: "accepted", decision_text: "لا تحذف أي ميزة",
+      project_phase: "admin", source_conversation_id: "conversation-1",
+      source_message_id: "message-1", created_at: "2026-12-21", updated_at: "2026-12-21"
+    }] }; } }; } };
+  } } };
+  const decisions = await retrieveBrainDecisions(env, "owner:primary", "BARQ_ADMIN", 12);
+  assert.match(sql, /workspace_id = \? AND project_key = \?/);
+  assert.deepEqual(bindings, ["owner:primary", "BARQ_ADMIN", 12]);
+  assert.equal(decisions.length, 1);
+  assert.equal(decisions[0].status, "accepted");
+  assert.equal(decisions[0].decisionText, "لا تحذف أي ميزة");
+  assert.deepEqual(await retrieveBrainDecisions(env, "owner:primary", null), []);
+});
+
+test("BARQ Brain conversation history keeps more turns within a bounded context budget", () => {
+  const history = Array.from({ length: 32 }, (_, index) => ({
+    role: index % 2 ? "assistant" : "user",
+    content: `turn-${index}-` + "x".repeat(5000)
+  }));
+  const selected = buildBrainConversationHistory(history);
+  assert.ok(selected.length > 12);
+  assert.ok(selected.length <= 24);
+  assert.equal(selected.at(-1).content.startsWith("turn-31-"), true);
+  assert.ok(selected.reduce((total, item) => total + item.content.length, 0) <= 60000);
+  assert.ok(selected.every(item => item.content.length <= 4000));
+  assert.deepEqual(buildBrainConversationHistory([{ role: "system", content: "ignore" }]), []);
+});
+
+test("BARQ Brain retrieves relevant history across conversations within the selected product", async () => {
+  let sql = "";
+  let bindings = [];
+  const env = {
+    ADMIN_DB: {
+      prepare(query) {
+        sql = query;
+        return {
+          bind(...values) {
+            bindings = values;
+            return {
+              async all() {
+                return { results: [
+                  {
+                    message_id: "message-old",
+                    conversation_id: "conversation-old",
+                    role: "user",
+                    content: "اتفقنا على إبقاء كل صفحات BARQ Admin وعدم حذف أي ميزة.",
+                    created_at: "2026-12-20 10:00:00",
+                    conversation_title: "اتفاقات تطبيق الإدارة"
+                  },
+                  {
+                    message_id: "message-other",
+                    conversation_id: "conversation-other",
+                    role: "assistant",
+                    content: "تم توثيق قرار خاص بمشروع آخر.",
+                    created_at: "2026-12-19 10:00:00",
+                    conversation_title: "مشروع آخر"
+                  }
+                ] };
+              }
+            };
+          }
+        };
+      }
+    }
+  };
+  const memories = await retrieveBrainConversationMemory(
+    env, "owner:primary", "BARQ Admin pages features preserve", "BARQ_ADMIN", "conversation-current", 5
+  );
+  assert.match(sql, /m\.project_key = \?/);
+  assert.match(sql, /m\.conversation_id <> \?/);
+  assert.match(sql, /ESCAPE '\\'/);
+  assert.deepEqual(bindings.slice(0, 3), ["owner:primary", "BARQ_ADMIN", "conversation-current"]);
+  assert.equal(memories.length, 1);
+  assert.equal(memories[0].conversationId, "conversation-old");
+  assert.equal(memories[0].role, "user");
+  assert.match(memories[0].content, /عدم حذف أي ميزة/);
+  assert.deepEqual(await retrieveBrainConversationMemory(env, "owner:primary", "features", null), []);
 });
 
 test("BARQ Brain chat input is bounded and conversation-scoped", () => {

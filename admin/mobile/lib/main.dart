@@ -3028,7 +3028,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             'provider': provider,
           }),
         )
-        .timeout(const Duration(seconds: 90));
+        .timeout(const Duration(seconds: 190));
     dynamic data;
     try {
       data = jsonDecode(response.body);
@@ -3314,7 +3314,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 'conversationId': _activeBrainConversationId,
             }),
           )
-          .timeout(const Duration(seconds: 90));
+          .timeout(const Duration(seconds: 190));
       var response = await submit();
       if (response.statusCode == 401 && await _refreshSession()) {
         response = await submit();
@@ -3607,6 +3607,22 @@ class _AdminHomePageState extends State<AdminHomePage>
                                     MarkdownBody(
                                       data: (item['content'] ?? '').toString(),
                                       selectable: true,
+                                      onTapLink: (text, href, title) {
+                                        final uri = href == null
+                                            ? null
+                                            : Uri.tryParse(href);
+                                        if (uri != null &&
+                                            (uri.scheme == 'https' ||
+                                                uri.scheme == 'http') &&
+                                            uri.host.isNotEmpty &&
+                                            uri.userInfo.isEmpty) {
+                                          unawaited(launchUrl(
+                                            uri,
+                                            mode:
+                                                LaunchMode.externalApplication,
+                                          ));
+                                        }
+                                      },
                                       styleSheet: MarkdownStyleSheet(
                                         p: TextStyle(
                                           height: 1.65,
@@ -3952,7 +3968,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                         'conversationId': conversationId,
                     }),
                   )
-                  .timeout(const Duration(seconds: 90));
+                  .timeout(const Duration(seconds: 190));
               var response = await submit();
               if (response.statusCode == 401 && await _refreshSession()) {
                 response = await submit();
