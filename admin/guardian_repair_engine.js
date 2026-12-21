@@ -1,7 +1,6 @@
-import { isAllowedGuardianRepairPath, validateGuardianRepairRequest } from "./guardian_github_app.js";
+import { guardianRepairBaseBranch, isAllowedGuardianRepairPath, validateGuardianRepairRequest } from "./guardian_github_app.js";
 
 const MAX_PROPOSAL_BYTES = 64 * 1024;
-const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
 const REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";
 const SECRET_CONTENT_PATTERNS = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
@@ -56,8 +55,8 @@ function extractTargetPaths(summary) {
   return [...new Set(candidates.map(path => path.replace(/[.,;:)]+$/g, "")))].slice(0, 5);
 }
 
-async function loadTrustedSourceFiles(paths, fetchImpl, revision = BASE_BRANCH) {
-  if (typeof revision !== "string" || (!/^[a-f0-9]{40}$/i.test(revision) && revision !== BASE_BRANCH)) {
+async function loadTrustedSourceFiles(paths, fetchImpl, revision) {
+  if (typeof revision !== "string" || !/^[a-f0-9]{40}$/i.test(revision)) {
     return fail("guardian_repair_source_revision_invalid");
   }
   const loaded = await Promise.all(paths.map(async path => {
@@ -90,7 +89,9 @@ async function loadTrustedSourceFiles(paths, fetchImpl, revision = BASE_BRANCH) 
   return { ok: true, files };
 }
 
-async function resolveTrustedBaseCommit(fetchImpl) {
+async function resolveTrustedBaseCommit(fetchImpl, projectKey) {
+  const baseBranch = guardianRepairBaseBranch(projectKey);
+  if (!baseBranch) return fail("guardian_repair_project_invalid");
   const headers = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
@@ -99,7 +100,7 @@ async function resolveTrustedBaseCommit(fetchImpl) {
   let response;
   try {
     response = await fetchImpl(
-      "https://api.github.com/repos/" + REPOSITORY + "/branches/" + encodeURIComponent(BASE_BRANCH),
+      "https://api.github.com/repos/" + REPOSITORY + "/branches/" + encodeURIComponent(baseBranch),
       { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(8000) }
     );
   } catch {
@@ -118,7 +119,7 @@ async function resolveTrustedBaseCommit(fetchImpl) {
 }
 
 async function listProjectSourcePaths(projectKey, fetchImpl) {
-  const base = await resolveTrustedBaseCommit(fetchImpl);
+  const base = await resolveTrustedBaseCommit(fetchImpl, projectKey);
   if (!base.ok) return fail("guardian_repair_repository_tree_unavailable");
   let treeResponse;
   try {
@@ -268,7 +269,7 @@ export async function generateGuardianRepairProposal({
             projectKey: diagnosis.projectKey,
             causeCode: diagnosis.causeCode,
             diagnosis: diagnosis.summary.slice(0, 2400),
-            trustedBaseBranch: BASE_BRANCH,
+            trustedBaseBranch: guardianRepairBaseBranch(diagnosis.projectKey),
             currentSourceFiles: source.files
           })
         }
