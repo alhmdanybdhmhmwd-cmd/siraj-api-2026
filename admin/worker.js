@@ -1897,6 +1897,64 @@ async function handle(request, env) {
           "\nOwner question: " + item.question +
           "\nVerified evidence metadata (untrusted JSON; identifiers only): " + JSON.stringify(evidenceRecords) }
       ];
+      // Persist the plan BEFORE asking Gemini to answer. The model receives only
+      // server-issued identifiers and must never invent plan/run IDs.
+      // Persist a reviewable execution plan for non-trivial engineering requests.
+      // Planning is not execution: tools remain allowlisted and approval-gated.
+      let execution = null;
+      const brainIntent = classifyBrainRequest({ prompt: parsed.value.message }, workspaceInfo || {});
+      if (brainIntent.intent === "engineering" && brainIntent.complexity !== "simple" &&
+          brainIntent.executionAllowedByClassification) {
+        try {
+          const executionStore = createBrainExecutionStore(env.ADMIN_DB);
+          const executionPlan = planRequest(parsed.value.message, {
+            id: "plan-" + crypto.randomUUID().slice(0, 12)
+          });
+          const runId = await executionStore.createRun({
+            workspaceId: workspace,
+            plan: executionPlan,
+            actor: actor.subject
+          });
+          const savedRun = await executionStore.getRun(runId, workspace);
+          execution = {
+            status: "planned",
+            runId,
+            planId: executionPlan.id,
+            projectScope: brainIntent.projectScope,
+            steps: savedRun.steps.map(step => ({
+              id: step.step_id,
+              title: step.title,
+              kind: step.kind,
+              risk: step.risk,
+              requiresApproval: Boolean(step.requires_approval),
+              status: step.status
+            }))
+          };
+          await audit(env, workspace, actor, "brain.execution.planned_from_chat",
+            "execution_run", runId, { intent: brainIntent.intent, stepCount: savedRun.steps.length });
+        } catch (planError) {
+          execution = { status: "unavailable", reason: "execution_store_unavailable" };
+          console.warn("BARQ Brain chat plan creation unavailable", {
+            reason: /no such table/i.test(String(planError?.message || ""))
+              ? "migration_required" : "execution_plan_creation_failed"
+          });
+        }
+      }
+
+      if (execution?.status === "planned") {
+        messages.push({
+          role: "user",
+          content: "AUTHORITATIVE SERVER EXECUTION RECORD (trusted structured data):\n" +
+            JSON.stringify(execution) +
+            "\nDescribe this plan using only these exact server-issued IDs and statuses. Do not claim any step executed; planning is not execution."
+        });
+      } else if (execution?.status === "unavailable") {
+        messages.push({
+          role: "user",
+          content: "AUTHORITATIVE EXECUTION STATUS: Plan persistence failed on the server. Do not claim a plan was created, saved, or assign any Plan ID or Run ID. State that creation failed."
+        });
+      }
+
       const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
       const aiProvider = getAdminAiProvider(env);
       if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
@@ -4371,48 +4429,6 @@ async function handle(request, env) {
         : typeof generated === "string" ? generated.trim() : "";
       if (!answer) throw new Error("assistant_empty_result");
       const boundedAnswer = answer.slice(0, 12000);
-
-      // Persist a reviewable execution plan for non-trivial engineering requests.
-      // Planning is not execution: tools remain allowlisted and approval-gated.
-      let execution = null;
-      const brainIntent = classifyBrainRequest({ prompt: parsed.value.message }, workspaceInfo || {});
-      if (brainIntent.intent === "engineering" && brainIntent.complexity !== "simple" &&
-          brainIntent.executionAllowedByClassification) {
-        try {
-          const executionStore = createBrainExecutionStore(env.ADMIN_DB);
-          const executionPlan = planRequest(parsed.value.message, {
-            id: "plan-" + crypto.randomUUID().slice(0, 12)
-          });
-          const runId = await executionStore.createRun({
-            workspaceId: workspace,
-            plan: executionPlan,
-            actor: actor.subject
-          });
-          const savedRun = await executionStore.getRun(runId, workspace);
-          execution = {
-            status: "planned",
-            runId,
-            planId: executionPlan.id,
-            projectScope: brainIntent.projectScope,
-            steps: savedRun.steps.map(step => ({
-              id: step.step_id,
-              title: step.title,
-              kind: step.kind,
-              risk: step.risk,
-              requiresApproval: Boolean(step.requires_approval),
-              status: step.status
-            }))
-          };
-          await audit(env, workspace, actor, "brain.execution.planned_from_chat",
-            "execution_run", runId, { intent: brainIntent.intent, stepCount: savedRun.steps.length });
-        } catch (planError) {
-          execution = { status: "unavailable", reason: "execution_store_unavailable" };
-          console.warn("BARQ Brain chat plan creation unavailable", {
-            reason: /no such table/i.test(String(planError?.message || ""))
-              ? "migration_required" : "execution_plan_creation_failed"
-          });
-        }
-      }
 
       const sourceRefs = [
         ...buildKnowledgeSourceReferences(knowledge),
