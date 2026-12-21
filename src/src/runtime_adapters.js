@@ -165,7 +165,7 @@ export function createChatCompletionsTransport({
         ? input.requestTimeoutMs
         : requestTimeoutMs;
       const timeoutMs = Number.isSafeInteger(requestedTimeoutMs)
-        ? Math.max(1000, Math.min(requestedTimeoutMs, 90000))
+        ? Math.max(1000, Math.min(requestedTimeoutMs, 180000))
         : 60000;
       const maxTimeoutRetries = Number.isSafeInteger(retryTimeoutRetries)
         ? Math.max(0, Math.min(retryTimeoutRetries, 2))
@@ -198,7 +198,7 @@ export function createChatCompletionsTransport({
         } catch {}
       };
       const requestedBudgetMs = Number.isSafeInteger(requestBudgetMs)
-        ? Math.max(1000, Math.min(requestBudgetMs, 80000))
+        ? Math.max(1000, Math.min(requestBudgetMs, 170000))
         : 75000;
       const attachTiming = error => {
         if (error && typeof error === "object") {

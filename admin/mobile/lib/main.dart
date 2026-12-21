@@ -5,6 +5,7 @@ import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -3188,7 +3189,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             'provider': provider,
           }),
         )
-        .timeout(const Duration(seconds: 90));
+        .timeout(const Duration(seconds: 190));
     dynamic data;
     try {
       data = jsonDecode(response.body);
@@ -3474,7 +3475,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 'conversationId': _activeBrainConversationId,
             }),
           )
-          .timeout(const Duration(seconds: 90));
+          .timeout(const Duration(seconds: 190));
       var response = await submit();
       if (response.statusCode == 401 && await _refreshSession()) {
         response = await submit();
@@ -4195,6 +4196,11 @@ class _AdminHomePageState extends State<AdminHomePage>
                       )
                     : ListView.builder(
                         controller: _brainChatScrollController,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        physics: const BouncingScrollPhysics(
+                          parent: AlwaysScrollableScrollPhysics(),
+                        ),
                         padding: const EdgeInsets.fromLTRB(14, 16, 14, 18),
                         itemCount: _activeBrainMessages.length +
                             (_brainChatSending ? 1 : 0),
@@ -4222,8 +4228,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           final isError = role == 'error';
                           return Align(
                             alignment: isOwner
-                                ? Alignment.centerLeft
-                                : Alignment.centerRight,
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
                             child: Container(
                               constraints: BoxConstraints(
                                 maxWidth:
@@ -4246,57 +4252,125 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           : Colors.white10,
                                 ),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (item['imageBytes'] is Uint8List) ...[
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(12),
-                                      child: Image.memory(
-                                        item['imageBytes'] as Uint8List,
-                                        width: 220,
-                                        height: 170,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    ),
-                                    if ((item['imageName'] ?? '')
-                                        .toString()
-                                        .isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 5),
-                                        child: Text(
-                                          'صورة مرفقة • ${item['imageName']}',
-                                          style: const TextStyle(
-                                            color: Colors.white54,
-                                            fontSize: 10,
-                                          ),
+                              child: Directionality(
+                                textDirection: TextDirection.rtl,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (item['imageBytes'] is Uint8List) ...[
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Image.memory(
+                                          item['imageBytes'] as Uint8List,
+                                          width: 220,
+                                          height: 170,
+                                          fit: BoxFit.cover,
                                         ),
                                       ),
-                                    const SizedBox(height: 8),
-                                  ],
-                                  SelectableText(
-                                    (item['content'] ?? '').toString(),
-                                    textDirection: TextDirection.rtl,
-                                    textAlign: TextAlign.start,
-                                    style: TextStyle(
-                                      height: 1.65,
-                                      fontSize: 14,
-                                      color: isError
-                                          ? const Color(0xFFFFA0A0)
-                                          : Colors.white,
+                                      if ((item['imageName'] ?? '')
+                                          .toString()
+                                          .isNotEmpty)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 5),
+                                          child: Text(
+                                            'صورة مرفقة • ${item['imageName']}',
+                                            style: const TextStyle(
+                                              color: Colors.white54,
+                                              fontSize: 10,
+                                            ),
+                                          ),
+                                        ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                    MarkdownBody(
+                                      data: (item['content'] ?? '').toString(),
+                                      selectable: true,
+                                      onTapLink: (text, href, title) {
+                                        final uri = href == null
+                                            ? null
+                                            : Uri.tryParse(href);
+                                        if (uri != null &&
+                                            (uri.scheme == 'https' ||
+                                                uri.scheme == 'http') &&
+                                            uri.host.isNotEmpty &&
+                                            uri.userInfo.isEmpty) {
+                                          unawaited(launchUrl(
+                                            uri,
+                                            mode:
+                                                LaunchMode.externalApplication,
+                                          ));
+                                        }
+                                      },
+                                      styleSheet: MarkdownStyleSheet(
+                                        p: TextStyle(
+                                          height: 1.65,
+                                          fontSize: 14,
+                                          color: isError
+                                              ? const Color(0xFFFFA0A0)
+                                              : Colors.white,
+                                        ),
+                                        h1: const TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                        ),
+                                        h2: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                        h3: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                        code: const TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 12,
+                                          color: Color(0xFFFFD78A),
+                                          backgroundColor: Color(0xFF101827),
+                                        ),
+                                        codeblockDecoration: BoxDecoration(
+                                          color: const Color(0xFF101827),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border:
+                                              Border.all(color: Colors.white12),
+                                        ),
+                                        blockquoteDecoration:
+                                            const BoxDecoration(
+                                          border: Border(
+                                            right: BorderSide(
+                                              color: _gold,
+                                              width: 3,
+                                            ),
+                                          ),
+                                        ),
+                                        listBullet: const TextStyle(
+                                          color: _gold,
+                                          fontSize: 14,
+                                        ),
+                                        a: const TextStyle(
+                                          color: Color(0xFF80B8FF),
+                                          decoration: TextDecoration.underline,
+                                        ),
+                                      ),
                                     ),
-                                  ),
                                   if (item['execution'] is Map)
                                     _brainExecutionCard(item),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           );
                         },
                       ),
           ),
-          if (_activeBrainMessages.isNotEmpty && !_brainChatSending)
+          if (MediaQuery.viewInsetsOf(context).bottom == 0 &&
+              _activeBrainMessages.isNotEmpty &&
+              !_brainChatSending)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
               child: Wrap(
@@ -4379,12 +4453,12 @@ class _AdminHomePageState extends State<AdminHomePage>
                   TextField(
                     controller: _brainChatController,
                     minLines: 1,
-                    maxLines: 7,
+                    maxLines: 3,
                     keyboardType: TextInputType.multiline,
                     textInputAction: TextInputAction.newline,
                     textDirection: TextDirection.rtl,
                     textAlign: TextAlign.start,
-                    scrollPadding: const EdgeInsets.only(bottom: 120),
+                    scrollPadding: const EdgeInsets.only(bottom: 32),
                     decoration: const InputDecoration(
                       hintText: 'اكتب رسالة إلى BARQ Brain…',
                       hintStyle: TextStyle(color: Colors.white54),
@@ -4576,7 +4650,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                         'conversationId': conversationId,
                     }),
                   )
-                  .timeout(const Duration(seconds: 90));
+                  .timeout(const Duration(seconds: 190));
               var response = await submit();
               if (response.statusCode == 401 && await _refreshSession()) {
                 response = await submit();
@@ -5513,6 +5587,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           const SizedBox(width: 6),
         ],
       ),
+      resizeToAvoidBottomInset: true,
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading && _tasks.isEmpty
