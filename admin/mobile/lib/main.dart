@@ -28,6 +28,8 @@ class BarqAdminApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         debugShowCheckedModeBanner: false,
         title: 'BARQ Admin',
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('ar'), Locale('en')],
         theme: ThemeData(
           useMaterial3: true,
           brightness: Brightness.dark,
