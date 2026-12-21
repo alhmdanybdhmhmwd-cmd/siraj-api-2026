@@ -28,7 +28,7 @@ export async function applyAdminPreviewMigrations(client, directory = join(SERVE
     )
   `);
   const files = (await readdir(directory))
-    .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name))
+    .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name) && !/^002[5-7]_brain_execution_/.test(name))
     .sort();
   for (const name of files) {
     const existing = await client.execute({
