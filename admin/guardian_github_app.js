@@ -2,35 +2,9 @@ const GITHUB_API = "https://api.github.com";
 const REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";
 const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
 const REPAIR_PREFIX = "barq-brain/repair/";
-function repairProjectSegment(projectKey) {
-  return projectKey === "BARQ" ? "barq" : projectKey === "BARQ Admin" ? "admin" : null;
-}
-function repairBranchName(projectKey, slug) {
-  const segment = repairProjectSegment(projectKey);
-  return segment ? REPAIR_PREFIX + segment + "/" + slug : null;
-}
 const MAX_FILES = 5;
 const MAX_FILE_BYTES = 64 * 1024;
-const PROJECT_ROOTS = {
-  "BARQ": new Set(["android", "api", "src", "test"]),
-  "BARQ Admin": new Set(["admin"])
-};
-const ALLOWED_SOURCE_EXTENSION = /\.(?:js|mjs|ts|tsx|jsx|dart|py|md|mdx)$/i;
-const PROTECTED_REPAIR_PATH = /(^|\/)(?:migrations|node_modules|vendor|build|dist|coverage|\.git|\.github|secrets?|credentials?)(\/|$)|(^|\/)(?:\.env(?:\..*)?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|gradle-wrapper\.properties|google-services\.json|firebase-admin[^/]*|service-account[^/]*)$/i;
-
-export function isAllowedGuardianRepairPath(path, projectKey) {
-  const allowedRoots = PROJECT_ROOTS[projectKey];
-  if (!allowedRoots || typeof path !== "string" || !path || path.length > 200 ||
-      /[\x00-\x1f\x7f]/.test(path) || path.includes("\\") ||
-      path.startsWith("/")) return false;
-  const segments = path.split("/");
-  if (segments.some(segment => !segment || segment === "." || segment === ".." || segment.startsWith("."))) return false;
-  if (!allowedRoots.has(segments[0]) || PROTECTED_REPAIR_PATH.test(path) ||
-      !ALLOWED_SOURCE_EXTENSION.test(path)) return false;
-  const filename = segments[segments.length - 1];
-  if (/google-services|firebase-admin|service-account|credentials|secrets?/i.test(filename)) return false;
-  return true;
-}
+const ALLOWED_PATH = /^(?:admin\/guardian_[a-z0-9_-]+\.(?:js|mjs)|android\/lib\/barq_guardian\.dart|android\/test\/barq_guardian_test\.dart|test\/health\.test\.mjs)$/;
 
 function fail(reasonCode) {
   return { ok: false, reasonCode };
@@ -81,7 +55,6 @@ function validAppConfig(env) {
 export function validateGuardianRepairRequest(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       typeof input.slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(input.slug) ||
-      !Object.hasOwn(PROJECT_ROOTS, input.projectKey) ||
       typeof input.expectedHeadSha !== "string" || !/^[a-f0-9]{40}$/i.test(input.expectedHeadSha) ||
       !Array.isArray(input.files) || input.files.length < 1 || input.files.length > MAX_FILES) {
     return fail("guardian_repair_invalid_request");
@@ -90,7 +63,7 @@ export function validateGuardianRepairRequest(input) {
   const files = [];
   for (const file of input.files) {
     if (!file || typeof file !== "object" || typeof file.path !== "string" ||
-        !isAllowedGuardianRepairPath(file.path, input.projectKey) || seen.has(file.path) ||
+        !ALLOWED_PATH.test(file.path) || seen.has(file.path) ||
         typeof file.content !== "string" || new TextEncoder().encode(file.content).byteLength > MAX_FILE_BYTES) {
       return fail("guardian_repair_path_or_content_not_allowed");
     }
@@ -98,7 +71,6 @@ export function validateGuardianRepairRequest(input) {
     files.push({ path: file.path, content: file.content });
   }
   return { ok: true, value: {
-    projectKey: input.projectKey,
     slug: input.slug,
     expectedHeadSha: input.expectedHeadSha.toLowerCase(),
     files
@@ -199,9 +171,8 @@ async function apiRequest(fetchImpl, token, path, method = "GET", body = undefin
   catch { return fail("github_app_invalid_response"); }
 }
 
-export async function createGuardianRepairBranch(env, slug, projectKey, expectedBaseSha, fetchImpl = fetch, now = Date.now()) {
-  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug) ||
-      !repairProjectSegment(projectKey) || !/^[a-f0-9]{40}$/i.test(expectedBaseSha || "")) {
+export async function createGuardianRepairBranch(env, slug, fetchImpl = fetch, now = Date.now()) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
     return fail("guardian_repair_invalid_branch");
   }
   const auth = await getInstallationToken(env, fetchImpl, now);
@@ -214,10 +185,7 @@ export async function createGuardianRepairBranch(env, slug, projectKey, expected
       typeof baseSha !== "string" || !/^[a-f0-9]{40}$/i.test(baseSha)) {
     return fail("guardian_repair_untrusted_base");
   }
-  if (baseSha.toLowerCase() !== expectedBaseSha.toLowerCase()) {
-    return fail("guardian_repair_base_changed_reapprove");
-  }
-  const branch = repairBranchName(projectKey, slug);
+  const branch = REPAIR_PREFIX + slug;
   const created = await apiRequest(fetchImpl, auth.token,
     "/repos/" + REPOSITORY + "/git/refs", "POST", {
       ref: "refs/heads/" + branch, sha: baseSha
@@ -231,8 +199,8 @@ export async function commitGuardianRepair(env, input, fetchImpl = fetch, now = 
   if (!validated.ok) return validated;
   const auth = await getInstallationToken(env, fetchImpl, now);
   if (!auth.ok) return auth;
-  const { projectKey, slug, expectedHeadSha, files } = validated.value;
-  const branch = repairBranchName(projectKey, slug);
+  const { slug, expectedHeadSha, files } = validated.value;
+  const branch = REPAIR_PREFIX + slug;
   const refPath = "/repos/" + REPOSITORY + "/git/ref/heads/" + encodeURIComponent(branch);
   const head = await apiRequest(fetchImpl, auth.token, refPath);
   if (!head.ok) return head;
@@ -275,17 +243,16 @@ export async function commitGuardianRepair(env, input, fetchImpl = fetch, now = 
   return { ok: true, branch, commitSha: commit.value.sha.toLowerCase() };
 }
 
-export async function openGuardianRepairPullRequest(env, slug, projectKey, fetchImpl = fetch, now = Date.now()) {
-  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug) ||
-      !repairProjectSegment(projectKey)) {
+export async function openGuardianRepairPullRequest(env, slug, fetchImpl = fetch, now = Date.now()) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
     return fail("guardian_repair_invalid_branch");
   }
   const auth = await getInstallationToken(env, fetchImpl, now);
   if (!auth.ok) return auth;
-  const branch = repairBranchName(projectKey, slug);
+  const branch = REPAIR_PREFIX + slug;
   const result = await apiRequest(fetchImpl, auth.token,
     "/repos/" + REPOSITORY + "/pulls", "POST", {
-      title: "BARQ Guardian repair (" + projectKey + "): " + slug,
+      title: "BARQ Guardian repair: " + slug,
       head: branch,
       base: BASE_BRANCH,
       draft: true,
@@ -298,13 +265,14 @@ export async function openGuardianRepairPullRequest(env, slug, projectKey, fetch
   return { ok: true, number: result.value.number, url: result.value.html_url, draft: true };
 }
 
-export async function closeGuardianRepairPullRequest(env, branch, fetchImpl = fetch, now = Date.now()) {
-  if (typeof branch !== "string" ||
-      !/^(?:barq-brain\/repair\/(?:barq|admin)\/[a-z0-9]+(?:-[a-z0-9]+){0,5}|barq-brain\/repair\/[a-z0-9]+(?:-[a-z0-9]+){0,5})$/.test(branch)) {
+
+export async function closeGuardianRepairPullRequest(env, slug, fetchImpl = fetch, now = Date.now()) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+){0,5}$/.test(slug)) {
     return fail("guardian_repair_invalid_branch");
   }
   const auth = await getInstallationToken(env, fetchImpl, now);
   if (!auth.ok) return auth;
+  const branch = REPAIR_PREFIX + slug;
   const query = "/repos/" + REPOSITORY + "/pulls?state=open&head=" +
     encodeURIComponent(REPOSITORY.split("/")[0] + ":" + branch) +
     "&base=" + encodeURIComponent(BASE_BRANCH);
