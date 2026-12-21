@@ -671,6 +671,11 @@ test("BARQ Brain scopes roadmap context to the requested project and preserves o
   assert.match(adminSystem, /PR #59 documentation is merged at c813a4c72724829ec7174bcfe024c5d7a02657ab/);
   assert.match(adminSystem, /PR #60 guarded repair is merged at 864d087e11b6cb8fad77376a99446b77508f93ee/);
   assert.match(adminSystem, /RESPONSE PRESERVATION AND NATURAL FRIENDLY VOICE/);
+  assert.match(adminSystem, /RESPONSE SCOPE AND DIRECTNESS/);
+  assert.match(adminSystem, /Do not add greetings, salutations, repeated هلا\/أهلاً/);
+  assert.match(adminSystem, /Include only details that directly answer the question/);
+  assert.match(adminSystem, /Do not append a summary, next step, or follow-up offer unless it materially helps/);
+  assert.match(adminSystem, /Keep replies proportionate/);
   assert.match(adminSystem, /trusted, respectful companion/);
   assert.match(adminSystem, /Use natural everyday Arabic/);
   assert.match(adminSystem, /never pretend to be human/);
