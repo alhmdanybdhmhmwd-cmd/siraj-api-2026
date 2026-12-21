@@ -1120,8 +1120,7 @@ export async function retrieveBrainConversationMemory(
     INNER JOIN admin_brain_conversations c
       ON c.id = m.conversation_id AND c.workspace_id = m.workspace_id
     WHERE m.workspace_id = ? AND m.project_key = ?
-      AND ${excludeConversationId ? "m.conversation_id <> ? AND " : ""}
-      AND m.role IN ('user', 'assistant')
+      AND ${excludeConversationId ? "m.conversation_id <> ? AND " : ""}m.role IN ('user', 'assistant')
       AND (${clauses.join(" OR ")})
     ORDER BY m.created_at DESC LIMIT 200
   `;
