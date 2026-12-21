@@ -4040,7 +4040,7 @@ async function handle(request, env) {
       const generated = await aiProvider.run(model, {
         messages,
         ...(parsed.value.image ? { image: parsed.value.image } : {}),
-        max_tokens: 2400,
+        max_tokens: 4096,
         provider: parsed.value.provider,
         onAttempt: event => {
           const allowedReasons = new Set([
