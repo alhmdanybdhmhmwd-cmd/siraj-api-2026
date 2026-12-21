@@ -4,7 +4,7 @@ import { runSharedAdminScheduled } from "./shared_runtime.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildBrainConversationHistory, retrieveBrainConversationMemory, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, guardianGitHubReadProjectAllowed, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
+import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPolicy, executeGuardianSafeRecovery, runScheduledGuardianChecks, canTransitionTask, canManuallySetTaskStatus, validateTaskInput, validateCheckpointInput, validateApprovalInput, validateApprovalDecision, buildAssistantMessages, buildKnowledgeSourceReferences, buildBrainConversationHistory, retrieveBrainConversationMemory, classifyOwnerDecision, retrieveBrainDecisions, buildVisionMessages, validateVisionInput, validateKnowledgeInput, validateKnowledgeListQuery, validateBrainChatInput, guardianRepairEvidencePolicy, buildKnowledgeRetrievalQuery, knowledgeSearchTerms, rankKnowledgeChunks, retrieveKnowledgeForTask, knowledgeProjectScope, normalizeKnowledgeProject, guardianGitHubReadProjectAllowed, isKnowledgeSourceForProject, knowledgeProjectSqlFilter, escapeKnowledgeLikePattern, validateAdminAccessClaims, normalizeAdminActivationCode, createAdminActivationCode, processAdminDeadLetterMessage, processAdminTaskMessage, renewAdminTaskLease, validateIdempotencyKey, idempotentTaskMatches, validatePlatformUsersQuery, validatePlatformGroupsQuery, maskPlatformUserPhone, decodePlatformUserId, parseAuditDetails, classifyKnowledgeEvidence } from "./worker.js";
 
 
 
@@ -1933,6 +1933,38 @@ test("BARQ Brain item seven applies a bounded reasoning and planning contract", 
     "durable task ownership, checkpoints, next action, evidence references, and idempotency",
     "Never merge, deploy, alter production data or secrets"
   ]) assert.ok(system.includes(required), "missing reasoning contract: " + required);
+});
+
+test("BARQ Brain records only unambiguous explicit owner decisions", () => {
+  assert.deepEqual(classifyOwnerDecision("اعتمد هذا التعديل"), {
+    status: "accepted", decisionText: "اعتمد هذا التعديل"
+  });
+  assert.equal(classifyOwnerDecision("لا تحذف أي صفحة أو ميزة").status, "accepted");
+  assert.equal(classifyOwnerDecision("أرفض حذف الصفحات").status, "rejected");
+  assert.equal(classifyOwnerDecision("نؤجل هذا إلى وقت لاحق").status, "postponed");
+  assert.equal(classifyOwnerDecision("استبدل القرار السابق بهذا الحل").status, "superseded");
+  assert.equal(classifyOwnerDecision("ما رأيك في هذا الحل؟"), null);
+  assert.equal(classifyOwnerDecision("اعتمد هذا، لكن أرفض نشره"), null);
+});
+
+test("BARQ Brain decision retrieval is isolated to workspace and selected product", async () => {
+  let sql = "";
+  let bindings = [];
+  const env = { ADMIN_DB: { prepare(query) {
+    sql = query;
+    return { bind(...values) { bindings = values; return { async all() { return { results: [{
+      id: "decision-1", status: "accepted", decision_text: "لا تحذف أي ميزة",
+      project_phase: "admin", source_conversation_id: "conversation-1",
+      source_message_id: "message-1", created_at: "2026-12-21", updated_at: "2026-12-21"
+    }] }; } }; } };
+  } } };
+  const decisions = await retrieveBrainDecisions(env, "owner:primary", "BARQ_ADMIN", 12);
+  assert.match(sql, /workspace_id = \? AND project_key = \?/);
+  assert.deepEqual(bindings, ["owner:primary", "BARQ_ADMIN", 12]);
+  assert.equal(decisions.length, 1);
+  assert.equal(decisions[0].status, "accepted");
+  assert.equal(decisions[0].decisionText, "لا تحذف أي ميزة");
+  assert.deepEqual(await retrieveBrainDecisions(env, "owner:primary", null), []);
 });
 
 test("BARQ Brain conversation history keeps more turns within a bounded context budget", () => {
