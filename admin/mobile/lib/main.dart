@@ -3516,7 +3516,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                       )
                     : ListView.builder(
                         controller: _brainChatScrollController,
-                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         physics: const BouncingScrollPhysics(
                           parent: AlwaysScrollableScrollPhysics(),
                         ),
@@ -3591,7 +3592,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           .toString()
                                           .isNotEmpty)
                                         Padding(
-                                          padding: const EdgeInsets.only(top: 5),
+                                          padding:
+                                              const EdgeInsets.only(top: 5),
                                           child: Text(
                                             'صورة مرفقة • ${item['imageName']}',
                                             style: const TextStyle(
@@ -3638,7 +3640,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           color: const Color(0xFF101827),
                                           borderRadius:
                                               BorderRadius.circular(10),
-                                          border: Border.all(color: Colors.white12),
+                                          border:
+                                              Border.all(color: Colors.white12),
                                         ),
                                         blockquoteDecoration:
                                             const BoxDecoration(
