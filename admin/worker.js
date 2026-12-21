@@ -1099,6 +1099,55 @@ export function buildKnowledgeRetrievalQuery(history, latestMessage) {
   return [latest, ...previousUserMessages].filter(Boolean).join(" ").slice(0, 4000);
 }
 
+export async function retrieveBrainConversationMemory(
+  env, workspaceId, query, currentProject, excludeConversationId = null, limit = 5
+) {
+  const project = normalizeKnowledgeProject(currentProject);
+  const tokens = knowledgeSearchTerms(query, 10);
+  const safeLimit = Number.isSafeInteger(limit) ? Math.max(1, Math.min(8, limit)) : 5;
+  if (!project || !tokens.length || !env?.ADMIN_DB) return [];
+  const clauses = tokens.map(() => "(m.content LIKE ? ESCAPE '\\\\' OR c.title LIKE ? ESCAPE '\\\\')");
+  const bindings = [workspaceId, project];
+  if (excludeConversationId) bindings.push(excludeConversationId);
+  for (const token of tokens) {
+    const pattern = "%" + escapeKnowledgeLikePattern(token) + "%";
+    bindings.push(pattern, pattern);
+  }
+  const sql = `
+    SELECT m.id AS message_id, m.conversation_id, m.role, m.content, m.created_at,
+      c.title AS conversation_title
+    FROM admin_brain_messages m
+    INNER JOIN admin_brain_conversations c
+      ON c.id = m.conversation_id AND c.workspace_id = m.workspace_id
+    WHERE m.workspace_id = ? AND m.project_key = ?
+      AND ${excludeConversationId ? "m.conversation_id <> ? AND " : ""}
+      AND m.role IN ('user', 'assistant')
+      AND (${clauses.join(" OR ")})
+    ORDER BY m.created_at DESC LIMIT 200
+  `;
+  const rows = await env.ADMIN_DB.prepare(sql).bind(...bindings).all();
+  const ranked = rankKnowledgeChunks((rows.results || []).map(item => ({
+    ...item,
+    title: String(item.conversation_title || "محادثة سابقة"),
+    source_path: "conversation/" + project + "/" + String(item.conversation_id || ""),
+    source_revision: String(item.created_at || "unknown"),
+    source_type: "owner_conversation_memory",
+    updated_at: String(item.created_at || "unknown"),
+    content: String(item.content || "").slice(0, 3600)
+  })), query, safeLimit);
+  return ranked.map(item => ({
+    messageId: String(item.message_id || ""),
+    conversationId: String(item.conversation_id || ""),
+    role: item.role === "assistant" ? "assistant" : "user",
+    title: String(item.title || "محادثة سابقة"),
+    content: String(item.content || "").slice(0, 2800),
+    createdAt: String(item.created_at || "unknown"),
+    sourcePath: item.source_path,
+    sourceRevision: item.source_revision,
+    relevanceScore: item.relevance_score
+  }));
+}
+
 export async function retrieveKnowledgeForTask(env, workspaceId, query, currentProject) {
   const tokens = knowledgeSearchTerms(query);
   const projectFilter = knowledgeProjectSqlFilter(currentProject);
