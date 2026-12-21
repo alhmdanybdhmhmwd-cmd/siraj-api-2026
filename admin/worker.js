@@ -894,7 +894,7 @@ export function validateBrainChatInput(value) {
   const message = typeof value.message === "string" ? value.message.trim() : "";
   const conversationId = value.conversationId == null ? "" : String(value.conversationId);
   const provider = value.provider == null ? "gemini" : String(value.provider);
-  if (!message || message.length > 8000 ||
+  if (!message || message.length > 32000 ||
       (conversationId && !/^[0-9a-f-]{36}$/i.test(conversationId)) ||
       !["gemini", "groq"].includes(provider)) {
     return { ok: false, error: "invalid_brain_chat_input" };
@@ -3892,7 +3892,9 @@ async function handle(request, env) {
 
   if (request.method === "POST" && url.pathname === "/v1/brain/chat") {
     const maxChatImageBytes = 4 * 1024 * 1024;
-    const maxChatRequestBytes = Math.ceil(maxChatImageBytes * 4 / 3) + 16000;
+    // Allow a 32,000-character prompt in addition to an optional 4 MiB image.
+    // Reserve four UTF-8 bytes per UTF-16 code unit for safe non-ASCII sizing.
+    const maxChatRequestBytes = Math.ceil(maxChatImageBytes * 4 / 3) + 160000;
     const contentLength = Number(request.headers.get("Content-Length") || 0);
     if (contentLength > maxChatRequestBytes) {
       return response({ error: "image_too_large", maxBytes: maxChatImageBytes }, 413, allowedOrigin);
