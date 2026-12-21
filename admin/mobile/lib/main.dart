@@ -3028,7 +3028,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             'provider': provider,
           }),
         )
-        .timeout(const Duration(seconds: 90));
+        .timeout(const Duration(seconds: 190));
     dynamic data;
     try {
       data = jsonDecode(response.body);
