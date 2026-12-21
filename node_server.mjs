@@ -87,9 +87,9 @@ export async function applyAdminBrainExecutionMigrations(
     )
   `);
   const names = [
-    "0025_brain_execution_state.sql",
-    "0026_brain_execution_patch_proposals.sql",
-    "0027_brain_execution_patch_decisions.sql"
+    "0027_brain_execution_state.sql",
+    "0028_brain_execution_patch_proposals.sql",
+    "0029_brain_execution_patch_decisions.sql"
   ];
   for (const name of names) {
     const existing = await client.execute({

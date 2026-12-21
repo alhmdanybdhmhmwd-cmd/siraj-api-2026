@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -3188,7 +3189,7 @@ class _AdminHomePageState extends State<AdminHomePage>
             'provider': provider,
           }),
         )
-        .timeout(const Duration(seconds: 90));
+        .timeout(const Duration(seconds: 190));
     dynamic data;
     try {
       data = jsonDecode(response.body);
@@ -3474,7 +3475,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 'conversationId': _activeBrainConversationId,
             }),
           )
-          .timeout(const Duration(seconds: 90));
+          .timeout(const Duration(seconds: 190));
       var response = await submit();
       if (response.statusCode == 401 && await _refreshSession()) {
         response = await submit();
@@ -4576,7 +4577,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                         'conversationId': conversationId,
                     }),
                   )
-                  .timeout(const Duration(seconds: 90));
+                  .timeout(const Duration(seconds: 190));
               var response = await submit();
               if (response.statusCode == 401 && await _refreshSession()) {
                 response = await submit();
@@ -4937,7 +4938,18 @@ class _AdminHomePageState extends State<AdminHomePage>
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        SelectableText(item['content'] ?? ''),
+                                        MarkdownBody(
+                                          data: (item['content'] ?? '').toString(),
+                                          selectable: true,
+                                          onTapLink: (text, href, title) {
+                                            final uri = href == null ? null : Uri.tryParse(href);
+                                            if (uri != null &&
+                                                (uri.scheme == 'https' || uri.scheme == 'http') &&
+                                                uri.host.isNotEmpty && uri.userInfo.isEmpty) {
+                                              unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+                                            }
+                                          },
+                                        ),
                                         if (isError &&
                                             (item['content'] ?? '').contains(
                                                 'ai_provider_vpn_required')) ...[

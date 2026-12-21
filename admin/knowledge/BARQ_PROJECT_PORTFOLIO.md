@@ -76,3 +76,50 @@ Record:
 - Roadmap boundaries remain unchanged: BARQ Phase 9 — real-phone testing; BARQ Admin Stage 12 — started, not accepted. Capability Item 5 is neither roadmap's Phase/Stage 5.
 - Remaining gates: establish least-privilege read-only GitHub access without exposing secrets in chat; verify Preview Admin authentication and migration readiness without touching production; run bounded indexing and full reconciliation on an immutable revision; test shared portfolio retrieval under both project selections and prove private-source exclusion and stale/conflicting-decision handling; then obtain owner acceptance.
 - Evidence boundaries: source + CI + successful Preview deployment are verified. Live knowledge coverage, live retrieval isolation, physical-device acceptance, and owner acceptance are not verified.
+
+
+## Latest owner-approved continuity checkpoint — 2026-12-21
+
+This dated addendum records the current working position. It does not supersede the separate BARQ and BARQ Admin roadmap rules above.
+
+### Current workstream
+- Active product: **BARQ Admin / BARQ Brain**. The current request is to improve Brain's natural response quality, broad problem-solving, independent selection of safe next steps, reliable website links, durable recall of owner agreements, and exact work-position reporting.
+- Preserve all existing Admin pages, settings, integrations, capabilities, and dependencies. The owner explicitly cancelled the earlier proposal to remove pages/features for app-size reduction: **do not delete or simplify away any existing feature**.
+- Continue from the GitHub source and verified checkpoints; do not ask the owner to restate recorded requirements.
+- The owner wants to perform the real-device test personally. CI or source inspection is not physical-device acceptance.
+
+### GitHub checkpoints
+- Repository: `alhmdanybdhmhmwd-cmd/siraj-api-2026`.
+- Working foundation branch: `feat/barq-admin-performance-smoothness-2026-12-10`.
+- PR #70 is merged into that development branch (not a production release): https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/70. Merge commit: `a2d3c731a93147d79082c734c3b77ea2c3086b3a`.
+- PR #71, `fix(admin): improve BARQ Brain chat responsiveness and Markdown`, remains **open and draft**: https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/71. Head at last check: `62f5c9f1e51c1d8ddd40ad8ae98ab93e73b66d5b`. It includes Markdown rendering, constrained composer sizing, keyboard-aware layout, and a 32,000-character request validation limit. CI and physical-device overflow verification are not accepted as complete.
+- PR #72, `feat(brain): strengthen conversation continuity and context memory`, is a separate **open draft** based on PR #71's branch: https://github.com/alhmdanybdhmhmwd-cmd/siraj-api-2026/pull/72. Its latest recorded PR head is `cfc15aeeca9256c7ddeeb489e02f3184bbb8e521` (2026-12-21). It increases the persisted chat-history fetch from 12 to 40 messages and selects up to 24 user/assistant turns within a bounded 60,000-character total / 4,000-character per-message context. It adds response instructions for agreement continuity, evidence-based status, and safe descriptive Markdown links, plus a history-budget regression test. Automated checks were not yet visible at the last check.
+- PR #72 now includes source-level **cross-conversation recall**: it retrieves relevant prior messages only from the selected product scope, excludes the active conversation, carries message/conversation IDs and timestamps as historical evidence, and stores each new turn with its current product/phase. Migration `0025_brain_cross_conversation_memory.sql` preserves existing messages, marks their product scope `UNASSIGNED` rather than guessing, and raises the message storage ceiling from 12,000 to 36,000 characters. This is still an unmerged draft and is not live until the separately approved additive migration is applied. A curated decision ledger with explicit accepted/rejected/postponed/superseded states, full repository indexing/coverage, and live web search are not yet implemented or verified.
+- No APK was built, no real-device test was performed, no production deployment occurred, and neither PR #71 nor #72 was merged.
+
+### BARQ Brain capability acceptance requirements from the owner
+1. Respond naturally and helpfully, with clear explanations and practical outcomes rather than robotic templates.
+2. Use broad model knowledge, diagnose issues, compare viable options, and choose a safe/reversible best next step without repeatedly asking for details already recorded.
+3. Provide descriptive clickable website links when a reliable URL is known; never fabricate links or claim live search when no search evidence exists. A real live-search integration remains a separate requirement.
+4. Retain long-term owner decisions and project context across conversations, including accepted/rejected/postponed/superseded status and dates.
+5. Review relevant prior conversations and canonical project records before answering continuity questions. State the exact product, roadmap phase/stage or separate capability item, work item, branch, commit, PR, tests, blockers, and next action.
+6. Maintain distinct BARQ and BARQ Admin roadmaps and source/evidence scopes. Never confuse a BARQ phase, an Admin stage, and one of the seven BARQ Brain capability items.
+7. Use source revisions, timestamps, CI/deployment evidence, and owner approvals to resolve stale or conflicting context. If evidence is missing, say so rather than guessing.
+8. Preserve every existing feature. Safe autonomy may inspect and change isolated non-production branches and run authorized tests; merge, production deploy, destructive data changes, secrets/permissions, paid actions, and release artifacts remain action-specific owner approval gates.
+
+### Next implementation and verification sequence
+1. Complete and inspect PR #72's bounded history logic and automated checks; fix any test or CI failures on its isolated branch.
+2. Complete and verify the new cross-conversation recall tests, including product isolation, legacy-history preservation, long-message storage, and conflict handling. Then add a curated decision ledger with explicit accepted/rejected/postponed/superseded states and source provenance; do not rely on an unbounded prompt or treat every old message as a current instruction.
+3. Reconcile the project portfolio/owner context from the latest dated owner decisions and GitHub evidence, then verify indexing and retrieval coverage for both project selections.
+4. Add a real web-search capability for current facts and verified source links, with clear source presentation and network/provider failure handling.
+5. Verify the chat layout and long-message behavior on the owner's physical phone when the owner tests it.
+
+### Approval boundary
+The owner has authorized continued development and testing in isolated branches. This does **not** authorize merging PR #71 or #72, changing their base branches, deploying production, modifying production data/secrets, or delivering an APK. Obtain explicit action-specific approval before any such step.
+
+
+### Follow-up verification checkpoint — 2026-12-21
+- PR #72 added migration `0025_brain_cross_conversation_memory.sql`, product-scoped retrieval from prior owner-scoped conversations, message-level project/phase snapshots, and an expanded 36,000-character message storage ceiling. Existing messages migrate unchanged and remain `UNASSIGNED` until their product scope can be established from reliable evidence.
+- PR #72 also enables safe HTTP/HTTPS Markdown link opening in BARQ Admin's Brain chat view; it rejects other schemes and URLs containing embedded user-info credentials.
+- Backend CI previously exposed three regressions while iterating: stale Gemini timeout expectations, malformed new memory test syntax, and hard-coded migration count 24. The test expectation and migration count were updated; the latest run on `cfc15aeeca9256c7ddeeb489e02f3184bbb8e521` is pending/in progress at the last check. Do not report green until it completes.
+- An isolated SQLite execution verified that migration 0025 preserves legacy rows, passes foreign-key checks, and accepts 14,000-character message content. This local schema check does not replace GitHub CI or live database verification.

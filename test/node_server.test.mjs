@@ -442,8 +442,8 @@ test("Railway Preview startup applies Admin migrations and exposes the /admin ro
     const applied = await env.__databaseClient.execute(
       "SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name"
     );
-    assert.equal(applied.rows.length, 27);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0027_brain_execution_patch_decisions.sql");
+    assert.equal(applied.rows.length, 29);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0029_brain_execution_patch_decisions.sql");
   } finally {
     await instance?.close();
     await rm(directory, { recursive: true, force: true });
@@ -493,9 +493,9 @@ test("BARQ Brain execution targeted migrations apply only additive 0025-0027 sch
     assert.deepEqual(first, {
       applied: true,
       migrations: [
-        "0025_brain_execution_state.sql",
-        "0026_brain_execution_patch_proposals.sql",
-        "0027_brain_execution_patch_decisions.sql"
+        "0027_brain_execution_state.sql",
+        "0028_brain_execution_patch_proposals.sql",
+        "0029_brain_execution_patch_decisions.sql"
       ]
     });
     assert.deepEqual(second, first, "targeted Brain migrations must be safe to retry");
@@ -552,11 +552,11 @@ test("all BARQ Admin migrations apply idempotently to an isolated libSQL Preview
   try {
     const first = await applyAdminPreviewMigrations(client);
     const second = await applyAdminPreviewMigrations(client);
-    assert.equal(first, 27);
-    assert.equal(second, 27);
+    assert.equal(first, 29);
+    assert.equal(second, 29);
     const applied = await client.execute("SELECT migration_name FROM admin_schema_migrations ORDER BY migration_name");
-    assert.equal(applied.rows.length, 27);
-    assert.equal(applied.rows.at(-1)?.migration_name, "0027_brain_execution_patch_decisions.sql");
+    assert.equal(applied.rows.length, 29);
+    assert.equal(applied.rows.at(-1)?.migration_name, "0029_brain_execution_patch_decisions.sql");
     const credentials = await client.execute("PRAGMA table_info(admin_guardian_github_credentials)");
     const sessions = await client.execute("PRAGMA table_info(admin_guardian_github_device_sessions)");
     assert.ok(credentials.rows.some(row => row.name === "ciphertext"));

@@ -13,10 +13,10 @@ async function withApi(fn, runner) {
   const client = createClient({ url: "file:" + join(dir, "t.db") });
   try {
     await client.execute("PRAGMA foreign_keys = ON");
-    await client.executeMultiple(readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8"));
+    await client.executeMultiple(readFileSync(new URL("./migrations/0027_brain_execution_state.sql", import.meta.url), "utf8"));
     await client.execute("CREATE TABLE admin_brain_diagnoses (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, UNIQUE (id, workspace_id))");
-    await client.executeMultiple(readFileSync(new URL("./migrations/0026_brain_execution_patch_proposals.sql", import.meta.url), "utf8"));
-    await client.executeMultiple(readFileSync(new URL("./migrations/0027_brain_execution_patch_decisions.sql", import.meta.url), "utf8"));
+    await client.executeMultiple(readFileSync(new URL("./migrations/0028_brain_execution_patch_proposals.sql", import.meta.url), "utf8"));
+    await client.executeMultiple(readFileSync(new URL("./migrations/0029_brain_execution_patch_decisions.sql", import.meta.url), "utf8"));
     const db = createLibsqlDatabaseProvider(client);
     const audits = [];
     const call = async (method, path, body, { workspace = "w1", raw } = {}) => {
@@ -194,10 +194,10 @@ test("gated step: no run without approval, approval consumed once, replay and re
   const client = createClient({ url: "file:" + join(dir, "t.db") });
   try {
     await client.execute("PRAGMA foreign_keys = ON");
-    await client.executeMultiple(readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8"));
+    await client.executeMultiple(readFileSync(new URL("./migrations/0027_brain_execution_state.sql", import.meta.url), "utf8"));
     await client.execute("CREATE TABLE admin_brain_diagnoses (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, UNIQUE (id, workspace_id))");
-    await client.executeMultiple(readFileSync(new URL("./migrations/0026_brain_execution_patch_proposals.sql", import.meta.url), "utf8"));
-    await client.executeMultiple(readFileSync(new URL("./migrations/0027_brain_execution_patch_decisions.sql", import.meta.url), "utf8"));
+    await client.executeMultiple(readFileSync(new URL("./migrations/0028_brain_execution_patch_proposals.sql", import.meta.url), "utf8"));
+    await client.executeMultiple(readFileSync(new URL("./migrations/0029_brain_execution_patch_decisions.sql", import.meta.url), "utf8"));
     const db = createLibsqlDatabaseProvider(client);
     let runs = 0;
     const runner = async () => { runs++; return { ok: true, exitCode: 0, summary: "done" }; };

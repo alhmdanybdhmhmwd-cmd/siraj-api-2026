@@ -15,10 +15,10 @@ async function withStore(fn) {
   const client = createClient({ url: "file:" + join(dir, "t.db") });
   try {
     await client.execute("PRAGMA foreign_keys = ON");
-    await client.executeMultiple(readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8"));
+    await client.executeMultiple(readFileSync(new URL("./migrations/0027_brain_execution_state.sql", import.meta.url), "utf8"));
     await client.execute("CREATE TABLE admin_brain_diagnoses (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, UNIQUE (id, workspace_id))");
-    await client.executeMultiple(readFileSync(new URL("./migrations/0026_brain_execution_patch_proposals.sql", import.meta.url), "utf8"));
-    await client.executeMultiple(readFileSync(new URL("./migrations/0027_brain_execution_patch_decisions.sql", import.meta.url), "utf8"));
+    await client.executeMultiple(readFileSync(new URL("./migrations/0028_brain_execution_patch_proposals.sql", import.meta.url), "utf8"));
+    await client.executeMultiple(readFileSync(new URL("./migrations/0029_brain_execution_patch_decisions.sql", import.meta.url), "utf8"));
     let n = 0;
     const store = createBrainExecutionStore(createLibsqlDatabaseProvider(client), { newId: () => "id" + ++n });
     await fn(store, client);
@@ -87,9 +87,9 @@ test("approval cannot be reused for a different step; step text is immutable; re
 
 test("execution and patch proposal migrations are additive and isolated", () => {
   const sql = [
-    readFileSync(new URL("./migrations/0025_brain_execution_state.sql", import.meta.url), "utf8"),
-    readFileSync(new URL("./migrations/0026_brain_execution_patch_proposals.sql", import.meta.url), "utf8"),
-    readFileSync(new URL("./migrations/0027_brain_execution_patch_decisions.sql", import.meta.url), "utf8")
+    readFileSync(new URL("./migrations/0027_brain_execution_state.sql", import.meta.url), "utf8"),
+    readFileSync(new URL("./migrations/0028_brain_execution_patch_proposals.sql", import.meta.url), "utf8"),
+    readFileSync(new URL("./migrations/0029_brain_execution_patch_decisions.sql", import.meta.url), "utf8")
   ].join("\n");
   assert.doesNotMatch(sql, /\b(DROP|ALTER)\s+TABLE|REFERENCES\s+(users|messages|admin_brain_(conversations|messages)|admin_workspaces)\b/i);
   assert.match(sql, /admin_brain_execution_patch_proposals_no_update/);
