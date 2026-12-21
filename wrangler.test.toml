@@ -12,9 +12,31 @@ migrations_dir = "migrations"
 # Preview-only namespace; credentials are supplied as Preview-only Worker secrets.
 [vars]
 TIGRIS_BUCKET = "barq-preview-media"
+RAILWAY_PUBLIC_DOMAIN = "barq-api-preview.up.railway.app"
+BARQ_ADMIN_TASK_QUEUE_NAME = "barq-api-phase2-test-admin-tasks"
+BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME = "barq-api-phase2-test-admin-dlq"
 
 [ai]
 binding = "AI"
 
 [triggers]
 crons = ["*/15 * * * *"]
+
+# Dedicated Preview-only BARQ Admin task queue. Never reuse standalone Admin
+# Preview queues or production queue names in this shared BARQ Worker.
+[[queues.producers]]
+binding = "ADMIN_TASK_QUEUE"
+queue = "barq-api-phase2-test-admin-tasks"
+
+[[queues.consumers]]
+queue = "barq-api-phase2-test-admin-tasks"
+max_batch_size = 1
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "barq-api-phase2-test-admin-dlq"
+
+[[queues.consumers]]
+queue = "barq-api-phase2-test-admin-dlq"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 3
