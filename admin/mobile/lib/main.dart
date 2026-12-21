@@ -29,6 +29,8 @@ class BarqAdminApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         debugShowCheckedModeBanner: false,
         title: 'BARQ Admin',
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('ar'), Locale('en')],
         theme: ThemeData(
           useMaterial3: true,
           brightness: Brightness.dark,
@@ -144,11 +146,15 @@ class _AdminHomePageState extends State<AdminHomePage>
   Map<String, dynamic> _railwayConnection = {};
   bool _railwayConnectionLoading = false;
   bool _railwayConnectionSaving = false;
+  bool _railwayEditingConnection = false;
   String _railwayConnectionError = '';
   bool _guardianGithubConnected = false;
   bool _guardianGithubBusy = false;
   String _guardianGithubLogin = '';
   String _guardianGithubError = '';
+  bool _guardianGithubCapabilitiesBusy = false;
+  Map<String, dynamic> _guardianGithubCapabilities = {};
+  String _guardianGithubCapabilitiesNote = '';
   final Map<String, Map<String, dynamic>> _guardianRepairStates = {};
   final Set<String> _guardianRepairBusy = <String>{};
 
@@ -955,6 +961,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         throw Exception('تعذر ربط Railway: ' + code);
       }
       _railwayProjectTokenController.clear();
+      if (mounted) setState(() => _railwayEditingConnection = false);
       await _loadRailwayConnection();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1432,6 +1439,23 @@ class _AdminHomePageState extends State<AdminHomePage>
     }
   }
 
+  Widget _railwayConnectionDetail(String label, dynamic value) {
+    final text = value?.toString() ?? '';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        Expanded(
+            child: Text(label,
+                style: const TextStyle(color: Colors.white60, fontSize: 12))),
+        const SizedBox(width: 8),
+        Flexible(
+            child: Text(text.isEmpty ? 'غير محدد' : text,
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontSize: 12))),
+      ]),
+    );
+  }
+
   Widget _railwayConnectionCard() {
     final connected = _railwayConnection['connected'] == true;
     return Card(
@@ -1451,56 +1475,107 @@ class _AdminHomePageState extends State<AdminHomePage>
           ),
           if (_railwayConnectionLoading) const LinearProgressIndicator(),
           const SizedBox(height: 10),
-          TextField(
-              controller: _railwayProjectIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف مشروع Railway',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayEnvironmentIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف البيئة (اختياري)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayServiceIdController,
-              decoration: const InputDecoration(
-                  labelText: 'معرّف الخدمة (اختياري)',
-                  border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            key: ValueKey(_railwayTokenType),
-            initialValue: _railwayTokenType,
-            decoration: const InputDecoration(
-                labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
-            items: const [
-              DropdownMenuItem(
-                  value: 'workspace',
-                  child: Text('رمز مساحة العمل — إدارة أوسع')),
-              DropdownMenuItem(
-                  value: 'project',
-                  child: Text('رمز المشروع — بيئة واحدة ونشر وسجلات')),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _railwayTokenType = value);
-            },
-          ),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _railwayProjectTokenController,
-              obscureText: true,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: InputDecoration(
-                  labelText: _railwayTokenType == 'project'
-                      ? 'Project Token'
-                      : 'Workspace Token',
-                  border: const OutlineInputBorder())),
-          const Text(
-              'لإدارة إعدادات المشروع والخدمات استخدم رمز مساحة العمل. يظل BARQ Admin مقيدًا بمعرّف المشروع الذي تختاره. رمز المشروع محدود ببيئة واحدة ولا يدعم كل عمليات الإدارة.',
+          if (connected && !_railwayEditingConnection) ...[
+            _railwayConnectionDetail(
+                'معرّف المشروع', _railwayConnection['projectId']),
+            _railwayConnectionDetail(
+                'معرّف البيئة', _railwayConnection['environmentId']),
+            _railwayConnectionDetail(
+                'معرّف الخدمة', _railwayConnection['serviceId']),
+            _railwayConnectionDetail(
+                'نوع الربط',
+                _railwayConnection['tokenType'] == 'project'
+                    ? 'Project Token'
+                    : 'Workspace Token'),
+            const SizedBox(height: 8),
+            const Text(
+              'يستخدم BARQ Admin بيانات الربط المحفوظة تلقائيًا. الرمز مشفر على الخادم ولا يُطلب منك عند كل دخول.',
               style:
-                  TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
+                  TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+            ),
+            TextButton.icon(
+              onPressed: _railwayConnectionSaving
+                  ? null
+                  : () => setState(() => _railwayEditingConnection = true),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('تحديث بيانات الربط'),
+            ),
+          ] else ...[
+            TextField(
+                controller: _railwayProjectIdController,
+                decoration: const InputDecoration(
+                    labelText: 'معرّف مشروع Railway',
+                    border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            TextField(
+                controller: _railwayEnvironmentIdController,
+                decoration: const InputDecoration(
+                    labelText: 'معرّف البيئة (اختياري)',
+                    border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            TextField(
+                controller: _railwayServiceIdController,
+                decoration: const InputDecoration(
+                    labelText: 'معرّف الخدمة (اختياري)',
+                    border: OutlineInputBorder())),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              key: ValueKey(_railwayTokenType),
+              initialValue: _railwayTokenType,
+              isExpanded: true,
+              menuMaxHeight: 320,
+              decoration: const InputDecoration(
+                  labelText: 'نوع رمز Railway', border: OutlineInputBorder()),
+              items: const [
+                DropdownMenuItem(
+                  value: 'workspace',
+                  child: Text('رمز مساحة العمل — إدارة أوسع',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                DropdownMenuItem(
+                  value: 'project',
+                  child: Text('رمز المشروع — بيئة واحدة ونشر وسجلات',
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _railwayTokenType = value);
+              },
+            ),
+            const SizedBox(height: 8),
+            TextField(
+                controller: _railwayProjectTokenController,
+                obscureText: true,
+                enableSuggestions: false,
+                autocorrect: false,
+                decoration: InputDecoration(
+                    labelText: _railwayTokenType == 'project'
+                        ? 'Project Token'
+                        : 'Workspace Token',
+                    border: const OutlineInputBorder())),
+            const Text(
+                'أدخل الرمز فقط عند إنشاء الربط أو تحديثه. لا ترسل الرمز في المحادثة.',
+                style: TextStyle(
+                    color: Colors.white54, fontSize: 11, height: 1.4)),
+            if (connected)
+              TextButton(
+                onPressed: () {
+                  _railwayProjectIdController.text =
+                      _railwayConnection['projectId']?.toString() ?? '';
+                  _railwayEnvironmentIdController.text =
+                      _railwayConnection['environmentId']?.toString() ?? '';
+                  _railwayServiceIdController.text =
+                      _railwayConnection['serviceId']?.toString() ?? '';
+                  _railwayProjectTokenController.clear();
+                  _railwayTokenType =
+                      _railwayConnection['tokenType'] == 'project'
+                          ? 'project'
+                          : 'workspace';
+                  setState(() => _railwayEditingConnection = false);
+                },
+                child: const Text('إلغاء التحديث والاحتفاظ بالربط الحالي'),
+              ),
+          ],
           if (_railwayConnectionError.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(_railwayConnectionError,
@@ -1508,18 +1583,22 @@ class _AdminHomePageState extends State<AdminHomePage>
                     const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
           ],
           const SizedBox(height: 10),
-          FilledButton.icon(
-            onPressed: _railwayConnectionSaving ? null : _saveRailwayConnection,
-            icon: _railwayConnectionSaving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.link),
-            label: Text(_railwayConnectionSaving
-                ? 'جارٍ التحقق والربط'
-                : 'تحقق من الرمز واربط المشروع'),
-          ),
+          if (!connected || _railwayEditingConnection)
+            FilledButton.icon(
+              onPressed:
+                  _railwayConnectionSaving ? null : _saveRailwayConnection,
+              icon: _railwayConnectionSaving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.link),
+              label: Text(_railwayConnectionSaving
+                  ? 'جارٍ التحقق والربط'
+                  : connected
+                      ? 'تحقق من الرمز واحفظ التحديث'
+                      : 'تحقق من الرمز واربط المشروع'),
+            ),
           if (connected)
             TextButton.icon(
               onPressed: _railwayConnectionSaving ? null : _disconnectRailway,
@@ -1584,6 +1663,51 @@ class _AdminHomePageState extends State<AdminHomePage>
         setState(() => _guardianGithubError =
             error.toString().replaceFirst('Exception: ', ''));
     }
+  }
+
+  Future<void> _loadGuardianGithubCapabilities() async {
+    if (_token.isEmpty ||
+        !_guardianGithubConnected ||
+        _guardianGithubCapabilitiesBusy) return;
+    setState(() => _guardianGithubCapabilitiesBusy = true);
+    try {
+      final data = await _getJson('/v1/brain/guardian/github/capabilities');
+      if (!mounted) return;
+      setState(() {
+        _guardianGithubCapabilities = data['capabilities'] is Map
+            ? Map<String, dynamic>.from(data['capabilities'] as Map)
+            : {};
+        _guardianGithubCapabilitiesNote = (data['note'] ?? '').toString();
+        _guardianGithubError = '';
+      });
+    } catch (error) {
+      if (mounted)
+        setState(() => _guardianGithubError =
+            error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _guardianGithubCapabilitiesBusy = false);
+    }
+  }
+
+  String _guardianCapabilityLabel(String key) {
+    const labels = <String, String>{
+      'contentsWrite': 'صلاحية الرمز لكتابة الملفات والفروع',
+      'repositoryPushAccess': 'صلاحية حساب GitHub على المستودع',
+      'pullRequestsRead': 'قراءة طلبات المراجعة',
+      'pullRequestsWrite': 'إنشاء طلبات المراجعة',
+      'actionsRead': 'قراءة GitHub Actions',
+      'actionsWrite': 'تشغيل وإدارة Actions',
+      'workflowsWrite': 'تعديل ملفات Workflows',
+    };
+    return labels[key] ?? key;
+  }
+
+  String _guardianCapabilityStatus(dynamic value) {
+    final status =
+        value is Map ? (value['status'] ?? 'unknown').toString() : 'unknown';
+    if (status == 'granted') return 'متاح ومثبت';
+    if (status == 'missing') return 'غير متاح';
+    return 'غير مثبت بعد';
   }
 
   Future<void> _connectGuardianGithub() async {
@@ -1729,8 +1853,45 @@ class _AdminHomePageState extends State<AdminHomePage>
               Text(_guardianGithubError,
                   style:
                       const TextStyle(color: Colors.redAccent, fontSize: 12)),
+            if (_guardianGithubCapabilities.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text('صلاحيات الحارس',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              ..._guardianGithubCapabilities.entries.map((entry) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(_guardianCapabilityLabel(entry.key),
+                              style: const TextStyle(fontSize: 12))),
+                      Text(_guardianCapabilityStatus(entry.value),
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: (entry.value is Map &&
+                                      entry.value['status'] == 'granted')
+                                  ? const Color(0xFF6DD6A4)
+                                  : entry.value is Map &&
+                                          entry.value['status'] == 'missing'
+                                      ? Colors.redAccent
+                                      : _gold)),
+                    ]),
+                  )),
+              if (_guardianGithubCapabilitiesNote.isNotEmpty)
+                Text(_guardianGithubCapabilitiesNote,
+                    style:
+                        const TextStyle(color: Colors.white54, fontSize: 10)),
+            ],
             const SizedBox(height: 8),
             if (_guardianGithubBusy) const LinearProgressIndicator(),
+            if (_guardianGithubConnected)
+              OutlinedButton.icon(
+                onPressed: _guardianGithubCapabilitiesBusy
+                    ? null
+                    : _loadGuardianGithubCapabilities,
+                icon: const Icon(Icons.fact_check_outlined),
+                label: Text(_guardianGithubCapabilitiesBusy
+                    ? 'يفحص الصلاحيات…'
+                    : 'فحص صلاحيات GitHub دون إعادة الربط'),
+              ),
             if (_guardianGithubConnected)
               OutlinedButton.icon(
                   onPressed:
@@ -3346,17 +3507,26 @@ class _AdminHomePageState extends State<AdminHomePage>
         content += '\n\nالمصادر التي استند إليها:\n$refs';
       }
       if (!mounted) return;
+      final assistantMessage = <String, dynamic>{
+        'role': 'assistant',
+        'content': content,
+        if (data['execution'] is Map)
+          'execution': Map<String, dynamic>.from(data['execution'] as Map),
+      };
       setState(() {
         _activeBrainConversationId = id;
         if (_activeBrainConversationTitle == 'محادثة جديدة') {
           _activeBrainConversationTitle =
               prompt.length > 52 ? '${prompt.substring(0, 52)}…' : prompt;
         }
-        _activeBrainMessages.add({'role': 'assistant', 'content': content});
+        _activeBrainMessages.add(assistantMessage);
         _rememberBrainMessages(id);
         _lastBrainConversationsFetchAt = null;
       });
       _scrollBrainChatToBottom();
+      if (assistantMessage['execution'] is Map) {
+        await _refreshBrainExecution(assistantMessage);
+      }
       await _loadBrainConversations(force: true);
     } catch (error) {
       if (mounted) {
@@ -3368,6 +3538,516 @@ class _AdminHomePageState extends State<AdminHomePage>
     } finally {
       if (mounted) setState(() => _brainChatSending = false);
     }
+  }
+
+  Future<Map<String, dynamic>> _postBrainExecution(
+    String path,
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 95),
+  }) async {
+    Future<http.Response> submit() => _httpClient
+        .post(
+          Uri.parse(_base + path),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(timeout);
+    var response = await submit();
+    if (response.statusCode == 401 && await _refreshSession()) {
+      response = await submit();
+    }
+    final decoded = response.body.isEmpty
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+          (decoded['error'] ?? 'تعذر تنفيذ خطوة BARQ Brain').toString());
+    }
+    return decoded;
+  }
+
+  Future<void> _refreshBrainExecution(Map<String, dynamic> message) async {
+    final execution = message['execution'];
+    if (execution is! Map) return;
+    final runId = (execution['runId'] ?? '').toString();
+    if (runId.isEmpty) return;
+    final data = await _getJson('/v1/brain/execution/runs/$runId');
+    if (!mounted || data['run'] is! Map) return;
+    setState(() {
+      message['executionRun'] = Map<String, dynamic>.from(data['run'] as Map);
+    });
+  }
+
+  Future<void> _runBrainExecutionStep(
+    Map<String, dynamic> message,
+    String stepId,
+    String tool,
+    Map<String, dynamic> args,
+  ) async {
+    if (message['executionBusy'] == true) return;
+    final runId = ((message['execution'] as Map?)?['runId'] ?? '').toString();
+    if (runId.isEmpty) return;
+    setState(() => message['executionBusy'] = true);
+    try {
+      await _postBrainExecution(
+        '/v1/brain/execution/runs/$runId/steps/$stepId/execute',
+        {'tool': tool, 'args': args},
+      );
+      await _refreshBrainExecution(message);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم تسجيل نتيجة الخطوة والتحقق منها')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+      await _refreshBrainExecution(message);
+    } finally {
+      if (mounted) setState(() => message['executionBusy'] = false);
+    }
+  }
+
+  Future<void> _runGuardianWriteTest(
+    Map<String, dynamic> message,
+    String stepId, {
+    required bool verifyOnly,
+  }) async {
+    if (message['executionBusy'] == true) return;
+    final runId = ((message['execution'] as Map?)?['runId'] ?? '').toString();
+    if (runId.isEmpty) return;
+    setState(() => message['executionBusy'] = true);
+    try {
+      if (verifyOnly) {
+        await _postBrainExecution(
+          '/v1/brain/execution/runs/$runId/steps/$stepId/execute',
+          {
+            'tool': 'github.verify_write_test',
+            'args': const <String, dynamic>{}
+          },
+        );
+      } else {
+        Map<String, dynamic>? approval;
+        final run = message['executionRun'] as Map? ?? const {};
+        final existingApprovals = (run['approvals'] as List? ?? const []);
+        for (final item in existingApprovals) {
+          if (item is Map &&
+              item['stepId'] == stepId &&
+              item['status'] == 'pending') {
+            approval = Map<String, dynamic>.from(item);
+            break;
+          }
+        }
+        if (approval == null) {
+          final requested = await _postBrainExecution(
+            '/v1/brain/execution/runs/$runId/steps/$stepId/approval',
+            const <String, dynamic>{},
+          );
+          approval = Map<String, dynamic>.from(requested['approval'] as Map);
+        }
+        final stepText =
+            (approval['stepText'] ?? 'إنشاء فرع الاختبار والملف وDraft PR فقط')
+                .toString();
+        final confirmed = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('موافقة كتابة GitHub'),
+            content: Text(
+                '$stepText\n\nسيُنشأ الفرع test/guardian-write-check-2026-12-10 والملف BARQ_GUARDIAN_WRITE_TEST.md ثم Draft PR.'
+                ' لن يحدث دمج أو نشر.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('رفض')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('أوافق على هذه الكتابة فقط')),
+            ],
+          ),
+        );
+        await _postBrainExecution(
+          '/v1/brain/execution/approvals/${approval['id']}',
+          {'approve': confirmed == true, 'stepHash': approval['stepHash']},
+        );
+        if (confirmed != true) {
+          await _refreshBrainExecution(message);
+          return;
+        }
+        await _postBrainExecution(
+          '/v1/brain/execution/runs/$runId/steps/$stepId/execute',
+          {'tool': 'github.write_test', 'args': const <String, dynamic>{}},
+        );
+      }
+      await _refreshBrainExecution(message);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(verifyOnly
+                  ? 'اكتمل فحص أدلة GitHub'
+                  : 'اكتمل إجراء الكتابة المحدود؛ راجع الأدلة')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+      await _refreshBrainExecution(message);
+    } finally {
+      if (mounted) setState(() => message['executionBusy'] = false);
+    }
+  }
+
+  Future<void> _proposeBrainExecutionPatch(
+    Map<String, dynamic> message,
+    String stepId,
+  ) async {
+    if (_brainDiagnoses.isEmpty && !_brainDiagnosesLoading) {
+      await _loadBrainDiagnoses();
+    }
+    final execution = message['execution'] as Map? ?? const {};
+    final projectScope = (execution['projectScope'] ?? 'BARQ_ADMIN').toString();
+    if (projectScope == 'BOTH') {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'قسّم طلب المشروعين إلى خطتين منفصلتين حتى لا تختلط ملفات BARQ وBARQ Admin')),
+        );
+      }
+      return;
+    }
+    final expectedProject = projectScope == 'BARQ' ? 'BARQ' : 'BARQ Admin';
+    Map<String, dynamic>? diagnosis;
+    for (final item in _brainDiagnoses) {
+      if (item['project_key'] == expectedProject &&
+          ['diagnosed', 'repair_proposed'].contains(item['status'])) {
+        diagnosis = item;
+        break;
+      }
+    }
+    if (diagnosis == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('أنشئ تشخيصًا موثقًا أولًا من قسم تشخيص BARQ Brain')),
+      );
+      setState(() => _tab = 10);
+      return;
+    }
+    await _runBrainExecutionStep(
+      message,
+      stepId,
+      'edit.propose',
+      {'diagnosisId': diagnosis['id'].toString()},
+    );
+  }
+
+  Future<void> _decideBrainPatch(
+    Map<String, dynamic> message,
+    Map<String, dynamic> proposal,
+    bool approve,
+  ) async {
+    final proposalId = (proposal['id'] ?? '').toString();
+    final proposalHash = (proposal['proposalHash'] ?? '').toString();
+    if (proposalId.isEmpty || proposalHash.isEmpty) return;
+    try {
+      await _postBrainExecution(
+        '/v1/brain/execution/patch-proposals/$proposalId/decision',
+        {'approve': approve, 'proposalHash': proposalHash},
+      );
+      await _refreshBrainExecution(message);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Future<void> _applyBrainPatch(
+    Map<String, dynamic> message,
+    Map<String, dynamic> proposal,
+  ) async {
+    final proposalId = (proposal['id'] ?? '').toString();
+    final proposalHash = (proposal['proposalHash'] ?? '').toString();
+    if (proposalId.isEmpty || proposalHash.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تأكيد تطبيق الإصلاح'),
+        content: const Text(
+          'سيُنشئ BARQ Brain فرع إصلاح ويرفع التعديل إلى طلب مراجعة Draft في GitHub. لن يدمج التعديل ولن ينشره على الإنتاج.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('أوافق على إنشاء طلب المراجعة'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final result = await _postBrainExecution(
+        '/v1/brain/execution/patch-proposals/$proposalId/apply',
+        {'proposalHash': proposalHash},
+      );
+      await _refreshBrainExecution(message);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(
+                  'تم إنشاء طلب مراجعة Draft رقم ${result['pullRequestNumber']}')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+      await _refreshBrainExecution(message);
+    }
+  }
+
+  Widget _brainExecutionCard(Map<String, dynamic> message) {
+    final execution = message['execution'];
+    if (execution is! Map) return const SizedBox.shrink();
+    final runId = (execution['runId'] ?? '').toString();
+    final run = message['executionRun'] is Map
+        ? Map<String, dynamic>.from(message['executionRun'] as Map)
+        : <String, dynamic>{};
+    final rawSteps =
+        (run['steps'] as List?) ?? (execution['steps'] as List?) ?? const [];
+    final steps = rawSteps
+        .whereType<Map>()
+        .map((step) => Map<String, dynamic>.from(step))
+        .toList();
+    final proposals = (run['patchProposals'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final busy = message['executionBusy'] == true;
+    String statusLabel(String value) => switch (value) {
+          'completed' => 'مكتمل بدليل',
+          'failed' => 'فشل',
+          'blocked' => 'موقوف',
+          'in_progress' => 'قيد التنفيذ',
+          _ => 'بانتظار التنفيذ',
+        };
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      color: const Color(0xFF18263B),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(children: [
+              Icon(Icons.account_tree_outlined, color: _blue, size: 19),
+              SizedBox(width: 7),
+              Expanded(
+                  child: Text('خطة BARQ Brain التنفيذية',
+                      style: TextStyle(fontWeight: FontWeight.w800))),
+            ]),
+            const SizedBox(height: 5),
+            Text('رقم الخطة: ${runId.isEmpty ? 'غير متاح' : runId}',
+                style: const TextStyle(color: Colors.white60, fontSize: 10)),
+            if (execution['status'] == 'unavailable')
+              const Text('تعذر حفظ خطة التنفيذ؛ لم يبدأ أي تعديل.'),
+            ...steps.map((step) {
+              final stepId = (step['id'] ?? '').toString();
+              final kind = (step['kind'] ?? '').toString();
+              final status = (step['status'] ?? 'pending').toString();
+              final title = (step['title'] ?? '').toString();
+              final canRun = status == 'pending' || status == 'failed';
+              return Padding(
+                padding: const EdgeInsets.only(top: 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('$stepId · $title',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w600)),
+                    Text(
+                        '${statusLabel(status)} · ${step['risk'] ?? 'غير محدد'}',
+                        style: const TextStyle(
+                            color: Colors.white54, fontSize: 10)),
+                    if (canRun &&
+                        !busy &&
+                        kind == 'read' &&
+                        title.contains('صلاحيات GitHub'))
+                      TextButton.icon(
+                        onPressed: () => _runBrainExecutionStep(message, stepId,
+                            'github.inspect_write_test', const {}),
+                        icon: const Icon(Icons.fact_check_outlined, size: 17),
+                        label:
+                            const Text('افحص الفرع الأساسي وتوفر فرع الاختبار'),
+                      ),
+                    if (canRun &&
+                        !busy &&
+                        kind == 'read' &&
+                        !title.contains('صلاحيات GitHub'))
+                      Wrap(spacing: 6, children: [
+                        if ((execution['projectScope'] ?? 'BARQ_ADMIN') !=
+                            'BARQ')
+                          TextButton(
+                            onPressed: () => _runBrainExecutionStep(
+                                message,
+                                stepId,
+                                'inspect.list_files',
+                                {'path': 'admin'}),
+                            child: const Text('افحص ملفات Admin'),
+                          ),
+                        if ((execution['projectScope'] ?? 'BARQ_ADMIN') !=
+                            'BARQ_ADMIN')
+                          TextButton(
+                            onPressed: () => _runBrainExecutionStep(
+                                message,
+                                stepId,
+                                'inspect.list_files',
+                                {'path': 'android'}),
+                            child: const Text('افحص ملفات BARQ'),
+                          ),
+                      ]),
+                    if (canRun &&
+                        !busy &&
+                        kind == 'github_write_test' &&
+                        step['risk'] == 'high')
+                      TextButton.icon(
+                        onPressed: () => _runGuardianWriteTest(message, stepId,
+                            verifyOnly: false),
+                        icon: const Icon(Icons.lock_open_outlined, size: 17),
+                        label: const Text(
+                            'اطلب الموافقة ونفّذ اختبار الكتابة المحدود'),
+                      ),
+                    if (canRun &&
+                        !busy &&
+                        kind == 'test' &&
+                        title.contains('التحقق من الفرع'))
+                      TextButton.icon(
+                        onPressed: () => _runGuardianWriteTest(message, stepId,
+                            verifyOnly: true),
+                        icon: const Icon(Icons.verified_outlined, size: 17),
+                        label: const Text('تحقق من الفرع والملف وDraft PR'),
+                      ),
+                    if (canRun &&
+                        !busy &&
+                        kind == 'test' &&
+                        !title.contains('التحقق من الفرع'))
+                      TextButton.icon(
+                        onPressed: () => _runBrainExecutionStep(
+                            message, stepId, 'test.unit', const {}),
+                        icon: const Icon(Icons.science_outlined, size: 17),
+                        label: const Text('تحقق من اختبارات GitHub'),
+                      ),
+                    if (canRun && !busy && kind == 'edit')
+                      TextButton.icon(
+                        onPressed: () =>
+                            _proposeBrainExecutionPatch(message, stepId),
+                        icon: const Icon(Icons.build_outlined, size: 17),
+                        label: const Text('أنشئ مقترح إصلاح للمراجعة'),
+                      ),
+                    if (step['requiresApproval'] == true &&
+                        status != 'completed')
+                      const Text('هذه الخطوة تتطلب موافقة المالك قبل التنفيذ.',
+                          style: TextStyle(color: _gold, fontSize: 11)),
+                  ],
+                ),
+              );
+            }),
+            if (busy) const LinearProgressIndicator(minHeight: 2),
+            if (proposals.isNotEmpty) ...[
+              const Divider(color: Colors.white24, height: 22),
+              const Text('مقترحات الإصلاح المحفوظة',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+              ...proposals.map((proposal) {
+                final files =
+                    (proposal['proposal'] as Map?)?['files'] as List? ??
+                        const [];
+                final decision =
+                    (proposal['decisionStatus'] ?? 'pending').toString();
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          'الحالة: $decision · ${proposal['proposalHash'] ?? ''}',
+                          style: const TextStyle(
+                              color: Colors.white60, fontSize: 10)),
+                      ...files.whereType<Map>().map((file) {
+                        final content = (file['content'] ?? '').toString();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text((file['path'] ?? '').toString(),
+                                    style: const TextStyle(
+                                        color: _blue,
+                                        fontWeight: FontWeight.w700)),
+                                SelectableText(
+                                    content.length > 1200
+                                        ? '${content.substring(0, 1200)}…'
+                                        : content,
+                                    style: const TextStyle(
+                                        fontSize: 10, height: 1.4)),
+                              ]),
+                        );
+                      }),
+                      if (decision == 'pending')
+                        Wrap(spacing: 6, children: [
+                          FilledButton(
+                            onPressed: () =>
+                                _decideBrainPatch(message, proposal, true),
+                            child: const Text('أوافق على هذا المقترح'),
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                _decideBrainPatch(message, proposal, false),
+                            child: const Text('أرفض'),
+                          ),
+                        ]),
+                      if (decision == 'approved')
+                        FilledButton.icon(
+                          onPressed: () => _applyBrainPatch(message, proposal),
+                          icon: const Icon(Icons.call_made, size: 17),
+                          label: const Text('طبّق وافتح طلب مراجعة Draft'),
+                        ),
+                      if (decision == 'applied')
+                        SelectableText(
+                            'طلب المراجعة: ${proposal['pullRequestUrl'] ?? ''}',
+                            style: const TextStyle(color: _blue, fontSize: 11)),
+                      if (decision == 'failed')
+                        Text(
+                            'تعذر التطبيق: ${proposal['failureCode'] ?? 'خطأ غير محدد'}',
+                            style: const TextStyle(
+                                color: Color(0xFFFFA0A0), fontSize: 11)),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _brainConversationsView() => ListView(
@@ -3678,6 +4358,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                         ),
                                       ),
                                     ),
+                                    if (item['execution'] is Map)
+                                      _brainExecutionCard(item),
                                   ],
                                 ),
                               ),

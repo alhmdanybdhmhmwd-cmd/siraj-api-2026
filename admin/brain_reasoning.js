@@ -25,6 +25,8 @@ export function classifyBrainRequest(task = {}, workspace = {}) {
   const status = STATUS_RE.test(text);
   const planning = PLAN_RE.test(text);
   const approvalIntentText = text
+    .replace(/(?:لا|ممنوع|بدون)\s*(?:تعديل|تعدل|تعدّل|تغيير|تغير|تغيّر|تمس|تلمس|المساس)\s*(?:أي\s+)?(?:(?:ملفات?|بيانات?)\s+)?(?:الإنتاج|الانتاج|إنتاجية|انتاجية|production)(?:\s+(?:data|environment|changes|files))?/gi, " ")
+    .replace(/\b(?:do not|don't|never|without|no)\s+(?:(?:merge|deploy|publish|release|delete|destroy|spend|modify|change|alter|touch)\w*\s+)*(?:to\s+)?production(?:\s+(?:data|environment|changes|files))?\b/gi, " ")
     .replace(/\b(?:do not|don't|without)\s+(?:merge\w*|deploy\w*|publish\w*|release\w*|delete\w*|destroy\w*|spend\w*)\b/gi, " ")
     .replace(/لا\s*(?:تدمج|ادمج|تنشر|انشر|تحذف|احذف|تمسح|امسح)|بدون\s+(?:دمج|نشر|حذف|مسح)/gi, " ");
   const requiresApproval = APPROVAL_RE.test(approvalIntentText);

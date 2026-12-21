@@ -2,7 +2,7 @@ name: BARQ Cloudflare Wrangler deploy (guarded preview and production)
 
 on:
   pull_request:
-    branches: ["main", "barq-admin-foundation-2026-11-23", "barq-admin-phase11-pilot-optimization-2026-12-01"]
+    branches: ["main", "barq-admin-foundation-2026-11-23", "barq-admin-phase11-pilot-optimization-2026-12-01", "feat/barq-guardian-brain-execution-2026-12-10"]
     paths:
       - "src/**"
       - "wrangler.toml"
@@ -91,6 +91,12 @@ jobs:
           assert cfg["vars"]["TIGRIS_BUCKET"] == "barq-preview-media"
           assert cfg["vars"]["TIGRIS_BUCKET"] != "siraj-media"
           assert cfg["ai"]["binding"] == "AI"
+          assert cfg["vars"]["RAILWAY_PUBLIC_DOMAIN"] == "barq-api-preview.up.railway.app"
+          assert cfg["vars"]["BARQ_ADMIN_TASK_QUEUE_NAME"] == "barq-api-phase2-test-admin-tasks"
+          assert cfg["vars"]["BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME"] == "barq-api-phase2-test-admin-dlq"
+          assert cfg["queues"]["producers"][0]["binding"] == "ADMIN_TASK_QUEUE"
+          assert cfg["queues"]["producers"][0]["queue"] == cfg["vars"]["BARQ_ADMIN_TASK_QUEUE_NAME"]
+          assert cfg["queues"]["consumers"][0]["dead_letter_queue"] == cfg["vars"]["BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME"]
           print("Isolated Preview identity verified. No D1 migrations or deployment are performed by this job.")
           PY
           npx --yes wrangler@4 deploy --dry-run --config wrangler.test.toml
@@ -134,6 +140,19 @@ jobs:
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Authenticate Wrangler
         run: npx --yes wrangler@4 whoami
+      - name: Ensure dedicated Preview Admin queues exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 queues list > /tmp/barq-preview-queues-before.txt
+          for queue in barq-api-phase2-test-admin-tasks barq-api-phase2-test-admin-dlq; do
+            if ! grep -Fq "$queue" /tmp/barq-preview-queues-before.txt; then
+              npx --yes wrangler@4 queues create "$queue"
+            fi
+          done
+          npx --yes wrangler@4 queues list > /tmp/barq-preview-queues-after.txt
+          grep -Fq 'barq-api-phase2-test-admin-tasks' /tmp/barq-preview-queues-after.txt
+          grep -Fq 'barq-api-phase2-test-admin-dlq' /tmp/barq-preview-queues-after.txt
       - name: Deploy isolated Preview Worker and capture its workers.dev URL
         shell: bash
         run: |

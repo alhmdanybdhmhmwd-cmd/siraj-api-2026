@@ -7,6 +7,11 @@ import { createClient } from "@libsql/client";
 import worker from "./src/src/index.js";
 import { createLibsqlDatabaseProvider } from "./src/src/runtime_adapters.js";
 import { createRoutedAdminAiProvider } from "./admin/ai_provider_secrets.js";
+import { createGuardianMonitorFromEnv } from "./admin/guardian_monitor.js";
+import { createGuardianIncidentNotifier } from "./admin/guardian_incident_notifier.js";
+import { handleGuardianInternal } from "./admin/guardian_http.js";
+
+export { handleGuardianInternal };
 
 const REQUIRED_ENV = ["JWT_SECRET"];
 const SERVER_DIRECTORY = dirname(fileURLToPath(import.meta.url));
@@ -51,6 +56,72 @@ export async function applyAdminPreviewMigrations(client, directory = join(SERVE
  * This deliberately bypasses the historical Admin migration chain (including
  * unrelated legacy-provider cleanup) and is restricted to Railway Preview.
  */
+/**
+ * Apply only BARQ Brain's additive execution schema on Railway Preview.
+ * This avoids running the full historical Admin migration chain merely to
+ * enable execution plans. It requires the existing workspace/diagnosis schema,
+ * records each targeted migration, and is safe to retry after partial failure.
+ */
+export async function applyAdminBrainExecutionMigrations(
+  client, directory = join(SERVER_DIRECTORY, "admin", "migrations")
+) {
+  if (!client || typeof client.execute !== "function" ||
+      typeof client.executeMultiple !== "function") {
+    throw new TypeError("A libSQL client with execute and executeMultiple is required");
+  }
+  for (const tableName of ["admin_workspaces", "admin_brain_diagnoses"]) {
+    const table = await client.execute({
+      sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+      args: [tableName]
+    });
+    if (!table.rows?.length) {
+      throw new Error("BARQ Brain execution requires the existing " + tableName + " schema");
+    }
+  }
+  // Ensure encrypted owner GitHub Device Flow storage exists before execution.
+  await applyAdminGuardianGithubMigration(client, directory);
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS admin_brain_execution_schema_migrations (
+      migration_name TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  const names = [
+    "0025_brain_execution_state.sql",
+    "0026_brain_execution_patch_proposals.sql",
+    "0027_brain_execution_patch_decisions.sql"
+  ];
+  for (const name of names) {
+    const existing = await client.execute({
+      sql: "SELECT migration_name FROM admin_brain_execution_schema_migrations WHERE migration_name = ?",
+      args: [name]
+    });
+    if (existing.rows?.length) continue;
+    const sql = await readFile(join(directory, name), "utf8");
+    if (!sql.trim()) throw new Error("BARQ Brain execution migration is empty: " + name);
+    await client.executeMultiple(sql);
+    await client.execute({
+      sql: "INSERT INTO admin_brain_execution_schema_migrations (migration_name) VALUES (?)",
+      args: [name]
+    });
+  }
+  const requiredTables = [
+    "admin_brain_execution_runs",
+    "admin_brain_execution_steps",
+    "admin_brain_execution_approvals",
+    "admin_brain_execution_patch_proposals",
+    "admin_brain_execution_patch_decisions"
+  ];
+  for (const tableName of requiredTables) {
+    const table = await client.execute({
+      sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+      args: [tableName]
+    });
+    if (!table.rows?.length) throw new Error("BARQ Brain execution schema verification failed: " + tableName);
+  }
+  return { applied: true, migrations: names };
+}
+
 export async function applyAdminGuardianGithubMigration(client, directory = join(SERVER_DIRECTORY, "admin", "migrations")) {
   if (!client || typeof client.executeMultiple !== "function") {
     throw new TypeError("A libSQL client with executeMultiple is required");
@@ -190,15 +261,22 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_TASK_QUEUE_NAME: source.BARQ_ADMIN_TASK_QUEUE_NAME,
     BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME: source.BARQ_ADMIN_DEAD_LETTER_QUEUE_NAME,
     BARQ_ADMIN_AUTO_MIGRATE: source.BARQ_ADMIN_AUTO_MIGRATE === "true",
+    BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE: source.BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE === "true",
     BARQ_ADMIN_GITHUB_DEVICE_MIGRATE: source.BARQ_ADMIN_GITHUB_DEVICE_MIGRATE === "true",
     BARQ_ADMIN_RAILWAY_MIGRATE: source.BARQ_ADMIN_RAILWAY_MIGRATE === "true",
     BARQ_MOBILE_DIAGNOSTICS_MIGRATE: source.BARQ_MOBILE_DIAGNOSTICS_MIGRATE === "true",
     RAILWAY_ENVIRONMENT_NAME: source.RAILWAY_ENVIRONMENT_NAME || "",
-    // Guardian probes this same Railway service through its public health endpoint.
-    // An explicit target wins; otherwise derive the HTTPS target from Railway's
-    // injected public-domain variable without hard-coding a Preview hostname.
-    BARQ_API_HEALTH_URL: source.BARQ_API_HEALTH_URL ||
-      (source.RAILWAY_PUBLIC_DOMAIN ? `https://${source.RAILWAY_PUBLIC_DOMAIN}/health/ready` : ""),
+    // An explicit health target is optional. Without one, Guardian probes
+    // this process over loopback after the HTTP listener is ready.
+    BARQ_API_HEALTH_URL: source.BARQ_API_HEALTH_URL || "",
+    // Guardian monitor is off unless BARQ_GUARDIAN_MONITOR=true; status endpoints
+    // additionally require BARQ_GUARDIAN_STATUS_TOKEN.
+    BARQ_GUARDIAN_MONITOR: source.BARQ_GUARDIAN_MONITOR === "true",
+    BARQ_GUARDIAN_STATUS_TOKEN: source.BARQ_GUARDIAN_STATUS_TOKEN || "",
+    BARQ_GUARDIAN_AUDIT_DIR: source.BARQ_GUARDIAN_AUDIT_DIR ||
+      (source.RAILWAY_VOLUME_MOUNT_PATH ? join(source.RAILWAY_VOLUME_MOUNT_PATH, "guardian-audit") : ""),
+    BARQ_GUARDIAN_INTERVAL_MS: source.BARQ_GUARDIAN_INTERVAL_MS || "",
+    BARQ_MEDIA_HEALTH_URL: source.BARQ_MEDIA_HEALTH_URL || "",
     __databaseClient: client
   };
 }
@@ -221,7 +299,7 @@ function toWebRequest(incoming) {
   return new Request(url, init);
 }
 
-export function createNodeApiServer({ env, fetchHandler = worker.fetch, logger = console }) {
+export function createNodeApiServer({ env, fetchHandler = worker.fetch, logger = console, guardianMonitor = null }) {
   if (!env?.DB || typeof fetchHandler !== "function") {
     throw new TypeError("A database environment and Worker-compatible fetch handler are required");
   }
@@ -229,7 +307,8 @@ export function createNodeApiServer({ env, fetchHandler = worker.fetch, logger =
   const server = http.createServer(async (incoming, outgoing) => {
     try {
       const request = toWebRequest(incoming);
-      const response = await fetchHandler(request, env, {
+      const response = handleGuardianInternal(request, guardianMonitor, env.BARQ_GUARDIAN_STATUS_TOKEN) ||
+        await fetchHandler(request, env, {
         waitUntil(promise) {
           const task = Promise.resolve(promise)
             .catch(error => logger.error("BARQ background task failed:", error))
@@ -323,19 +402,49 @@ export async function startNodeApiServer(options = {}) {
     }
     await applyBarqMobileDiagnosticsMigration(env.__databaseClient);
   }
+  if (env.BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE) {
+    if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
+      throw new Error("BARQ Brain execution migration is restricted to Railway Preview");
+    }
+    const result = await applyAdminBrainExecutionMigrations(env.__databaseClient);
+    (options.logger || console).info("BARQ Brain execution schema verified", {
+      migrations: result.migrations
+    });
+  }
   if (env.BARQ_ADMIN_AUTO_MIGRATE) {
     if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
       throw new Error("BARQ Admin automatic migrations are restricted to Railway Preview");
     }
     await applyAdminPreviewMigrations(env.__databaseClient);
   }
-  const server = createNodeApiServer({ env, logger: options.logger || console });
+  let listeningPort = 0;
+  const guardianNotifier = createGuardianIncidentNotifier({
+    db: env.ADMIN_DB, ownerSubject: env.BARQ_ADMIN_OWNER_SUBJECT, logger: options.logger || console
+  });
+  const guardianMonitor = env.BARQ_GUARDIAN_MONITOR === true
+    ? (options.guardianMonitor || createGuardianMonitorFromEnv(env, {
+        database: env.DB,
+        onAlert: guardianNotifier.onAlert,
+        onRecovery: guardianNotifier.onRecovery,
+        // Explicit target wins; otherwise probe this process (port known after listen).
+        readyUrl: () => env.BARQ_API_HEALTH_URL || `http://127.0.0.1:${listeningPort}/health/ready`,
+        overrides: options.guardianOverrides
+      }))
+    : null;
+  const server = createNodeApiServer({ env, logger: options.logger || console, guardianMonitor });
   const port = Number(options.port ?? process.env.PORT ?? 8787);
   const host = options.host || process.env.HOST || "0.0.0.0";
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, resolve);
   });
+  listeningPort = server.address().port;
+  guardianMonitor?.start();
+  if (guardianMonitor) {
+    (options.logger || console).info("BARQ Guardian monitor started", guardianMonitor.status());
+  } else {
+    (options.logger || console).info("BARQ Guardian monitor disabled by configuration");
+  }
   const stopMaintenance = options.disableScheduler ? async () => {} : startScheduledMaintenance(env);
   if (env.RAILWAY_ENVIRONMENT_NAME === "preview") {
     void runPreviewStartupGuardianCheck(env, undefined, options.logger || console)
@@ -353,6 +462,7 @@ export async function startNodeApiServer(options = {}) {
     if (closing) return closing;
     closing = (async () => {
       await stopMaintenance();
+      await guardianMonitor?.stop();
       await new Promise(resolve => server.close(resolve));
       await server.barqDrainBackgroundTasks();
       try { await env.__databaseClient?.close?.(); } catch (error) {

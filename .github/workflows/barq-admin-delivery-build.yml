@@ -1,6 +1,9 @@
 name: BARQ Admin approved Android delivery build
 
 on:
+  push:
+    branches:
+      - feat/barq-guardian-brain-execution-2026-12-10
   workflow_dispatch:
     inputs:
       owner_approved:
@@ -17,7 +20,7 @@ permissions:
 
 concurrency:
   group: barq-admin-approved-delivery
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-installable-debug-apk:

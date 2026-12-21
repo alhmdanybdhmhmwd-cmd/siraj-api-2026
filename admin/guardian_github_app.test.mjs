@@ -140,7 +140,7 @@ test("Guardian creates repair branches only from the trusted base ref", async ()
   const tokenRequest = JSON.parse(calls[0].options.body);
   assert.deepEqual(tokenRequest.repositories, ["siraj-api-2026"]);
   assert.deepEqual(tokenRequest.permissions, {
-    contents: "write", pull_requests: "write", actions: "read"
+    contents: "write", pull_requests: "write", actions: "write", workflows: "write"
   });
   assert.equal(calls[2].options.method, "POST");
 });
