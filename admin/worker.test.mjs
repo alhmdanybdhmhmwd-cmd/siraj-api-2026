@@ -151,6 +151,12 @@ test("BARQ Brain execution route wires bounded GitHub reads and trusted CI verif
   assert.ok(wiring.includes("readGuardianGitHubFile(token, args.path)"));
   assert.ok(wiring.includes('tool === "inspect.list_files"'));
   assert.ok(wiring.includes('tool === "test.unit"'));
+  assert.ok(wiring.includes('tool === "github.write_test"'));
+  assert.ok(wiring.includes('tool === "github.verify_write_test"'));
+  assert.ok(wiring.includes('tool === "github.inspect_write_test"'));
+  assert.ok(wiring.includes("inspectGuardianWriteTest"));
+  assert.ok(wiring.includes("runGuardianWriteTest"));
+  assert.ok(wiring.includes("verifyGuardianWriteTest"));
   assert.ok(wiring.includes("verifyBrainExecutionCi(fetch, token)"));
   assert.ok(wiring.includes('tool === "edit.propose"'));
   assert.ok(wiring.includes("generateGuardianRepairProposal"));
@@ -1541,7 +1547,9 @@ test("BARQ Brain prompts include current workspace context and no execution auth
   );
   assert.equal(messages.length, 2);
   assert.match(messages[1].content, /Current phase: global-launch/);
-  assert.match(messages[0].content, /no authority to publish/);
+  assert.match(messages[0].content, /Never merge, deploy, modify production data, spend money, or contact people without separate action-specific approval/);
+  assert.match(messages[0].content, /separate server-side Brain Execution flow/);
+  assert.match(messages[0].content, /in-app execution panel/);
   assert.match(messages[0].content, /Never claim an action was performed/);
   assert.match(messages[0].content, /CURRENT WORKSPACE PHASE: global-launch/);
   assert.doesNotMatch(messages[0].content, /explicitly authorized PHASE 2/);

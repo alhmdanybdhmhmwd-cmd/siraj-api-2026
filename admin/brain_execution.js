@@ -13,7 +13,7 @@ const RULES = [
   { kind: "edit", risk: "medium", re: /(edit|modify|change|fix|implement|refactor|add|عدّل|عدل|غيّر|غير|أصلح|اصلح|نفّذ|نفذ|أضف|اضف)/i },
   { kind: "read", risk: "low", re: /(read|inspect|review|analy[sz]e|list|اقرأ|افحص|فحص|راجع|حلل|اعرض)/i }
 ];
-export const TEST_TOOL = /^(npm (run )?test|npm t|node --test|pytest|python3? -m (pytest|unittest)|vitest|jest|mocha|GitHub Actions tests)\b/i;
+export const TEST_TOOL = /^(npm (run )?test|npm t|node --test|pytest|python3? -m (pytest|unittest)|vitest|jest|mocha|GitHub Actions tests|GitHub write test verification)\b/i;
 
 const hashText = text => createHash("sha256").update(text).digest("hex");
 export const hashStepText = text => hashText(String(text));
@@ -42,6 +42,19 @@ function makeStep(id, title, phase) {
 export function planRequest(request, { id = "plan-" + hashText(String(request)).slice(0, 8) } = {}) {
   const text = String(request || "").trim();
   if (!text) throw new TypeError("request is required");
+  // The explicitly scoped Guardian write-permission probe is one atomic, owner-approved step.
+  if (/إنشاء فرع تجريبي|create test branch|BARQ_GUARDIAN_WRITE_TEST\.md|Draft Pull Request/i.test(text)) {
+    const inspect = makeStep("s1", "فحص الفرع الأساسي وصلاحيات GitHub قبل اختبار الكتابة", "inspect");
+    const write = makeStep("s2", "تنفيذ اختبار كتابة الحارس المحدد: إنشاء فرع تجريبي وملف الاختبار وDraft PR دون دمج أو نشر", "execute");
+    write.kind = "github_write_test"; write.risk = "high"; write.requiresApproval = true;
+    const verify = makeStep("s3", "التحقق من الفرع والملف ومحتواه ومسودة طلب السحب", "verify");
+    verify.kind = "test"; verify.risk = "low"; verify.requiresApproval = false;
+    return { id, request: text, createdAt: undefined, phases: [
+      { name: "inspect", steps: [inspect] },
+      { name: "execute", steps: [write] },
+      { name: "verify", steps: [verify] }
+    ] };
+  }
   const clauses = text.split(/[\n.؛;،]|(?:\sثم\s)|(?:\sand then\s)|(?:\sthen\s)|(?:\sو\s?بعدها\s)/i)
     .map(part => part.trim()).filter(Boolean).slice(0, 20);
   const work = clauses.length ? clauses : [text];
