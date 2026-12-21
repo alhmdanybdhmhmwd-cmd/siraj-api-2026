@@ -4358,8 +4358,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                         ),
                                       ),
                                     ),
-                                  if (item['execution'] is Map)
-                                    _brainExecutionCard(item),
+                                    if (item['execution'] is Map)
+                                      _brainExecutionCard(item),
                                   ],
                                 ),
                               ),
