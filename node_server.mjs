@@ -368,12 +368,6 @@ export async function startNodeApiServer(options = {}) {
     }
     await applyAdminGuardianGithubMigration(env.__databaseClient);
   }
-  if (env.BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE) {
-    if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
-      throw new Error("BARQ Brain execution migrations are restricted to Railway Preview");
-    }
-    await applyAdminBrainExecutionMigrations(env.__databaseClient);
-  }
   if (env.BARQ_ADMIN_RAILWAY_MIGRATE) {
     if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
       throw new Error("BARQ Admin Railway credential migration is restricted to Railway Preview");
@@ -391,6 +385,12 @@ export async function startNodeApiServer(options = {}) {
       throw new Error("BARQ Admin automatic migrations are restricted to Railway Preview");
     }
     await applyAdminPreviewMigrations(env.__databaseClient);
+  }
+  if (env.BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE) {
+    if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
+      throw new Error("BARQ Brain execution migrations are restricted to Railway Preview");
+    }
+    await applyAdminBrainExecutionMigrations(env.__databaseClient);
   }
   const server = createNodeApiServer({ env, logger: options.logger || console });
   const port = Number(options.port ?? process.env.PORT ?? 8787);
