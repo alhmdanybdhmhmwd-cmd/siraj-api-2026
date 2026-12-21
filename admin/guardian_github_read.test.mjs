@@ -41,6 +41,19 @@ test("GitHub live reader returns only the first thirty lines from the pinned raw
   assert.equal(result.url.includes("/blob/" + SHA + "/"), true);
 });
 
+
+test("GitHub live reader selects the BARQ consumer branch for Android source", async () => {
+  const calls = [];
+  const result = await readGuardianGitHubFile(TOKEN, "android/lib/main.dart", async (url) => {
+    calls.push(String(url));
+    if (String(url).includes("/branches/")) return jsonResponse({ commit: { sha: SHA } });
+    return new Response("class BarqApp {}", { status: 206 });
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.branch, "feat/barq-railway-ops-2026-12-06");
+  assert.ok(calls[0].includes("/branches/feat%2Fbarq-railway-ops-2026-12-06"));
+});
+
 test("GitHub live reader preserves line boundaries across streamed chunks and stops after thirty lines", async () => {
   const source = Array.from({ length: 45 }, (_, i) => "stream line " + (i + 1)).join("\r\n");
   const bytes = new TextEncoder().encode(source);
