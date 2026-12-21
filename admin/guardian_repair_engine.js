@@ -224,7 +224,7 @@ export async function generateGuardianRepairProposal({
   let targetPaths = extractTargetPaths(diagnosis.summary);
   let sourceRevision;
   if (targetPaths.length) {
-    const base = await resolveTrustedBaseCommit(fetchImpl);
+    const base = await resolveTrustedBaseCommit(fetchImpl, diagnosis.projectKey);
     if (!base.ok) return base;
     sourceRevision = base.commitSha;
     const pathCheck = validateGuardianRepairRequest({
