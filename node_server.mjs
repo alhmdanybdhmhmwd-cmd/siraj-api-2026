@@ -136,6 +136,62 @@ export async function applyBarqMobileDiagnosticsMigration(client, directory = jo
   return { applied: true, migration: "0018_barq_mobile_diagnostics.sql" };
 }
 
+
+/**
+ * Apply Guardian execution tables on Railway Preview only. This uses a dedicated
+ * ledger because its migration numbering is intentionally independent from the
+ * legacy Admin schema chain and the cross-conversation memory chain.
+ */
+export async function applyAdminBrainExecutionMigrations(
+  client, directory = join(SERVER_DIRECTORY, "admin", "migrations")
+) {
+  if (!client || typeof client.execute !== "function" ||
+      typeof client.executeMultiple !== "function") {
+    throw new TypeError("A libSQL client with execute and executeMultiple is required");
+  }
+  const diagnoses = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'admin_brain_diagnoses' LIMIT 1"
+  );
+  if (!diagnoses.rows?.length) {
+    throw new Error("BARQ Brain diagnosis schema must exist before execution migrations");
+  }
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS admin_brain_execution_schema_migrations (
+      migration_name TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  const names = [
+    "0025_brain_execution_state.sql",
+    "0026_brain_execution_patch_proposals.sql",
+    "0027_brain_execution_patch_decisions.sql"
+  ];
+  for (const name of names) {
+    const existing = await client.execute({
+      sql: "SELECT migration_name FROM admin_brain_execution_schema_migrations WHERE migration_name = ?",
+      args: [name]
+    });
+    if (existing.rows?.length) continue;
+    const sql = await readFile(join(directory, name), "utf8");
+    if (!sql.trim()) throw new Error("Guardian execution migration is empty: " + name);
+    await client.executeMultiple(sql);
+    await client.execute({
+      sql: "INSERT INTO admin_brain_execution_schema_migrations (migration_name) VALUES (?)",
+      args: [name]
+    });
+  }
+  const tables = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (" +
+    "'admin_brain_execution_runs','admin_brain_execution_steps'," +
+    "'admin_brain_execution_approvals','admin_brain_execution_patch_proposals'," +
+    "'admin_brain_execution_patch_decisions')"
+  );
+  if (tables.rows?.length !== 5) {
+    throw new Error("Guardian execution migration verification failed");
+  }
+  return { applied: true, migrations: names };
+}
+
 export function createNodeEnvironment(source = process.env, overrides = {}) {
   const url = source.LIBSQL_URL || source.DATABASE_URL;
   if (!overrides.DB && !url) {
@@ -192,6 +248,7 @@ export function createNodeEnvironment(source = process.env, overrides = {}) {
     BARQ_ADMIN_AUTO_MIGRATE: source.BARQ_ADMIN_AUTO_MIGRATE === "true",
     BARQ_ADMIN_GITHUB_DEVICE_MIGRATE: source.BARQ_ADMIN_GITHUB_DEVICE_MIGRATE === "true",
     BARQ_ADMIN_RAILWAY_MIGRATE: source.BARQ_ADMIN_RAILWAY_MIGRATE === "true",
+    BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE: source.BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE === "true",
     BARQ_MOBILE_DIAGNOSTICS_MIGRATE: source.BARQ_MOBILE_DIAGNOSTICS_MIGRATE === "true",
     RAILWAY_ENVIRONMENT_NAME: source.RAILWAY_ENVIRONMENT_NAME || "",
     // Guardian probes this same Railway service through its public health endpoint.
@@ -310,6 +367,12 @@ export async function startNodeApiServer(options = {}) {
       throw new Error("BARQ Guardian GitHub migration is restricted to Railway Preview");
     }
     await applyAdminGuardianGithubMigration(env.__databaseClient);
+  }
+  if (env.BARQ_ADMIN_BRAIN_EXECUTION_MIGRATE) {
+    if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
+      throw new Error("BARQ Brain execution migrations are restricted to Railway Preview");
+    }
+    await applyAdminBrainExecutionMigrations(env.__databaseClient);
   }
   if (env.BARQ_ADMIN_RAILWAY_MIGRATE) {
     if (env.RAILWAY_ENVIRONMENT_NAME !== "preview") {
