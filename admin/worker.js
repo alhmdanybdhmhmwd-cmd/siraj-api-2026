@@ -1106,7 +1106,7 @@ export async function retrieveBrainConversationMemory(
   const tokens = knowledgeSearchTerms(query, 10);
   const safeLimit = Number.isSafeInteger(limit) ? Math.max(1, Math.min(8, limit)) : 5;
   if (!project || !tokens.length || !env?.ADMIN_DB) return [];
-  const clauses = tokens.map(() => "(m.content LIKE ? ESCAPE '\\\\' OR c.title LIKE ? ESCAPE '\\\\')");
+  const clauses = tokens.map(() => "(m.content LIKE ? ESCAPE '\\' OR c.title LIKE ? ESCAPE '\\')");
   const bindings = [workspaceId, project];
   if (excludeConversationId) bindings.push(excludeConversationId);
   for (const token of tokens) {
