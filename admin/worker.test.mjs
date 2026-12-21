@@ -1959,25 +1959,29 @@ test("BARQ Brain retrieves relevant history across conversations within the sele
         return {
           bind(...values) {
             bindings = values;
-            return { async all() { return { results: [
-              {
-                message_id: "message-old",
-                conversation_id: "conversation-old",
-                role: "user",
-                content: "اتفقنا على إبقاء كل صفحات BARQ Admin وعدم حذف أي ميزة.",
-                created_at: "2026-12-20 10:00:00",
-                conversation_title: "اتفاقات تطبيق الإدارة"
-              },
-              {
-                message_id: "message-other",
-                conversation_id: "conversation-other",
-                role: "assistant",
-                content: "تم توثيق قرار خاص بمشروع آخر.",
-                created_at: "2026-12-19 10:00:00",
-                conversation_title: "مشروع آخر"
+            return {
+              async all() {
+                return { results: [
+                  {
+                    message_id: "message-old",
+                    conversation_id: "conversation-old",
+                    role: "user",
+                    content: "اتفقنا على إبقاء كل صفحات BARQ Admin وعدم حذف أي ميزة.",
+                    created_at: "2026-12-20 10:00:00",
+                    conversation_title: "اتفاقات تطبيق الإدارة"
+                  },
+                  {
+                    message_id: "message-other",
+                    conversation_id: "conversation-other",
+                    role: "assistant",
+                    content: "تم توثيق قرار خاص بمشروع آخر.",
+                    created_at: "2026-12-19 10:00:00",
+                    conversation_title: "مشروع آخر"
+                  }
+                ] };
               }
-            ] }; }
-          };
+            };
+          }
         };
       }
     }
