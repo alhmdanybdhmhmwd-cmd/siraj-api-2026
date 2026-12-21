@@ -3577,86 +3577,89 @@ class _AdminHomePageState extends State<AdminHomePage>
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                  if (item['imageBytes'] is Uint8List) ...[
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(12),
-                                      child: Image.memory(
-                                        item['imageBytes'] as Uint8List,
-                                        width: 220,
-                                        height: 170,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    ),
-                                    if ((item['imageName'] ?? '')
-                                        .toString()
-                                        .isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 5),
-                                        child: Text(
-                                          'صورة مرفقة • ${item['imageName']}',
-                                          style: const TextStyle(
-                                            color: Colors.white54,
-                                            fontSize: 10,
-                                          ),
+                                    if (item['imageBytes'] is Uint8List) ...[
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Image.memory(
+                                          item['imageBytes'] as Uint8List,
+                                          width: 220,
+                                          height: 170,
+                                          fit: BoxFit.cover,
                                         ),
                                       ),
-                                    const SizedBox(height: 8),
+                                      if ((item['imageName'] ?? '')
+                                          .toString()
+                                          .isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 5),
+                                          child: Text(
+                                            'صورة مرفقة • ${item['imageName']}',
+                                            style: const TextStyle(
+                                              color: Colors.white54,
+                                              fontSize: 10,
+                                            ),
+                                          ),
+                                        ),
+                                      const SizedBox(height: 8),
+                                    ],
+                                    MarkdownBody(
+                                      data: (item['content'] ?? '').toString(),
+                                      selectable: true,
+                                      styleSheet: MarkdownStyleSheet(
+                                        p: TextStyle(
+                                          height: 1.65,
+                                          fontSize: 14,
+                                          color: isError
+                                              ? const Color(0xFFFFA0A0)
+                                              : Colors.white,
+                                        ),
+                                        h1: const TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                        ),
+                                        h2: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                        h3: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                        code: const TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 12,
+                                          color: Color(0xFFFFD78A),
+                                          backgroundColor: Color(0xFF101827),
+                                        ),
+                                        codeblockDecoration: BoxDecoration(
+                                          color: const Color(0xFF101827),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(color: Colors.white12),
+                                        ),
+                                        blockquoteDecoration:
+                                            const BoxDecoration(
+                                          border: Border(
+                                            right: BorderSide(
+                                              color: _gold,
+                                              width: 3,
+                                            ),
+                                          ),
+                                        ),
+                                        listBullet: const TextStyle(
+                                          color: _gold,
+                                          fontSize: 14,
+                                        ),
+                                        a: const TextStyle(
+                                          color: Color(0xFF80B8FF),
+                                          decoration: TextDecoration.underline,
+                                        ),
+                                      ),
+                                    ),
                                   ],
-                                  MarkdownBody(
-                                    data: (item['content'] ?? '').toString(),
-                                    selectable: true,
-                                    styleSheet: MarkdownStyleSheet(
-                                      p: TextStyle(
-                                        height: 1.65,
-                                        fontSize: 14,
-                                        color: isError
-                                            ? const Color(0xFFFFA0A0)
-                                            : Colors.white,
-                                      ),
-                                      h1: const TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                        color: Colors.white,
-                                      ),
-                                      h2: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
-                                      h3: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
-                                      code: const TextStyle(
-                                        fontFamily: 'monospace',
-                                        fontSize: 12,
-                                        color: Color(0xFFFFD78A),
-                                        backgroundColor: Color(0xFF101827),
-                                      ),
-                                      codeblockDecoration: BoxDecoration(
-                                        color: const Color(0xFF101827),
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: Colors.white12),
-                                      ),
-                                      blockquoteDecoration: const BoxDecoration(
-                                        border: Border(
-                                          right: BorderSide(
-                                            color: _gold,
-                                            width: 3,
-                                          ),
-                                        ),
-                                      ),
-                                      listBullet: const TextStyle(
-                                        color: _gold,
-                                        fontSize: 14,
-                                      ),
-                                      a: const TextStyle(
-                                        color: Color(0xFF80B8FF),
-                                        decoration: TextDecoration.underline,
-                                      ),
-                                    ),
-                                  ),
                                   ],
                                 ),
                               ),
