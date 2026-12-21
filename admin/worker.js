@@ -1054,9 +1054,9 @@ export function buildBrainConversationHistory(history, options = {}) {
   const maxMessages = Number.isSafeInteger(options.maxMessages)
     ? Math.max(1, Math.min(40, options.maxMessages)) : 24;
   const maxMessageChars = Number.isSafeInteger(options.maxMessageChars)
-    ? Math.max(500, Math.min(8000, options.maxMessageChars)) : 3600;
+    ? Math.max(500, Math.min(8000, options.maxMessageChars)) : 4000;
   const maxTotalChars = Number.isSafeInteger(options.maxTotalChars)
-    ? Math.max(2000, Math.min(60000, options.maxTotalChars)) : 36000;
+    ? Math.max(2000, Math.min(60000, options.maxTotalChars)) : 60000;
   const valid = (Array.isArray(history) ? history : [])
     .filter(item => item && ["user", "assistant"].includes(item.role) &&
       typeof item.content === "string" && item.content.trim())
@@ -1066,11 +1066,13 @@ export function buildBrainConversationHistory(history, options = {}) {
   for (let i = valid.length - 1; i >= 0 && remaining > 0; i--) {
     const item = valid[i];
     const content = item.content.trim();
+    const marker = "\n[… تم اختصار وسط الرسالة مع الاحتفاظ ببدايتها ونهايتها …]\n";
+    const availableChars = Math.max(1, maxMessageChars - marker.length);
+    const prefixChars = Math.floor(availableChars / 2);
     const bounded = content.length <= maxMessageChars
       ? content
-      : content.slice(0, Math.floor(maxMessageChars / 2)) +
-        "\n[… تم اختصار وسط الرسالة مع الاحتفاظ ببدايتها ونهايتها …]\n" +
-        content.slice(-Math.ceil(maxMessageChars / 2));
+      : content.slice(0, prefixChars) + marker +
+        content.slice(-(availableChars - prefixChars));
     if (bounded.length <= remaining) {
       selected.push({ role: item.role, content: bounded });
       remaining -= bounded.length;
