@@ -191,6 +191,15 @@ export async function handleBrainExecutionRoute({ request, url, db, workspace, a
     }
   }
 
+  // GET /plans/:planId — resolve the public plan identifier to its persisted run.
+  // The lookup is workspace-scoped and returns the same run/evidence payload.
+  if (method === "GET" && parts[0] === "plans" && parts.length === 2 && ID.test(parts[1])) {
+    return guard(async () => {
+      const run = await store.getRunByPlanId(parts[1], workspace);
+      return run ? respond({ run: publicRun(run) }) : respond({ error: "plan_not_found" }, 404);
+    });
+  }
+
   if (parts[0] !== "runs" && parts[0] !== "approvals" && parts[0] !== "patch-proposals") return respond({ error: "not_found" }, 404);
 
   // POST /approvals/:id  { approve: boolean, stepHash }

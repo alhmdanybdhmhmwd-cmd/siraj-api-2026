@@ -42,6 +42,22 @@ test("plan is saved and restored (Arabic request)", async () => {
   });
 });
 
+test("plan ID resolves to its persisted run and is workspace-scoped", async () => {
+  await withApi(async call => {
+    const created = await call("POST", "/v1/brain/execution/plan", { request: "افحص خطة الحارس" });
+    assert.equal(created.status, 201);
+    const planId = created.data.run.planId;
+    assert.match(planId, /^plan-[a-f0-9-]{12,}$/i);
+    const restored = await call("GET", "/v1/brain/execution/plans/" + planId);
+    assert.equal(restored.status, 200);
+    assert.equal(restored.data.run.id, created.data.run.id);
+    assert.equal(restored.data.run.planId, planId);
+    assert.equal(restored.data.run.steps.length, created.data.run.steps.length);
+    assert.equal((await call("GET", "/v1/brain/execution/plans/" + planId, undefined, { workspace: "w2" })).status, 404);
+    assert.equal((await call("GET", "/v1/brain/execution/plans/plan-does-not-exist")).data.error, "plan_not_found");
+  });
+});
+
 test("injected read-only runner returns bounded file evidence and cannot claim a failed read", async () => {
   const calls = [];
   const runner = async input => {
