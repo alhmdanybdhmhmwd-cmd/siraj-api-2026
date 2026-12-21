@@ -3,6 +3,7 @@ name: BARQ Admin Quality
 # Keep formatting, analyzer, widget, and Android wiring checks on every branch update.
 # The quality workflow remains non-deploying and does not package an APK.
 # Mobile analyzer warnings are treated as failures until corrected.
+# PR64 merge-resolution CI validation: preserve both Brain memory and Guardian execution migrations.
 
 on:
   pull_request:
