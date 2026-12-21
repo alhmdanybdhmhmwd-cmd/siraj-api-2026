@@ -20,11 +20,11 @@ permissions:
 
 concurrency:
   group: barq-admin-approved-delivery
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-installable-debug-apk:
-    if: ${{ github.event_name == 'push' || inputs.owner_approved == 'yes' }}
+    if: ${{ inputs.owner_approved == 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
