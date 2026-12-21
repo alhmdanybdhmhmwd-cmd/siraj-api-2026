@@ -4939,14 +4939,21 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           CrossAxisAlignment.start,
                                       children: [
                                         MarkdownBody(
-                                          data: (item['content'] ?? '').toString(),
+                                          data: (item['content'] ?? '')
+                                              .toString(),
                                           selectable: true,
                                           onTapLink: (text, href, title) {
-                                            final uri = href == null ? null : Uri.tryParse(href);
+                                            final uri = href == null
+                                                ? null
+                                                : Uri.tryParse(href);
                                             if (uri != null &&
-                                                (uri.scheme == 'https' || uri.scheme == 'http') &&
-                                                uri.host.isNotEmpty && uri.userInfo.isEmpty) {
-                                              unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+                                                (uri.scheme == 'https' ||
+                                                    uri.scheme == 'http') &&
+                                                uri.host.isNotEmpty &&
+                                                uri.userInfo.isEmpty) {
+                                              unawaited(launchUrl(uri,
+                                                  mode: LaunchMode
+                                                      .externalApplication));
                                             }
                                           },
                                         ),
