@@ -37,6 +37,11 @@ export function createBrainExecutionStore(db, { now = nowIso, newId = () => cryp
       return id;
     },
 
+    async getRunByPlanId(planId, workspaceId) {
+      const row = await first("SELECT id FROM admin_brain_execution_runs WHERE plan_id = ? AND workspace_id = ?", planId, workspaceId);
+      return row ? this.getRun(row.id, workspaceId) : null;
+    },
+
     async getRun(runId, workspaceId) {
       const runRow = await first("SELECT * FROM admin_brain_execution_runs WHERE id = ? AND workspace_id = ?", runId, workspaceId);
       if (!runRow) return null;
