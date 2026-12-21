@@ -80,6 +80,26 @@ jobs:
           db.executescript(Path("admin/migrations/0022_guardian_github_device_authorization.sql").read_text())
           db.executescript(Path("admin/migrations/0023_railway_project_credentials.sql").read_text())
           db.executescript(Path("admin/migrations/0024_task_project_ownership.sql").read_text())
+          db.execute("INSERT INTO admin_brain_conversations(id, workspace_id, title, created_by) VALUES ('memory-migration-check', 'preserve-check', 'Legacy memory preservation', 'test-owner')")
+          legacy_message = "legacy-history-" + ("x" * 1000)
+          db.execute("INSERT INTO admin_brain_messages(id, conversation_id, workspace_id, role, content) VALUES ('legacy-memory-check', 'memory-migration-check', 'preserve-check', 'user', ?)", (legacy_message,))
+          db.executescript(Path("admin/migrations/0025_brain_cross_conversation_memory.sql").read_text())
+          migrated_message = db.execute("SELECT content, project_key, project_phase FROM admin_brain_messages WHERE id='legacy-memory-check'").fetchone()
+          assert migrated_message == (legacy_message, "UNASSIGNED", "not set"), "Existing conversation history must survive memory migration unchanged"
+          assert len(migrated_message[0]) == 1015, "Existing conversation history must be copied exactly"
+          expanded_message = "expanded-history-" + ("y" * 14000)
+          db.execute("INSERT INTO admin_brain_messages(id, conversation_id, workspace_id, role, content, project_key, project_phase) VALUES ('expanded-memory-check', 'memory-migration-check', 'preserve-check', 'user', ?, 'BARQ_ADMIN', 'stage 5')", (expanded_message,))
+          assert db.execute("SELECT length(content) FROM admin_brain_messages WHERE id='expanded-memory-check'").fetchone()[0] == 14017, "Chat history storage must support messages above the legacy 12k limit"
+          assert "idx_admin_brain_messages_workspace_project_time" in {
+              row[1] for row in db.execute("PRAGMA index_list(admin_brain_messages)")
+          }
+          db.executescript(Path("admin/migrations/0026_brain_decision_ledger.sql").read_text())
+          db.execute("INSERT INTO admin_brain_decisions(id, workspace_id, project_key, status, decision_text, source_conversation_id, source_message_id) VALUES ('decision-check', 'preserve-check', 'BARQ_ADMIN', 'accepted', 'لا تحذف أي ميزة', 'memory-migration-check', 'legacy-memory-check')")
+          decision = db.execute("SELECT status, decision_text, project_key FROM admin_brain_decisions WHERE id='decision-check'").fetchone()
+          assert decision == ("accepted", "لا تحذف أي ميزة", "BARQ_ADMIN"), "Owner decisions must persist with explicit product scope and source message"
+          assert "admin_brain_decisions" in {
+              row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+          }
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
           names = {row[0] for row in db.execute(
               "SELECT name FROM sqlite_master WHERE type IN ('table','trigger')"
