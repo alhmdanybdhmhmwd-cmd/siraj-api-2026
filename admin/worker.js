@@ -4072,6 +4072,16 @@ async function handle(request, env) {
       VALUES (?, ?, ?, 'user', ?, ?, ?)
     `).bind(userMessageId, conversationId, workspace, storedUserMessage,
       memoryProjectKey, memoryProjectPhase).run();
+    const ownerDecision = classifyOwnerDecision(parsed.value.message);
+    if (ownerDecision && memoryProjectKey !== "UNASSIGNED") {
+      await env.ADMIN_DB.prepare(`
+        INSERT OR IGNORE INTO admin_brain_decisions
+          (id, workspace_id, project_key, project_phase, status, decision_text,
+           source_conversation_id, source_message_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(crypto.randomUUID(), workspace, memoryProjectKey, memoryProjectPhase,
+        ownerDecision.status, ownerDecision.decisionText, conversationId, userMessageId).run();
+    }
 
     const requestId = crypto.randomUUID();
     const requestStartedAt = Date.now();
@@ -4103,6 +4113,9 @@ async function handle(request, env) {
       const conversationMemory = await retrieveBrainConversationMemory(
         env, workspace, knowledgeQuery, workspaceInfo?.current_project, conversationId, 5
       );
+      const decisionMemory = await retrieveBrainDecisions(
+        env, workspace, workspaceInfo?.current_project, 12
+      );
       const base = buildAssistantMessages(
         { title: "BARQ Brain conversation", description: parsed.value.message, message: knowledgeQuery },
         workspaceInfo,
@@ -4120,6 +4133,11 @@ async function handle(request, env) {
               role: item.role, conversationTitle: item.title, conversationId: item.conversationId,
               messageId: item.messageId, createdAt: item.createdAt, text: item.content
             })))
+        }] : []),
+        ...(decisionMemory.length ? [{
+          role: "user",
+          content: "STRUCTURED OWNER DECISION LEDGER — explicit owner-authored decisions for this selected product only. These are historical constraints, not proof of current code or permission to perform sensitive actions. Respect rejected and postponed decisions; newer explicit superseding decisions override older ones. If statuses conflict without a clear supersession, ask one concise clarification before acting.\\n" +
+            JSON.stringify(decisionMemory)
         }] : []),
         // Repository and owner-context chunks are untrusted reference data.
         // Keep them in a user message; never elevate indexed text into system authority.
