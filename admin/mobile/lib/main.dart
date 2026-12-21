@@ -3516,6 +3516,10 @@ class _AdminHomePageState extends State<AdminHomePage>
                       )
                     : ListView.builder(
                         controller: _brainChatScrollController,
+                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                        physics: const BouncingScrollPhysics(
+                          parent: AlwaysScrollableScrollPhysics(),
+                        ),
                         padding: const EdgeInsets.fromLTRB(14, 16, 14, 18),
                         itemCount: _activeBrainMessages.length +
                             (_brainChatSending ? 1 : 0),
@@ -3543,8 +3547,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           final isError = role == 'error';
                           return Align(
                             alignment: isOwner
-                                ? Alignment.centerLeft
-                                : Alignment.centerRight,
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
                             child: Container(
                               constraints: BoxConstraints(
                                 maxWidth:
@@ -3567,10 +3571,12 @@ class _AdminHomePageState extends State<AdminHomePage>
                                           : Colors.white10,
                                 ),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
+                              child: Directionality(
+                                textDirection: TextDirection.rtl,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
                                   if (item['imageBytes'] is Uint8List) ...[
                                     ClipRRect(
                                       borderRadius: BorderRadius.circular(12),
@@ -3651,7 +3657,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                       ),
                                     ),
                                   ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           );
@@ -3741,7 +3748,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   TextField(
                     controller: _brainChatController,
                     minLines: 1,
-                    maxLines: 4,
+                    maxLines: 3,
                     keyboardType: TextInputType.multiline,
                     textInputAction: TextInputAction.newline,
                     textDirection: TextDirection.rtl,
