@@ -3607,6 +3607,18 @@ class _AdminHomePageState extends State<AdminHomePage>
                                     MarkdownBody(
                                       data: (item['content'] ?? '').toString(),
                                       selectable: true,
+                                      onTapLink: (text, href, title) {
+                                        final uri = href == null ? null : Uri.tryParse(href);
+                                        if (uri != null &&
+                                            (uri.scheme == 'https' || uri.scheme == 'http') &&
+                                            uri.host.isNotEmpty &&
+                                            uri.userInfo.isEmpty) {
+                                          unawaited(launchUrl(
+                                            uri,
+                                            mode: LaunchMode.externalApplication,
+                                          ));
+                                        }
+                                      },
                                       styleSheet: MarkdownStyleSheet(
                                         p: TextStyle(
                                           height: 1.65,
