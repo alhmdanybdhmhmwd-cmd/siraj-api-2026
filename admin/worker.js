@@ -4036,9 +4036,6 @@ async function handle(request, env) {
     const requestId = crypto.randomUUID();
     const requestStartedAt = Date.now();
     try {
-      const workspaceInfo = await env.ADMIN_DB.prepare(
-        "SELECT current_project, current_phase FROM admin_workspaces WHERE id = ?"
-      ).bind(workspace).first();
       const liveGitHubRequest = parseGuardianGitHubReadRequest(parsed.value.message);
       let liveGitHubSource = null;
       if (liveGitHubRequest) {
