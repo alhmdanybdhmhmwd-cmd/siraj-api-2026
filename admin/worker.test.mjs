@@ -1940,7 +1940,8 @@ test("BARQ Brain chat input is bounded and conversation-scoped", () => {
     ok: true, value: { message: "كيف نطور برق؟", conversationId: null, provider: "gemini" }
   });
   assert.equal(validateBrainChatInput({ message: " " }).ok, false);
-  assert.equal(validateBrainChatInput({ message: "x".repeat(8001) }).ok, false);
+  assert.equal(validateBrainChatInput({ message: "x".repeat(32000) }).ok, true);
+  assert.equal(validateBrainChatInput({ message: "x".repeat(32001) }).ok, false);
   assert.equal(validateBrainChatInput({ message: "hello", conversationId: "bad-id" }).ok, false);
   assert.equal(validateBrainChatInput({
     message: "image", image: "data:image/png;base64,iVBORw0KGgo="
