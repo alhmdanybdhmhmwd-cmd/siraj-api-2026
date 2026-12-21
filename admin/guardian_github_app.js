@@ -151,7 +151,7 @@ async function getInstallationToken(env, fetchImpl, now) {
         },
         body: JSON.stringify({
           repositories: ["siraj-api-2026"],
-          permissions: { contents: "write", pull_requests: "write", actions: "read" }
+          permissions: { contents: "write", pull_requests: "write", actions: "write", workflows: "write" }
         }),
         redirect: "error",
         signal: AbortSignal.timeout(8000)
