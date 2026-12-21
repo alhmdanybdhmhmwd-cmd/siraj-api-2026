@@ -3670,7 +3670,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                         },
                       ),
           ),
-          if (_activeBrainMessages.isNotEmpty && !_brainChatSending)
+          if (MediaQuery.viewInsetsOf(context).bottom == 0 &&
+              _activeBrainMessages.isNotEmpty &&
+              !_brainChatSending)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
               child: Wrap(
