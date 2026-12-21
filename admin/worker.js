@@ -1128,7 +1128,7 @@ export async function retrieveBrainConversationMemory(
   const ranked = rankKnowledgeChunks((rows.results || []).map(item => ({
     ...item,
     title: String(item.conversation_title || "محادثة سابقة"),
-    source_path: "conversation/" + project + "/" + String(item.conversation_id || ""),
+    source_path: "conversation/" + String(item.conversation_id || ""),
     source_revision: String(item.created_at || "unknown"),
     source_type: "owner_conversation_memory",
     updated_at: String(item.created_at || "unknown"),
