@@ -3608,14 +3608,18 @@ class _AdminHomePageState extends State<AdminHomePage>
                                       data: (item['content'] ?? '').toString(),
                                       selectable: true,
                                       onTapLink: (text, href, title) {
-                                        final uri = href == null ? null : Uri.tryParse(href);
+                                        final uri = href == null
+                                            ? null
+                                            : Uri.tryParse(href);
                                         if (uri != null &&
-                                            (uri.scheme == 'https' || uri.scheme == 'http') &&
+                                            (uri.scheme == 'https' ||
+                                                uri.scheme == 'http') &&
                                             uri.host.isNotEmpty &&
                                             uri.userInfo.isEmpty) {
                                           unawaited(launchUrl(
                                             uri,
-                                            mode: LaunchMode.externalApplication,
+                                            mode:
+                                                LaunchMode.externalApplication,
                                           ));
                                         }
                                       },
