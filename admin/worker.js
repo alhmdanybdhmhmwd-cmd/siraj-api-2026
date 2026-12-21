@@ -1147,6 +1147,46 @@ export async function retrieveBrainConversationMemory(
   }));
 }
 
+
+export function classifyOwnerDecision(message) {
+  const text = String(message || "").trim().slice(0, 4000);
+  if (!text) return null;
+  const superseded = /(?:استبدل(?:نا|ت)?|بدل(?:اً)? من القرار السابق|القرار السابق لم يعد)/iu.test(text);
+  const rejected = /(?:أرفض|ارفض|مرفوض|لا أوافق|غير موافق|لا تعتمد)/iu.test(text);
+  const postponed = /(?:أجّل|اجل|مؤجل|نؤجل|لاحقاً|لاحقًا|ليس الآن)/iu.test(text);
+  const accepted = /(?:اعتمد(?:ه|ها|وا)?|موافق|أوافق|أذن(?:ت)? لك|أاذن لك|خليهم|لا تحذف|لا تلغِ|احتفظ بها|احتفظ بهم)/iu.test(text);
+  const matches = [superseded, rejected, postponed, accepted].filter(Boolean).length;
+  if (matches !== 1) return null;
+  return {
+    status: superseded ? "superseded" : rejected ? "rejected" : postponed ? "postponed" : "accepted",
+    decisionText: text
+  };
+}
+
+export async function retrieveBrainDecisions(env, workspaceId, currentProject, limit = 12) {
+  const project = normalizeKnowledgeProject(currentProject);
+  const safeLimit = Number.isSafeInteger(limit) ? Math.max(1, Math.min(20, limit)) : 12;
+  if (!project || !env?.ADMIN_DB) return [];
+  const rows = await env.ADMIN_DB.prepare(`
+    SELECT id, status, decision_text, project_phase, source_conversation_id,
+      source_message_id, created_at, updated_at
+    FROM admin_brain_decisions
+    WHERE workspace_id = ? AND project_key = ?
+    ORDER BY updated_at DESC, created_at DESC
+    LIMIT ?
+  `).bind(workspaceId, project, safeLimit).all();
+  return (rows.results || []).map(row => ({
+    id: String(row.id || ""),
+    status: String(row.status || ""),
+    decisionText: String(row.decision_text || ""),
+    projectPhase: String(row.project_phase || "not set"),
+    conversationId: String(row.source_conversation_id || ""),
+    messageId: String(row.source_message_id || ""),
+    createdAt: String(row.created_at || "unknown"),
+    updatedAt: String(row.updated_at || "unknown")
+  }));
+}
+
 export async function retrieveKnowledgeForTask(env, workspaceId, query, currentProject) {
   const tokens = knowledgeSearchTerms(query);
   const projectFilter = knowledgeProjectSqlFilter(currentProject);
