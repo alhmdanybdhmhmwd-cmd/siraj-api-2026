@@ -117,3 +117,15 @@ test("worker receives previous task checkpoint as untrusted context and a resume
   assert.match(messages[0].content, /"nextAction":"Run regression tests"/);
   assert.match(messages[0].content, /"priorAnswer":"Earlier draft result"/);
 });
+
+test("classifier treats Arabic continue-working requests as engineering work", () => {
+  const result = classifyBrainRequest(
+    { title: "واصل اشتغل" },
+    { current_project: "BARQ_ADMIN" }
+  );
+  assert.equal(result.intent, "engineering");
+  assert.equal(result.continuation, true);
+  assert.equal(result.resumeFromCheckpoint, true);
+  assert.equal(result.executionAllowedByClassification, true);
+  assert.equal(result.complexity, "non_trivial");
+});

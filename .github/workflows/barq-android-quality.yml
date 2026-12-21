@@ -16,7 +16,7 @@ on:
       - "BARQ_PHASE_2_ANDROID_GITHUB_READY.zip"
       - ".github/workflows/barq-android-quality.yml"
   pull_request:
-    branches: ["main", "fix/barq-brain-contextual-memory-2026-12-05"]
+    branches: ["main", "fix/barq-brain-contextual-memory-2026-12-05", "feat/barq-railway-ops-2026-12-06"]
     paths:
       - "android/**"
       - "admin/**"

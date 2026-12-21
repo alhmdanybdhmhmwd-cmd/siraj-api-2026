@@ -8,6 +8,11 @@ import { generateGuardianRepairProposal, validateGuardianRepairProposal } from "
 import { probeRailwayReadiness } from "./railway_ops.js";
 import { runRailwayOperation } from "./railway_management.js";
 import { classifyBrainRequest, buildBrainExecutionPlan, buildTaskResumeContext } from "./brain_reasoning.js";
+import { handleBrainExecutionRoute } from "./brain_execution_routes.js";
+import { planRequest } from "./brain_execution.js";
+import { createBrainExecutionStore } from "./brain_execution_store.js";
+import { readGuardianGitHubFile } from "./guardian_github_read.js";
+import { verifyBrainExecutionCi } from "./brain_ci_runner.js";
 
 const encoder = new TextEncoder();
 const TASK_STATUSES = new Set(["queued", "running", "paused", "needs_approval", "failed", "completed", "cancelled"]);
@@ -3874,6 +3879,65 @@ async function handle(request, env) {
     return response({ conversations: rows.results || [] }, 200, allowedOrigin);
   }
 
+
+  if (url.pathname.startsWith("/v1/brain/execution/")) {
+    const executionResponse = await handleBrainExecutionRoute({
+      request, url, db: env.ADMIN_DB, workspace, actor,
+      respond: (data, status = 200) => response(data, status, allowedOrigin),
+      audit: (eventType, targetType, targetId, details) =>
+        audit(env, workspace, actor, eventType, targetType, targetId, details),
+      // First Railway integration is deliberately read-only. GitHub writes,
+      // repair commits and PR creation remain disabled until their owner-gated
+      // runner is separately wired and verified.
+      runner: async ({ tool, args }) => {
+        const token = guardianGitHubEnv?.GITHUB_APP_USER_ACCESS_TOKEN;
+        if (tool === "test.unit") return verifyBrainExecutionCi(fetch, token);
+        if (tool === "inspect.read_file") {
+          const result = await readGuardianGitHubFile(token, args.path);
+          return result.ok
+            ? { ok: true, summary: JSON.stringify({
+                repository: "alhmdanybdhmhmwd-cmd/siraj-api-2026",
+                branch: result.branch, revision: result.revision,
+                path: result.path, truncated: result.truncated,
+                content: result.content
+              }), exitCode: 0 }
+            : { ok: false, summary: result.reasonCode, exitCode: null };
+        }
+        if (tool === "inspect.list_files") {
+          if (!token || typeof token !== "string" || token.length < 20) {
+            return { ok: false, summary: "github_read_not_connected", exitCode: null };
+          }
+          const path = args.path;
+          const allowed = /^(admin|android|api|src|test)(?:\/[A-Za-z0-9_.-]+)*$/.test(path || "") &&
+            !path.split("/").some(part => !part || part === "." || part === ".." || part.startsWith("."));
+          if (!allowed) return { ok: false, summary: "github_read_path_not_allowed", exitCode: null };
+          const endpoint = "https://api.github.com/repos/alhmdanybdhmhmwd-cmd/siraj-api-2026/contents/" +
+            path.split("/").map(encodeURIComponent).join("/") +
+            "?ref=feat%2Fbarq-railway-ops-2026-12-06";
+          try {
+            const result = await fetch(endpoint, { headers: {
+              Authorization: "Bearer " + token,
+              Accept: "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28"
+            }, redirect: "error", signal: AbortSignal.timeout(8000) });
+            if (!result.ok) return { ok: false, summary: "github_list_unavailable", exitCode: null };
+            const entries = await result.json();
+            if (!Array.isArray(entries)) return { ok: false, summary: "github_list_invalid_response", exitCode: null };
+            const files = entries.filter(entry => entry && typeof entry.path === "string" &&
+              ["file", "dir"].includes(entry.type) &&
+              !/(^|\/)(?:\.git|\.github|node_modules|vendor|build|dist|secrets?|credentials?)(\/|$)|(^|\/)(?:\.env(?:\..*)?|google-services\.json|[^/]*\.(?:keystore|jks))(?:$|\/)/i.test(entry.path))
+              .slice(0, 30).map(entry => ({ path: entry.path, type: entry.type }));
+            return { ok: true, summary: JSON.stringify({ path, files }), exitCode: 0 };
+          } catch {
+            return { ok: false, summary: "github_list_network_unavailable", exitCode: null };
+          }
+        }
+        return { ok: false, summary: "tool_runner_not_connected", exitCode: null };
+      }
+    });
+    if (executionResponse) return executionResponse;
+  }
+
   if (request.method === "POST" && url.pathname === "/v1/brain/chat") {
     const parsed = validateBrainChatInput(await readJson(request));
     if (!parsed.ok) return response({ error: parsed.error }, 400, allowedOrigin);
@@ -3973,6 +4037,37 @@ async function handle(request, env) {
         : typeof generated === "string" ? generated.trim() : "";
       if (!answer) throw new Error("assistant_empty_result");
       const boundedAnswer = answer.slice(0, 12000);
+
+      let execution = null;
+      const brainIntent = classifyBrainRequest({ prompt: parsed.value.message }, workspaceInfo || {});
+      if (brainIntent.intent === "engineering" && brainIntent.complexity !== "simple" &&
+          brainIntent.executionAllowedByClassification) {
+        try {
+          const store = createBrainExecutionStore(env.ADMIN_DB);
+          const plan = planRequest(parsed.value.message, {
+            id: "plan-" + crypto.randomUUID().slice(0, 12)
+          });
+          const runId = await store.createRun({
+            workspaceId: workspace, plan, actor: actor.subject
+          });
+          const saved = await store.getRun(runId, workspace);
+          execution = {
+            status: "planned", runId, planId: plan.id,
+            projectScope: brainIntent.projectScope,
+            steps: saved.steps.map(step => ({
+              id: step.step_id, title: step.title, kind: step.kind,
+              risk: step.risk, requiresApproval: Boolean(step.requires_approval),
+              status: step.status
+            }))
+          };
+          await audit(env, workspace, actor, "brain.execution.planned_from_chat",
+            "execution_run", runId, { intent: brainIntent.intent, stepCount: saved.steps.length });
+        } catch (error) {
+          execution = { status: "unavailable",
+            reason: /no such table/i.test(String(error?.message || ""))
+              ? "execution_migration_required" : "execution_plan_creation_failed" };
+        }
+      }
       const sourceRefs = buildKnowledgeSourceReferences(knowledge);
       await env.ADMIN_DB.batch([
         env.ADMIN_DB.prepare(`
@@ -3987,7 +4082,7 @@ async function handle(request, env) {
       ]);
       await audit(env, workspace, actor, "brain.chat.responded", "conversation",
         conversationId, { model, sourceCount: sourceRefs.length });
-      return response({ conversationId, answer: boundedAnswer, sources: sourceRefs }, 200, allowedOrigin);
+      return response({ conversationId, answer: boundedAnswer, sources: sourceRefs, ...(execution ? { execution } : {}) }, 200, allowedOrigin);
     } catch (error) {
       const errorCode = classifyAdminAiError(error);
       console.error("BARQ Brain chat request failed", {
