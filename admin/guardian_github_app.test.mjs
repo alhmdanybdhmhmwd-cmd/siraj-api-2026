@@ -6,7 +6,8 @@ import {
   createGuardianRepairBranch,
   commitGuardianRepair,
   openGuardianRepairPullRequest,
-  closeGuardianRepairPullRequest
+  closeGuardianRepairPullRequest,
+  guardianRepairBaseBranch
 } from "./guardian_github_app.js";
 
 const NOW = Date.parse("2026-12-05T20:00:00.000Z");
@@ -32,6 +33,12 @@ async function appEnv() {
 function jsonResponse(value, status = 200) {
   return new Response(JSON.stringify(value), { status });
 }
+
+test("Guardian selects a distinct trusted base branch for each product", () => {
+  assert.equal(guardianRepairBaseBranch("BARQ"), "feat/barq-railway-ops-2026-12-06");
+  assert.equal(guardianRepairBaseBranch("BARQ Admin"), "feat/barq-admin-performance-smoothness-2026-12-10");
+  assert.equal(guardianRepairBaseBranch("unknown"), null);
+});
 
 test("Guardian enforces separate bounded BARQ and BARQ Admin repair roots", () => {
   const goodAdmin = validateGuardianRepairRequest({
