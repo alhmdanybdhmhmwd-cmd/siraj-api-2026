@@ -15,6 +15,7 @@ import { planRequest } from "./brain_execution.js";
 import { createBrainExecutionStore } from "./brain_execution_store.js";
 import { readGuardianGitHubFile, parseGuardianGitHubReadRequest } from "./guardian_github_read.js";
 // Conversation memory remains project-scoped and separate from execution approvals.
+// PR77 CI validation commit.
 import { verifyBrainExecutionCi } from "./brain_ci_runner.js";
 
 const encoder = new TextEncoder();
