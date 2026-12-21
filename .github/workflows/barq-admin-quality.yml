@@ -93,6 +93,13 @@ jobs:
           assert "idx_admin_brain_messages_workspace_project_time" in {
               row[1] for row in db.execute("PRAGMA index_list(admin_brain_messages)")
           }
+          db.executescript(Path("admin/migrations/0026_brain_decision_ledger.sql").read_text())
+          db.execute("INSERT INTO admin_brain_decisions(id, workspace_id, project_key, status, decision_text, source_conversation_id, source_message_id) VALUES ('decision-check', 'preserve-check', 'BARQ_ADMIN', 'accepted', 'لا تحذف أي ميزة', 'memory-migration-check', 'legacy-memory-check')")
+          decision = db.execute("SELECT status, decision_text, project_key FROM admin_brain_decisions WHERE id='decision-check'").fetchone()
+          assert decision == ("accepted", "لا تحذف أي ميزة", "BARQ_ADMIN"), "Owner decisions must persist with explicit product scope and source message"
+          assert "admin_brain_decisions" in {
+              row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+          }
           db.executescript(Path("admin/migrations/0010_campaign_drafts.sql").read_text())
           names = {row[0] for row in db.execute(
               "SELECT name FROM sqlite_master WHERE type IN ('table','trigger')"
