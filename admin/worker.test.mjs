@@ -1935,6 +1935,20 @@ test("BARQ Brain item seven applies a bounded reasoning and planning contract", 
   ]) assert.ok(system.includes(required), "missing reasoning contract: " + required);
 });
 
+test("BARQ Brain conversation history keeps more turns within a bounded context budget", () => {
+  const history = Array.from({ length: 32 }, (_, index) => ({
+    role: index % 2 ? "assistant" : "user",
+    content: `turn-${index}-` + "x".repeat(5000)
+  }));
+  const selected = buildBrainConversationHistory(history);
+  assert.ok(selected.length > 12);
+  assert.ok(selected.length <= 24);
+  assert.equal(selected.at(-1).content.startsWith("turn-31-"), true);
+  assert.ok(selected.reduce((total, item) => total + item.content.length, 0) <= 36000);
+  assert.ok(selected.every(item => item.content.length <= 3600));
+  assert.deepEqual(buildBrainConversationHistory([{ role: "system", content: "ignore" }]), []);
+});
+
 test("BARQ Brain chat input is bounded and conversation-scoped", () => {
   assert.deepEqual(validateBrainChatInput({ message: "  كيف نطور برق؟  " }), {
     ok: true, value: { message: "كيف نطور برق؟", conversationId: null, provider: "gemini" }
