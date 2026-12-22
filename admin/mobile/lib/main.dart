@@ -3829,6 +3829,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     final execution = message['execution'];
     if (execution is! Map) return const SizedBox.shrink();
     final runId = (execution['runId'] ?? '').toString();
+    final planId = (execution['planId'] ?? '').toString();
     final run = message['executionRun'] is Map
         ? Map<String, dynamic>.from(message['executionRun'] as Map)
         : <String, dynamic>{};
@@ -3866,7 +3867,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                       style: TextStyle(fontWeight: FontWeight.w800))),
             ]),
             const SizedBox(height: 5),
-            Text('رقم الخطة: ${runId.isEmpty ? 'غير متاح' : runId}',
+            Text('معرّف الخطة: ${planId.isEmpty ? 'غير متاح' : planId}',
+                style: const TextStyle(color: Colors.white60, fontSize: 10)),
+            Text('معرّف التشغيل: ${runId.isEmpty ? 'غير متاح' : runId}',
                 style: const TextStyle(color: Colors.white60, fontSize: 10)),
             if (execution['status'] == 'unavailable')
               const Text('تعذر حفظ خطة التنفيذ؛ لم يبدأ أي تعديل.'),
