@@ -16,7 +16,7 @@ test("BARQ Brain chat persists a server-issued plan before AI and returns only t
   const dependencies = {
     classifyBrainRequest() {
       return { intent: "engineering", complexity: "complex",
-        executionAllowedByClassification: true, projectScope: "BARQ Admin" };
+        executionAllowedByClassification: true, projectScope: "BARQ_ADMIN" };
     },
     planRequest(message, options) {
       plannedMessage = message;
