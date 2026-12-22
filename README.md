@@ -1,5 +1,8 @@
-# Siraj API
-Cloudflare Worker backend for Siraj application.
+# BARQ API
+
+Current active runtime: Railway Node.js service for BARQ. Cloudflare is DNS-only; Tigris is the object-storage provider; the existing Railway libSQL database remains authoritative.
+
+Legacy Wrangler Worker and D1 configuration is retained below for historical traceability and isolated compatibility checks. It is not the active BARQ runtime and must not be deployed or migrated as part of normal BARQ operation. See [the approved infrastructure architecture](docs/infra/BARQ-INFRASTRUCTURE-ARCHITECTURE.md).
 
 ## Recovery-code database migrations
 

@@ -1,3 +1,6 @@
+# LEGACY CONFIGURATION ONLY — not the active BARQ runtime.
+# Current BARQ API runs on Railway; Tigris stores media; Cloudflare is DNS-only.
+# Do not deploy this Worker or apply its D1 migrations without a separately approved migration plan.
 
 name = "siraj-api"
 main = "src/src/index.js"
