@@ -29,6 +29,61 @@ const TRANSITIONS = {
 };
 const MAX_JSON_BYTES = 32 * 1024;
 
+
+export async function createBrainChatExecutionRecord({
+  message, workspaceInfo, workspace, actor, db
+}, dependencies = {}) {
+  const classify = dependencies.classifyBrainRequest || classifyBrainRequest;
+  const makePlan = dependencies.planRequest || planRequest;
+  const makeStore = dependencies.createStore || createBrainExecutionStore;
+  const brainIntent = classify({ prompt: message }, workspaceInfo || {});
+  if (brainIntent.intent !== "engineering" || brainIntent.complexity === "simple" ||
+      !brainIntent.executionAllowedByClassification) {
+    return { brainIntent, execution: null };
+  }
+  try {
+    const executionStore = makeStore(db);
+    const executionPlan = makePlan(message, {
+      id: "plan-" + crypto.randomUUID().slice(0, 12)
+    });
+    const runId = await executionStore.createRun({
+      workspaceId: workspace,
+      plan: executionPlan,
+      actor: actor.subject
+    });
+    const savedRun = await executionStore.getRun(runId, workspace);
+    if (!savedRun || savedRun.plan_id !== executionPlan.id || !Array.isArray(savedRun.steps)) {
+      throw new Error("execution_plan_persistence_verification_failed");
+    }
+    return {
+      brainIntent,
+      execution: {
+        status: "planned",
+        runId,
+        planId: executionPlan.id,
+        projectScope: brainIntent.projectScope,
+        steps: savedRun.steps.map(step => ({
+          id: step.step_id,
+          title: step.title,
+          kind: step.kind,
+          risk: step.risk,
+          requiresApproval: Boolean(step.requires_approval),
+          status: step.status
+        }))
+      }
+    };
+  } catch (planError) {
+    console.warn("BARQ Brain chat plan creation unavailable", {
+      reason: /no such table/i.test(String(planError?.message || ""))
+        ? "migration_required" : "execution_plan_creation_failed"
+    });
+    return {
+      brainIntent,
+      execution: { status: "unavailable", reason: "execution_store_unavailable" }
+    };
+  }
+}
+
 async function guardianRepairProposalHash(diagnosisId, proposal) {
   const canonical = JSON.stringify({ diagnosisId, proposal });
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(canonical));
@@ -4326,6 +4381,36 @@ async function handle(request, env) {
               truncated: liveGitHubSource.truncated, content: liveGitHubSource.content })
           : "") }
       ];
+      // Persist the server-authoritative plan before asking Gemini to answer.
+      const { brainIntent, execution } = await createBrainChatExecutionRecord({
+        message: parsed.value.message,
+        workspaceInfo,
+        workspace,
+        actor,
+        db: env.ADMIN_DB
+      });
+      if (execution?.status === "planned") {
+        await audit(env, workspace, actor, "brain.execution.planned_from_chat",
+          "execution_run", execution.runId, {
+            intent: brainIntent.intent,
+            stepCount: execution.steps.length
+          });
+      }
+
+      if (execution?.status === "planned") {
+        messages.push({
+          role: "user",
+          content: "AUTHORITATIVE SERVER EXECUTION RECORD (trusted structured data):\n" +
+            JSON.stringify(execution) +
+            "\nDescribe this plan using only these exact server-issued IDs and statuses. Do not claim any step executed; planning is not execution."
+        });
+      } else if (execution?.status === "unavailable") {
+        messages.push({
+          role: "user",
+          content: "AUTHORITATIVE EXECUTION STATUS: Plan persistence failed on the server. Do not claim a plan was created, saved, or assign any Plan ID or Run ID. State that creation failed."
+        });
+      }
+
       const model = env.BARQ_ADMIN_AI_MODEL || "gemini-3.8-flash";
       const aiProvider = getAdminAiProvider(env);
       if (!aiProvider?.run) throw new Error("admin_ai_provider_not_configured");
@@ -4371,48 +4456,6 @@ async function handle(request, env) {
         : typeof generated === "string" ? generated.trim() : "";
       if (!answer) throw new Error("assistant_empty_result");
       const boundedAnswer = answer.slice(0, 12000);
-
-      // Persist a reviewable execution plan for non-trivial engineering requests.
-      // Planning is not execution: tools remain allowlisted and approval-gated.
-      let execution = null;
-      const brainIntent = classifyBrainRequest({ prompt: parsed.value.message }, workspaceInfo || {});
-      if (brainIntent.intent === "engineering" && brainIntent.complexity !== "simple" &&
-          brainIntent.executionAllowedByClassification) {
-        try {
-          const executionStore = createBrainExecutionStore(env.ADMIN_DB);
-          const executionPlan = planRequest(parsed.value.message, {
-            id: "plan-" + crypto.randomUUID().slice(0, 12)
-          });
-          const runId = await executionStore.createRun({
-            workspaceId: workspace,
-            plan: executionPlan,
-            actor: actor.subject
-          });
-          const savedRun = await executionStore.getRun(runId, workspace);
-          execution = {
-            status: "planned",
-            runId,
-            planId: executionPlan.id,
-            projectScope: brainIntent.projectScope,
-            steps: savedRun.steps.map(step => ({
-              id: step.step_id,
-              title: step.title,
-              kind: step.kind,
-              risk: step.risk,
-              requiresApproval: Boolean(step.requires_approval),
-              status: step.status
-            }))
-          };
-          await audit(env, workspace, actor, "brain.execution.planned_from_chat",
-            "execution_run", runId, { intent: brainIntent.intent, stepCount: savedRun.steps.length });
-        } catch (planError) {
-          execution = { status: "unavailable", reason: "execution_store_unavailable" };
-          console.warn("BARQ Brain chat plan creation unavailable", {
-            reason: /no such table/i.test(String(planError?.message || ""))
-              ? "migration_required" : "execution_plan_creation_failed"
-          });
-        }
-      }
 
       const sourceRefs = [
         ...buildKnowledgeSourceReferences(knowledge),

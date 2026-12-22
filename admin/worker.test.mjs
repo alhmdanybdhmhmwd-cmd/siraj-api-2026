@@ -1,5 +1,5 @@
 import test from "node:test";
-import worker, { classifyAdminAiError } from "./worker.js";
+import worker, { classifyAdminAiError, createBrainChatExecutionRecord } from "./worker.js";
 import { runSharedAdminScheduled } from "./shared_runtime.js";
 import { sha256Hex } from "./auth.js";
 import assert from "node:assert/strict";
@@ -8,6 +8,102 @@ import { validateGuardianHealthUrl, probeBarqApiHealth, evaluateGuardianActionPo
 
 
 
+
+test("BARQ Brain chat persists a server-issued plan before AI and returns only the restored record", async () => {
+  const persisted = new Map();
+  let plannedMessage = "";
+  let generatedPlanId = "";
+  const dependencies = {
+    classifyBrainRequest() {
+      return { intent: "engineering", complexity: "complex",
+        executionAllowedByClassification: true, projectScope: "BARQ_ADMIN" };
+    },
+    planRequest(message, options) {
+      plannedMessage = message;
+      generatedPlanId = options.id;
+      return { id: options.id, steps: [{ id: "s1", title: "Inspect", kind: "read",
+        risk: "low", requiresApproval: false, status: "pending" }] };
+    },
+    createStore() {
+      return {
+        async createRun({ workspaceId, plan, actor }) {
+          assert.equal(workspaceId, "workspace-chat-test");
+          assert.equal(actor, "owner-test");
+          persisted.set(plan.id, {
+            id: "run-server-issued-001", plan_id: plan.id, workspaceId,
+            steps: [{ step_id: "s1", title: "Inspect", kind: "read",
+              risk: "low", requires_approval: false, status: "pending" }]
+          });
+          return "run-server-issued-001";
+        },
+        async getRun(runId, workspaceId) {
+          const record = [...persisted.values()].find(item =>
+            item.id === runId && item.workspaceId === workspaceId);
+          return record || null;
+        }
+      };
+    }
+  };
+
+  const result = await createBrainChatExecutionRecord({
+    message: "افحص مسار المحادثة واحفظ خطة الإصلاح",
+    workspaceInfo: { current_project: "BARQ Admin" },
+    workspace: "workspace-chat-test",
+    actor: { subject: "owner-test" },
+    db: {}
+  }, dependencies);
+
+  assert.equal(plannedMessage, "افحص مسار المحادثة واحفظ خطة الإصلاح");
+  assert.match(generatedPlanId, /^plan-[a-f0-9-]{12,}$/i);
+  assert.equal(persisted.has(generatedPlanId), true);
+  assert.deepEqual(result.execution, {
+    status: "planned",
+    runId: "run-server-issued-001",
+    planId: generatedPlanId,
+    projectScope: "BARQ_ADMIN",
+    steps: [{ id: "s1", title: "Inspect", kind: "read",
+      risk: "low", requiresApproval: false, status: "pending" }]
+  });
+
+  const source = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  const chatStart = source.indexOf('if (request.method === "POST" && url.pathname === "/v1/brain/chat")');
+  const helperCall = source.indexOf("createBrainChatExecutionRecord({", chatStart);
+  const aiCall = source.indexOf("const generated = await aiProvider.run", helperCall);
+  const responseReturn = source.indexOf("...(execution ? { execution } : {})", aiCall);
+  assert.ok(chatStart >= 0 && helperCall > chatStart && aiCall > helperCall);
+  assert.ok(responseReturn > aiCall);
+  assert.match(source.slice(helperCall, aiCall), /brain\.execution\.planned_from_chat/);
+
+  const failed = await createBrainChatExecutionRecord({
+    message: "افحص مسار المحادثة",
+    workspaceInfo: {},
+    workspace: "workspace-chat-test",
+    actor: { subject: "owner-test" },
+    db: {}
+  }, {
+    ...dependencies,
+    createStore() {
+      return { async createRun() { throw new Error("database unavailable"); } };
+    }
+  });
+  assert.deepEqual(failed.execution, {
+    status: "unavailable", reason: "execution_store_unavailable"
+  });
+
+  const simple = await createBrainChatExecutionRecord({
+    message: "مرحبا",
+    workspaceInfo: {},
+    workspace: "workspace-chat-test",
+    actor: { subject: "owner-test" },
+    db: {}
+  }, {
+    ...dependencies,
+    classifyBrainRequest() {
+      return { intent: "general", complexity: "simple", executionAllowedByClassification: false };
+    }
+  });
+  assert.equal(simple.execution, null);
+});
 
 test("Guardian scheduler checks its action policy before running", () => {
   const required = ["probe_barq_api_health", "collect_mobile_diagnostics", "record_health_observation"];
