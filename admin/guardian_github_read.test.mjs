@@ -32,13 +32,26 @@ test("GitHub live reader returns only the first thirty lines from the pinned raw
   assert.equal(result.linesReturned, 30);
   assert.equal(result.truncated, true);
   assert.equal(result.revision, SHA);
-  assert.equal(result.branch, "feat/barq-railway-ops-2026-12-06");
+  assert.equal(result.branch, "feat/barq-admin-performance-smoothness-2026-12-10");
   assert.equal(calls.length, 2);
-  assert.ok(calls[0].url.includes("/branches/feat%2Fbarq-railway-ops-2026-12-06"));
+  assert.ok(calls[0].url.includes("/branches/feat%2Fbarq-admin-performance-smoothness-2026-12-10"));
   assert.ok(calls[1].url.includes("/" + SHA + "/admin/worker.test.mjs"));
   assert.equal(calls[1].options.headers.Range, "bytes=0-32767");
   assert.equal(calls[0].options.headers.Authorization, "Bearer " + TOKEN);
   assert.equal(result.url.includes("/blob/" + SHA + "/"), true);
+});
+
+
+test("GitHub live reader selects the BARQ consumer branch for Android source", async () => {
+  const calls = [];
+  const result = await readGuardianGitHubFile(TOKEN, "android/lib/main.dart", async (url) => {
+    calls.push(String(url));
+    if (String(url).includes("/branches/")) return jsonResponse({ commit: { sha: SHA } });
+    return new Response("class BarqApp {}", { status: 206 });
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.branch, "feat/barq-railway-ops-2026-12-06");
+  assert.ok(calls[0].includes("/branches/feat%2Fbarq-railway-ops-2026-12-06"));
 });
 
 test("GitHub live reader preserves line boundaries across streamed chunks and stops after thirty lines", async () => {
