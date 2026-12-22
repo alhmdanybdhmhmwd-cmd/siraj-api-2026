@@ -30,7 +30,7 @@ test("BARQ Brain chat persists a server-issued plan before AI and returns only t
           assert.equal(workspaceId, "workspace-chat-test");
           assert.equal(actor, "owner-test");
           persisted.set(plan.id, {
-            id: "run-server-issued-001", planId: plan.id, workspaceId,
+            id: "run-server-issued-001", plan_id: plan.id, workspaceId,
             steps: [{ step_id: "s1", title: "Inspect", kind: "read",
               risk: "low", requires_approval: false, status: "pending" }]
           });
