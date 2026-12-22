@@ -52,7 +52,7 @@ export async function createBrainChatExecutionRecord({
       actor: actor.subject
     });
     const savedRun = await executionStore.getRun(runId, workspace);
-    if (!savedRun || savedRun.planId !== executionPlan.id || !Array.isArray(savedRun.steps)) {
+    if (!savedRun || savedRun.plan_id !== executionPlan.id || !Array.isArray(savedRun.steps)) {
       throw new Error("execution_plan_persistence_verification_failed");
     }
     return {
