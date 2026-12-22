@@ -60,7 +60,7 @@ test("BARQ Brain chat persists a server-issued plan before AI and returns only t
     status: "planned",
     runId: "run-server-issued-001",
     planId: generatedPlanId,
-    projectScope: "BARQ Admin",
+    projectScope: "BARQ_ADMIN",
     steps: [{ id: "s1", title: "Inspect", kind: "read",
       risk: "low", requiresApproval: false, status: "pending" }]
   });
