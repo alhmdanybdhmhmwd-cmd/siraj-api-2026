@@ -5548,67 +5548,23 @@ class _AdminHomePageState extends State<AdminHomePage>
             ? null
             : AppBar(
                 title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'BARQ Admin',
-              style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .2),
-            ),
-            Text(
-              _connectionMessage,
-              style: TextStyle(
-                fontSize: 11,
-                color: _online ? const Color(0xFF6DD6A4) : Colors.white60,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: 'مساحة النمو والإطلاق',
-            icon: const Icon(Icons.rocket_launch_outlined),
-            onSelected: (value) {
-              final target = switch (value) {
-                'readiness' => 7,
-                'campaigns' => 8,
-                _ => 9,
-              };
-              setState(() => _tab = target);
-              if (value == 'readiness') _loadLaunchReadiness();
-              if (value == 'campaigns') _loadCampaignDrafts();
-              if (value == 'metrics') _loadGrowthMetrics();
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: 'readiness',
-                child: Text('جاهزية الإطلاق'),
-              ),
-              PopupMenuItem(
-                value: 'campaigns',
-                child: Text('مسودات التسويق'),
-              ),
-              PopupMenuItem(
-                value: 'metrics',
-                child: Text('مؤشرات النمو'),
-              ),
-            ],
-          ),
-          IconButton(
-            tooltip: 'إعدادات الاتصال',
-            onPressed: _showSettings,
-            icon: const Icon(Icons.settings_outlined),
-          ),
-          IconButton(
-            tooltip: 'الأجهزة',
-            onPressed: _token.isEmpty ? null : _showDevices,
-            icon: const Icon(Icons.devices_outlined),
-          ),
-          IconButton(
-            tooltip: 'إنهاء الجلسة',
-            onPressed: _token.isEmpty ? null : _logout,
-            icon: const Icon(Icons.logout),
-          ),
-          const SizedBox(width: 6),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'BARQ Admin',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: .2,
+                      ),
+                    ),
+                    Text(
+                      _connectionMessage,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color:
+                            _online ? const Color(0xFF6DD6A4) : Colors.white60,
+                      ),
+                    ),
                   ],
                 ),
                 actions: [
@@ -5660,96 +5616,98 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ],
               ),
         resizeToAvoidBottomInset: true,
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading && _tasks.isEmpty
-            ? const Center(child: CircularProgressIndicator())
-            : IndexedStack(
-                index: _tab,
-                children: [
-                  _dashboard(),
-                  _brainConversationsView(),
-                  _approvalsView(),
-                  _auditView(),
-                  _platformUsersView(),
-                  _platformGroupsView(),
-                  _platformOverviewView(),
-                  _launchReadinessView(),
-                  _campaignDraftsView(),
-                  _growthMetricsView(),
-                  _brainDiagnosisView(),
-                  _platformScheduleView(),
-                  SafeArea(child: _brainChatView()),
-                  _tasksView(),
+        body: RefreshIndicator(
+          onRefresh: _load,
+          child: _loading && _tasks.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : IndexedStack(
+                  index: _tab,
+                  children: [
+                    _dashboard(),
+                    _brainConversationsView(),
+                    _approvalsView(),
+                    _auditView(),
+                    _platformUsersView(),
+                    _platformGroupsView(),
+                    _platformOverviewView(),
+                    _launchReadinessView(),
+                    _campaignDraftsView(),
+                    _growthMetricsView(),
+                    _brainDiagnosisView(),
+                    _platformScheduleView(),
+                    SafeArea(child: _brainChatView()),
+                    _tasksView(),
+                  ],
+                ),
+        ),
+        floatingActionButton: _tab == 1
+            ? FloatingActionButton.extended(
+                onPressed: _token.isEmpty ? null : _startNewBrainConversation,
+                icon: const Icon(Icons.add_comment_outlined),
+                label: const Text('محادثة جديدة'),
+              )
+            : _tab == 13
+                ? FloatingActionButton.extended(
+                    onPressed: () => _showCreateTask(),
+                    icon: const Icon(Icons.add),
+                    label: const Text('مهمة جديدة'),
+                  )
+                : _tab == 0
+                    ? FloatingActionButton.extended(
+                        onPressed: () {
+                          setState(() => _tab = 1);
+                          _loadBrainConversations();
+                        },
+                        icon: const Icon(Icons.chat_bubble_outline),
+                        label: const Text('محادثات BARQ Brain'),
+                      )
+                    : null,
+        bottomNavigationBar: (_tab == 12 || _tab == 13)
+            ? null
+            : NavigationBar(
+                selectedIndex: _tab < 7 ? _tab : 0,
+                onDestinationSelected: (value) {
+                  setState(() => _tab = value);
+                  if (value == 1) _loadBrainConversations();
+                  if (value == 4) _loadPlatformUsers(page: 1);
+                  if (value == 5) _loadPlatformGroups(page: 1);
+                  if (value == 6) _loadPlatformOverview();
+                },
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.dashboard_outlined),
+                    selectedIcon: Icon(Icons.dashboard),
+                    label: 'الرئيسية',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.chat_bubble_outline),
+                    label: 'المحادثات',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.verified_user_outlined),
+                    label: 'الموافقات',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.receipt_long_outlined),
+                    label: 'السجل',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.people_outline),
+                    selectedIcon: Icon(Icons.people),
+                    label: 'المستخدمون',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.groups_outlined),
+                    selectedIcon: Icon(Icons.groups),
+                    label: 'المجموعات',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.admin_panel_settings_outlined),
+                    selectedIcon: Icon(Icons.admin_panel_settings),
+                    label: 'إدارة المنصة',
+                  ),
                 ],
               ),
-      ),
-      floatingActionButton: _tab == 1
-          ? FloatingActionButton.extended(
-              onPressed: _token.isEmpty ? null : _startNewBrainConversation,
-              icon: const Icon(Icons.add_comment_outlined),
-              label: const Text('محادثة جديدة'),
-            )
-          : _tab == 13
-              ? FloatingActionButton.extended(
-                  onPressed: () => _showCreateTask(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('مهمة جديدة'),
-                )
-              : _tab == 0
-                  ? FloatingActionButton.extended(
-                      onPressed: () {
-                        setState(() => _tab = 1);
-                        _loadBrainConversations();
-                      },
-                      icon: const Icon(Icons.chat_bubble_outline),
-                      label: const Text('محادثات BARQ Brain'),
-                    )
-                  : null,
-      bottomNavigationBar: (_tab == 12 || _tab == 13)
-          ? null
-          : NavigationBar(
-              selectedIndex: _tab < 7 ? _tab : 0,
-              onDestinationSelected: (value) {
-                setState(() => _tab = value);
-                if (value == 1) _loadBrainConversations();
-                if (value == 4) _loadPlatformUsers(page: 1);
-                if (value == 5) _loadPlatformGroups(page: 1);
-                if (value == 6) _loadPlatformOverview();
-              },
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.dashboard_outlined),
-                  selectedIcon: Icon(Icons.dashboard),
-                  label: 'الرئيسية',
-                ),
-                NavigationDestination(
-                    icon: Icon(Icons.chat_bubble_outline), label: 'المحادثات'),
-                NavigationDestination(
-                  icon: Icon(Icons.verified_user_outlined),
-                  label: 'الموافقات',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.receipt_long_outlined),
-                  label: 'السجل',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people),
-                  label: 'المستخدمون',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.groups_outlined),
-                  selectedIcon: Icon(Icons.groups),
-                  label: 'المجموعات',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.admin_panel_settings_outlined),
-                  selectedIcon: Icon(Icons.admin_panel_settings),
-                  label: 'إدارة المنصة',
-                ),
-              ],
-            ),
       ),
     );
   }
