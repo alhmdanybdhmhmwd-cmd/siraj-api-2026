@@ -5544,8 +5544,10 @@ class _AdminHomePageState extends State<AdminHomePage>
         }
       },
       child: Scaffold(
-      appBar: _tab == 12 ? null : AppBar(
-        title: Column(
+        appBar: _tab == 12
+            ? null
+            : AppBar(
+                title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
@@ -5607,9 +5609,57 @@ class _AdminHomePageState extends State<AdminHomePage>
             icon: const Icon(Icons.logout),
           ),
           const SizedBox(width: 6),
-        ],
-      ),
-      resizeToAvoidBottomInset: true,
+                  ],
+                ),
+                actions: [
+                  PopupMenuButton<String>(
+                    tooltip: 'مساحة النمو والإطلاق',
+                    icon: const Icon(Icons.rocket_launch_outlined),
+                    onSelected: (value) {
+                      final target = switch (value) {
+                        'readiness' => 7,
+                        'campaigns' => 8,
+                        _ => 9,
+                      };
+                      setState(() => _tab = target);
+                      if (value == 'readiness') _loadLaunchReadiness();
+                      if (value == 'campaigns') _loadCampaignDrafts();
+                      if (value == 'metrics') _loadGrowthMetrics();
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: 'readiness',
+                        child: Text('جاهزية الإطلاق'),
+                      ),
+                      PopupMenuItem(
+                        value: 'campaigns',
+                        child: Text('مسودات التسويق'),
+                      ),
+                      PopupMenuItem(
+                        value: 'metrics',
+                        child: Text('مؤشرات النمو'),
+                      ),
+                    ],
+                  ),
+                  IconButton(
+                    tooltip: 'إعدادات الاتصال',
+                    onPressed: _showSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'الأجهزة',
+                    onPressed: _token.isEmpty ? null : _showDevices,
+                    icon: const Icon(Icons.devices_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'إنهاء الجلسة',
+                    onPressed: _token.isEmpty ? null : _logout,
+                    icon: const Icon(Icons.logout),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ),
+        resizeToAvoidBottomInset: true,
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading && _tasks.isEmpty
