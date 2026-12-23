@@ -5532,7 +5532,18 @@ class _AdminHomePageState extends State<AdminHomePage>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvoked: (didPop) {
+        if (didPop || !mounted) return;
+        if (_tab == 12) {
+          setState(() => _tab = 1);
+          _loadBrainConversations();
+        } else if (_tab != 0) {
+          setState(() => _tab = 0);
+        }
+      },
+      child: Scaffold(
       appBar: _tab == 12 ? null : AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -5689,6 +5700,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ),
               ],
             ),
+      ),
     );
   }
 
