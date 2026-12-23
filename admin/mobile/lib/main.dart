@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -55,9 +56,13 @@ class BarqAdminApp extends StatelessWidget {
             ),
           ),
         ),
-        builder: (context, child) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: child ?? const SizedBox.shrink(),
+        builder: (context, child) => Localizations(
+          locale: const Locale('ar'),
+          delegates: GlobalMaterialLocalizations.delegates,
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
         home: const AdminHomePage(),
       );
