@@ -4133,7 +4133,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   Widget _brainChatView() => Column(
         children: [
           Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            padding: const EdgeInsets.fromLTRB(8, 10, 8, 12),
             decoration: const BoxDecoration(
               border: Border(bottom: BorderSide(color: Color(0x223F506B))),
             ),
@@ -4209,7 +4209,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                         physics: const BouncingScrollPhysics(
                           parent: AlwaysScrollableScrollPhysics(),
                         ),
-                        padding: const EdgeInsets.fromLTRB(14, 16, 14, 18),
+                        padding: const EdgeInsets.fromLTRB(8, 14, 8, 20),
                         itemCount: _activeBrainMessages.length +
                             (_brainChatSending ? 1 : 0),
                         itemBuilder: (context, index) {
@@ -4241,10 +4241,13 @@ class _AdminHomePageState extends State<AdminHomePage>
                             child: Container(
                               constraints: BoxConstraints(
                                 maxWidth:
-                                    MediaQuery.of(context).size.width * .88,
+                                    MediaQuery.of(context).size.width * .96,
                               ),
-                              margin: const EdgeInsets.only(bottom: 12),
-                              padding: const EdgeInsets.all(14),
+                              margin: const EdgeInsets.only(bottom: 14),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 15,
+                              ),
                               decoration: BoxDecoration(
                                 color: isError
                                     ? const Color(0x33FF7777)
@@ -4399,9 +4402,9 @@ class _AdminHomePageState extends State<AdminHomePage>
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+            padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
             child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
               decoration: BoxDecoration(
                 color: const Color(0xFF202B42),
                 borderRadius: BorderRadius.circular(25),
@@ -5530,7 +5533,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: _tab == 12 ? null : AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
