@@ -4,7 +4,7 @@ import 'dart:math';
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_localizations/flutter_localizations.dart' as fl;
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -30,7 +30,7 @@ class BarqAdminApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         debugShowCheckedModeBanner: false,
         title: 'BARQ Admin',
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        localizationsDelegates: fl.GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale('ar'), Locale('en')],
         theme: ThemeData(
           useMaterial3: true,
@@ -5534,7 +5534,7 @@ class _AdminHomePageState extends State<AdminHomePage>
   Widget build(BuildContext context) {
     return PopScope(
       canPop: _tab == 0,
-      onPopInvoked: (didPop) {
+      onPopInvokedWithResult: (didPop, result) {
         if (didPop || !mounted) return;
         if (_tab == 12) {
           setState(() => _tab = 1);
