@@ -4217,9 +4217,12 @@ async function handle(request, env) {
           if (!allowedRoot || args.path.split("/").some(part => !part || part === "." || part === "..")) {
             return { ok: false, summary: "github_read_path_not_allowed", exitCode: null };
           }
+          const sourceBranch = args.path === "admin" || args.path.startsWith("admin/")
+            ? "feat/barq-admin-performance-smoothness-2026-12-10"
+            : "feat/barq-railway-ops-2026-12-06";
           const endpoint = "https://api.github.com/repos/alhmdanybdhmhmwd-cmd/siraj-api-2026/contents/" +
             args.path.split("/").map(encodeURIComponent).join("/") +
-            "?ref=feat%2Fbarq-railway-ops-2026-12-06";
+            "?ref=" + encodeURIComponent(sourceBranch);
           try {
             const response = await fetch(endpoint, { headers: {
               Authorization: "Bearer " + token, Accept: "application/vnd.github+json",
