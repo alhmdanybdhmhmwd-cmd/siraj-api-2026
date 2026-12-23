@@ -1,7 +1,7 @@
 const GITHUB_API = "https://api.github.com";
 const RAW_GITHUB = "https://raw.githubusercontent.com";
 const REPOSITORY = "alhmdanybdhmhmwd-cmd/siraj-api-2026";
-const BASE_BRANCH = "feat/barq-railway-ops-2026-12-06";
+import { guardianRepairBaseBranch } from "./guardian_github_app.js";
 const MAX_FILE_BYTES = 32 * 1024;
 const MAX_LINES = 30;
 const ALLOWED_ROOTS = new Set(["admin", "android", "api", "src", "test"]);
@@ -80,6 +80,9 @@ export async function readGuardianGitHubFile(accessToken, path, fetchImpl = fetc
   if (typeof accessToken !== "string" || accessToken.length < 20) {
     return { ok: false, reasonCode: "github_read_not_connected" };
   }
+  const projectKey = checked.path.startsWith("admin/") ? "BARQ Admin" : "BARQ";
+  const baseBranch = guardianRepairBaseBranch(projectKey);
+  if (!baseBranch) return { ok: false, reasonCode: "github_read_project_branch_unavailable" };
   const headers = {
     Authorization: "Bearer " + accessToken,
     Accept: "application/vnd.github+json",
@@ -88,7 +91,7 @@ export async function readGuardianGitHubFile(accessToken, path, fetchImpl = fetc
   let branchResponse;
   try {
     branchResponse = await fetchImpl(GITHUB_API + "/repos/" + REPOSITORY + "/branches/" +
-      encodeURIComponent(BASE_BRANCH), { headers });
+      encodeURIComponent(baseBranch), { headers });
   } catch {
     return { ok: false, reasonCode: "github_read_network_unavailable" };
   }
@@ -128,7 +131,7 @@ export async function readGuardianGitHubFile(accessToken, path, fetchImpl = fetc
   return {
     ok: true,
     repository: REPOSITORY,
-    branch: BASE_BRANCH,
+    branch: baseBranch,
     revision: revision.toLowerCase(),
     path: checked.path,
     content,
