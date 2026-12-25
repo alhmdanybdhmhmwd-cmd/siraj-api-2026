@@ -55,6 +55,7 @@ class BarqAdminApp extends StatelessWidget {
             ),
           ),
         ),
+        // ignore: deprecated_member_use — required for legacy flutter_markdown selection UI.
         builder: (context, child) => MaterialUiCompatibilityBridge(
           child: Directionality(
             textDirection: TextDirection.rtl,
