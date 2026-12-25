@@ -3284,19 +3284,10 @@ class _AdminHomePageState extends State<AdminHomePage>
       final messages =
           (data['messages'] as List? ?? const []).whereType<Map>().map((item) {
         final message = Map<String, dynamic>.from(item);
-        final sources = message['sources'];
-        var content = (message['content'] ?? '').toString();
-        if (sources is List && sources.isNotEmpty) {
-          final refs = sources.whereType<Map>().map((source) {
-            final path = (source['sourcePath'] ?? '').toString();
-            final revision = (source['sourceRevision'] ?? '').toString();
-            return revision.isEmpty ? '• $path' : '• $path @ $revision';
-          }).join('\n');
-          content += '\n\nالمصادر:\n$refs';
-        }
         return <String, dynamic>{
           'role': message['role'] ?? 'assistant',
-          'content': content,
+          'content': (message['content'] ?? '').toString(),
+          if (message['sources'] is List) 'sources': message['sources'],
         };
       }).toList();
       setState(() {
@@ -3498,21 +3489,13 @@ class _AdminHomePageState extends State<AdminHomePage>
       }
       final id = (data['conversationId'] ?? '').toString();
       if (id.isEmpty) throw Exception('لم يُرجع الخادم رقم المحادثة');
-      final answer = (data['answer'] ?? '').toString();
+      final content = (data['answer'] ?? '').toString();
       final sources = data['sources'];
-      var content = answer;
-      if (sources is List && sources.isNotEmpty) {
-        final refs = sources.whereType<Map>().map((source) {
-          final path = (source['sourcePath'] ?? '').toString();
-          final revision = (source['sourceRevision'] ?? '').toString();
-          return revision.isEmpty ? '• $path' : '• $path @ $revision';
-        }).join('\n');
-        content += '\n\nالمصادر التي استند إليها:\n$refs';
-      }
       if (!mounted) return;
       final assistantMessage = <String, dynamic>{
         'role': 'assistant',
         'content': content,
+        if (sources is List) 'sources': sources,
         if (data['execution'] is Map)
           'execution': Map<String, dynamic>.from(data['execution'] as Map),
       };
@@ -4238,8 +4221,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                 : Alignment.centerLeft,
                             child: Container(
                               constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.of(context).size.width * .96,
+                                maxWidth: MediaQuery.of(context).size.width *
+                                    (isOwner ? .80 : .91),
                               ),
                               margin: const EdgeInsets.only(bottom: 14),
                               padding: const EdgeInsets.symmetric(
@@ -4387,12 +4370,19 @@ class _AdminHomePageState extends State<AdminHomePage>
                 runSpacing: 6,
                 children: [
                   ActionChip(
-                    label: const Text('وضّح أكثر'),
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    label: const Text('وضّح أكثر', style: TextStyle(fontSize: 12)),
                     onPressed: () => _sendBrainChatMessage(
                         'وضّح إجابتك السابقة بمزيد من التفاصيل.'),
                   ),
                   ActionChip(
-                    label: const Text('ما الخطوة التالية؟'),
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    label: const Text('ما الخطوة التالية؟',
+                        style: TextStyle(fontSize: 12)),
                     onPressed: () =>
                         _sendBrainChatMessage('ما الخطوة التالية المقترحة؟'),
                   ),
@@ -4400,9 +4390,9 @@ class _AdminHomePageState extends State<AdminHomePage>
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+            padding: const EdgeInsets.fromLTRB(10, 5, 10, 6),
             child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              padding: const EdgeInsets.fromLTRB(13, 9, 13, 8),
               decoration: BoxDecoration(
                 color: const Color(0xFF202B42),
                 borderRadius: BorderRadius.circular(25),
@@ -4586,18 +4576,7 @@ class _AdminHomePageState extends State<AdminHomePage>
         );
         for (final item in (history['messages'] as List? ?? const [])) {
           if (item is Map) {
-            var content = (item['content'] ?? '').toString();
-            final sources = item['sources'];
-            if (sources is List && sources.isNotEmpty) {
-              final references = sources.whereType<Map>().map((source) {
-                final path = (source['sourcePath'] ?? '').toString();
-                final revision = (source['sourceRevision'] ?? '').toString();
-                return revision.isEmpty
-                    ? '• ' + path
-                    : '• ' + path + ' @ ' + revision;
-              }).join('\\n');
-              content += '\\n\\nالمصادر التي استند إليها:\\n' + references;
-            }
+            final content = (item['content'] ?? '').toString();
             messages.add({
               'role': (item['role'] ?? 'assistant').toString(),
               'content': content,
@@ -4687,18 +4666,7 @@ class _AdminHomePageState extends State<AdminHomePage>
               if (conversationId == null || conversationId!.isEmpty) {
                 throw Exception('لم يُرجع الخادم رقم المحادثة');
               }
-              var answer = (data['answer'] ?? '').toString();
-              final sources = data['sources'];
-              if (sources is List && sources.isNotEmpty) {
-                final references = sources.whereType<Map>().map((source) {
-                  final path = (source['sourcePath'] ?? '').toString();
-                  final revision = (source['sourceRevision'] ?? '').toString();
-                  return revision.isEmpty
-                      ? '• ' + path
-                      : '• ' + path + ' @ ' + revision;
-                }).join('\n');
-                answer += '\n\nالمصادر التي استند إليها:\n' + references;
-              }
+              final answer = (data['answer'] ?? '').toString();
               updateDialogState(() {
                 messages.add({'role': 'assistant', 'content': answer});
               });
