@@ -55,9 +55,8 @@ class BarqAdminApp extends StatelessWidget {
             ),
           ),
         ),
-        builder: (context, child) => Localizations(
-          locale: const Locale('ar'),
-          delegates: GlobalMaterialLocalizations.delegates,
+        // ignore: deprecated_member_use — required for legacy flutter_markdown selection UI.
+        builder: (context, child) => MaterialUiCompatibilityBridge(
           child: Directionality(
             textDirection: TextDirection.rtl,
             child: child ?? const SizedBox.shrink(),
