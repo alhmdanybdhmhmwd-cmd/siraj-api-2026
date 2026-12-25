@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+// ignore: deprecated_member_use — reproduces the legacy widget used by flutter_markdown.
 import 'package:flutter/material.dart' as legacy;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +11,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: const [Locale('en')],
+          // ignore: deprecated_member_use — this test verifies the migration bridge.
           builder: (context, child) => MaterialUiCompatibilityBridge(
             child: child ?? const SizedBox.shrink(),
           ),
