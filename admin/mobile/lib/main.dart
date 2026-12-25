@@ -4231,8 +4231,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                           final isError = role == 'error';
                           return Align(
                             alignment: isOwner
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
+                                ? Alignment.centerLeft
+                                : Alignment.centerRight,
                             child: Container(
                               constraints: BoxConstraints(
                                 maxWidth:
