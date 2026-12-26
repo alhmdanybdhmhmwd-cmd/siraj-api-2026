@@ -4373,7 +4373,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding: const EdgeInsets.symmetric(horizontal: 7),
-                    label: const Text('وضّح أكثر', style: TextStyle(fontSize: 12)),
+                    label:
+                        const Text('وضّح أكثر', style: TextStyle(fontSize: 12)),
                     onPressed: () => _sendBrainChatMessage(
                         'وضّح إجابتك السابقة بمزيد من التفاصيل.'),
                   ),
