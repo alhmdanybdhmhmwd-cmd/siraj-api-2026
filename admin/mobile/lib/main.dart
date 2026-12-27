@@ -4277,10 +4277,11 @@ class _AdminHomePageState extends State<AdminHomePage>
                                         ),
                                       const SizedBox(height: 8),
                                     ],
-                                    MarkdownBody(
-                                      data: (item['content'] ?? '').toString(),
-                                      selectable: true,
-                                      onTapLink: (text, href, title) {
+                                    SelectionArea(
+                                      child: MarkdownBody(
+                                        data: (item['content'] ?? '').toString(),
+                                        selectable: false,
+                                        onTapLink: (text, href, title) {
                                         final uri = href == null
                                             ? null
                                             : Uri.tryParse(href);
@@ -4348,6 +4349,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                                         a: const TextStyle(
                                           color: Color(0xFF80B8FF),
                                           decoration: TextDecoration.underline,
+                                        ),
                                         ),
                                       ),
                                     ),
