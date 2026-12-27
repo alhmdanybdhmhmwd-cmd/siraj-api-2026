@@ -4185,8 +4185,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                       )
                     : ListView.builder(
                         controller: _brainChatScrollController,
+                        // Keep the composer focused while the Android IME opens; dismiss only via system back.
                         keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
+                            ScrollViewKeyboardDismissBehavior.manual,
                         physics: const BouncingScrollPhysics(
                           parent: AlwaysScrollableScrollPhysics(),
                         ),
@@ -4222,7 +4223,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                             child: Container(
                               constraints: BoxConstraints(
                                 maxWidth: MediaQuery.of(context).size.width *
-                                    (isOwner ? .80 : .91),
+                                    (isOwner ? .80 : .80),
                               ),
                               margin: const EdgeInsets.only(bottom: 14),
                               padding: const EdgeInsets.symmetric(
@@ -4276,80 +4277,119 @@ class _AdminHomePageState extends State<AdminHomePage>
                                         ),
                                       const SizedBox(height: 8),
                                     ],
-                                    MarkdownBody(
-                                      data: (item['content'] ?? '').toString(),
-                                      selectable: true,
-                                      onTapLink: (text, href, title) {
-                                        final uri = href == null
-                                            ? null
-                                            : Uri.tryParse(href);
-                                        if (uri != null &&
-                                            (uri.scheme == 'https' ||
-                                                uri.scheme == 'http') &&
-                                            uri.host.isNotEmpty &&
-                                            uri.userInfo.isEmpty) {
-                                          unawaited(launchUrl(
-                                            uri,
-                                            mode:
-                                                LaunchMode.externalApplication,
-                                          ));
-                                        }
-                                      },
-                                      styleSheet: MarkdownStyleSheet(
-                                        p: TextStyle(
-                                          height: 1.65,
-                                          fontSize: 14,
-                                          color: isError
-                                              ? const Color(0xFFFFA0A0)
-                                              : Colors.white,
-                                        ),
-                                        h1: const TextStyle(
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.white,
-                                        ),
-                                        h2: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w700,
-                                          color: Colors.white,
-                                        ),
-                                        h3: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
-                                          color: Colors.white,
-                                        ),
-                                        code: const TextStyle(
-                                          fontFamily: 'monospace',
-                                          fontSize: 12,
-                                          color: Color(0xFFFFD78A),
-                                          backgroundColor: Color(0xFF101827),
-                                        ),
-                                        codeblockDecoration: BoxDecoration(
-                                          color: const Color(0xFF101827),
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                          border:
-                                              Border.all(color: Colors.white12),
-                                        ),
-                                        blockquoteDecoration:
-                                            const BoxDecoration(
-                                          border: Border(
-                                            right: BorderSide(
-                                              color: _gold,
-                                              width: 3,
+                                    SelectionArea(
+                                      child: MarkdownBody(
+                                        data:
+                                            (item['content'] ?? '').toString(),
+                                        selectable: false,
+                                        onTapLink: (text, href, title) {
+                                          final uri = href == null
+                                              ? null
+                                              : Uri.tryParse(href);
+                                          if (uri != null &&
+                                              (uri.scheme == 'https' ||
+                                                  uri.scheme == 'http') &&
+                                              uri.host.isNotEmpty &&
+                                              uri.userInfo.isEmpty) {
+                                            unawaited(launchUrl(
+                                              uri,
+                                              mode: LaunchMode
+                                                  .externalApplication,
+                                            ));
+                                          }
+                                        },
+                                        styleSheet: MarkdownStyleSheet(
+                                          p: TextStyle(
+                                            height: 1.65,
+                                            fontSize: 14,
+                                            color: isError
+                                                ? const Color(0xFFFFA0A0)
+                                                : Colors.white,
+                                          ),
+                                          h1: const TextStyle(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                          ),
+                                          h2: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white,
+                                          ),
+                                          h3: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white,
+                                          ),
+                                          code: const TextStyle(
+                                            fontFamily: 'monospace',
+                                            fontSize: 12,
+                                            color: Color(0xFFFFD78A),
+                                            backgroundColor: Color(0xFF101827),
+                                          ),
+                                          codeblockDecoration: BoxDecoration(
+                                            color: const Color(0xFF101827),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            border: Border.all(
+                                                color: Colors.white12),
+                                          ),
+                                          blockquoteDecoration:
+                                              const BoxDecoration(
+                                            border: Border(
+                                              right: BorderSide(
+                                                color: _gold,
+                                                width: 3,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        listBullet: const TextStyle(
-                                          color: _gold,
-                                          fontSize: 14,
-                                        ),
-                                        a: const TextStyle(
-                                          color: Color(0xFF80B8FF),
-                                          decoration: TextDecoration.underline,
+                                          listBullet: const TextStyle(
+                                            color: _gold,
+                                            fontSize: 14,
+                                          ),
+                                          a: const TextStyle(
+                                            color: Color(0xFF80B8FF),
+                                            decoration:
+                                                TextDecoration.underline,
+                                          ),
                                         ),
                                       ),
                                     ),
+                                    if (!isOwner && !isError)
+                                      Align(
+                                        alignment:
+                                            AlignmentDirectional.centerEnd,
+                                        child: IconButton(
+                                          tooltip: 'نسخ الرد كاملًا',
+                                          visualDensity: VisualDensity.compact,
+                                          constraints: const BoxConstraints(
+                                            minWidth: 36,
+                                            minHeight: 36,
+                                          ),
+                                          onPressed: () async {
+                                            await Clipboard.setData(
+                                              ClipboardData(
+                                                text: (item['content'] ?? '')
+                                                    .toString(),
+                                              ),
+                                            );
+                                            if (!context.mounted) return;
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              const SnackBar(
+                                                content:
+                                                    Text('تم نسخ الرد كاملًا'),
+                                                duration: Duration(seconds: 2),
+                                              ),
+                                            );
+                                          },
+                                          icon: const Icon(
+                                            Icons.copy_rounded,
+                                            size: 17,
+                                            color: Colors.white54,
+                                          ),
+                                        ),
+                                      ),
                                     if (item['execution'] is Map)
                                       _brainExecutionCard(item),
                                   ],
@@ -4393,7 +4433,7 @@ class _AdminHomePageState extends State<AdminHomePage>
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 5, 10, 6),
             child: Container(
-              padding: const EdgeInsets.fromLTRB(13, 9, 13, 8),
+              padding: const EdgeInsets.fromLTRB(11, 5, 11, 5),
               decoration: BoxDecoration(
                 color: const Color(0xFF202B42),
                 borderRadius: BorderRadius.circular(25),
@@ -4466,7 +4506,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(vertical: 7),
+                      contentPadding: EdgeInsets.symmetric(vertical: 4),
                       isDense: true,
                     ),
                   ),
