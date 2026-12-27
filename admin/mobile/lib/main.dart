@@ -4279,7 +4279,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                     ],
                                     SelectionArea(
                                       child: MarkdownBody(
-                                        data: (item['content'] ?? '').toString(),
+                                        data:
+                                            (item['content'] ?? '').toString(),
                                         selectable: false,
                                         onTapLink: (text, href, title) {
                                           final uri = href == null
@@ -4292,7 +4293,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                               uri.userInfo.isEmpty) {
                                             unawaited(launchUrl(
                                               uri,
-                                              mode: LaunchMode.externalApplication,
+                                              mode: LaunchMode
+                                                  .externalApplication,
                                             ));
                                           }
                                         },
@@ -4329,8 +4331,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                             color: const Color(0xFF101827),
                                             borderRadius:
                                                 BorderRadius.circular(10),
-                                            border:
-                                                Border.all(color: Colors.white12),
+                                            border: Border.all(
+                                                color: Colors.white12),
                                           ),
                                           blockquoteDecoration:
                                               const BoxDecoration(
@@ -4355,7 +4357,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                     ),
                                     if (!isOwner && !isError)
                                       Align(
-                                        alignment: AlignmentDirectional.centerEnd,
+                                        alignment:
+                                            AlignmentDirectional.centerEnd,
                                         child: IconButton(
                                           tooltip: 'نسخ الرد كاملًا',
                                           visualDensity: VisualDensity.compact,
@@ -4374,7 +4377,8 @@ class _AdminHomePageState extends State<AdminHomePage>
                                             ScaffoldMessenger.of(context)
                                                 .showSnackBar(
                                               const SnackBar(
-                                                content: Text('تم نسخ الرد كاملًا'),
+                                                content:
+                                                    Text('تم نسخ الرد كاملًا'),
                                                 duration: Duration(seconds: 2),
                                               ),
                                             );
