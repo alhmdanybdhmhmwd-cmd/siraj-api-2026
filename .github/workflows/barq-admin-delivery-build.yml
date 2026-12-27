@@ -33,11 +33,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout latest approved release source
+      - name: Checkout approved BARQ Admin release source
         uses: actions/checkout@v4
         with:
           repository: alhmdanybdhmhmwd-cmd/siraj-api-2026
-          ref: 26650fd74841cdb7395c6b6ed0d0c8792073f361
+          ref: a1726dfc969526c13919d8cd7835d315c989b8e6
           path: source
 
       - name: Set up Java 17
