@@ -4185,8 +4185,9 @@ class _AdminHomePageState extends State<AdminHomePage>
                       )
                     : ListView.builder(
                         controller: _brainChatScrollController,
+                        // Keep the composer focused while the Android IME opens; dismiss only via system back.
                         keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
+                            ScrollViewKeyboardDismissBehavior.manual,
                         physics: const BouncingScrollPhysics(
                           parent: AlwaysScrollableScrollPhysics(),
                         ),
