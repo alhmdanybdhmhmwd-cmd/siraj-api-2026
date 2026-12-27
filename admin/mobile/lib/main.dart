@@ -242,6 +242,8 @@ class _AdminHomePageState extends State<AdminHomePage>
   bool _brainChatSending = false;
   String _brainChatProvider = 'gemini';
   final TextEditingController _brainChatController = TextEditingController();
+  // Keep the composer focus node stable across MediaQuery/keyboard rebuilds.
+  final FocusNode _brainChatFocusNode = FocusNode();
   final ScrollController _brainChatScrollController = ScrollController();
   Uint8List? _brainChatImageBytes;
   String _brainChatImageMime = 'image/jpeg';
@@ -305,6 +307,7 @@ class _AdminHomePageState extends State<AdminHomePage>
     _groupsSearchController.dispose();
     _auditSearchController.dispose();
     _brainChatController.dispose();
+    _brainChatFocusNode.dispose();
     _brainChatScrollController.dispose();
     super.dispose();
   }
@@ -4400,10 +4403,17 @@ class _AdminHomePageState extends State<AdminHomePage>
                         },
                       ),
           ),
-          if (MediaQuery.viewInsetsOf(context).bottom == 0 &&
-              _activeBrainMessages.isNotEmpty &&
-              !_brainChatSending)
-            Padding(
+          // Keep this slot mounted while the keyboard opens. Removing the
+          // conditional Padding shifted the composer into the same element
+          // position/type and could remount its TextField, dropping IME focus.
+          Visibility(
+            visible: MediaQuery.viewInsetsOf(context).bottom == 0 &&
+                _activeBrainMessages.isNotEmpty &&
+                !_brainChatSending,
+            maintainState: true,
+            maintainAnimation: true,
+            maintainSize: false,
+            child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
               child: Wrap(
                 spacing: 7,
@@ -4430,6 +4440,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                 ],
               ),
             ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 5, 10, 6),
             child: Container(
@@ -4492,6 +4503,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                   ],
                   TextField(
                     controller: _brainChatController,
+                    focusNode: _brainChatFocusNode,
                     minLines: 1,
                     maxLines: 3,
                     keyboardType: TextInputType.multiline,
