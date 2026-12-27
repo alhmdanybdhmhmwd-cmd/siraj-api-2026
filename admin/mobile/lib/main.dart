@@ -4223,7 +4223,7 @@ class _AdminHomePageState extends State<AdminHomePage>
                             child: Container(
                               constraints: BoxConstraints(
                                 maxWidth: MediaQuery.of(context).size.width *
-                                    (isOwner ? .80 : .91),
+                                    (isOwner ? .80 : .80),
                               ),
                               margin: const EdgeInsets.only(bottom: 14),
                               padding: const EdgeInsets.symmetric(
